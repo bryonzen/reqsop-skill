@@ -12,7 +12,7 @@
 # 行为：
 #   1. 定位仓库（网络执行时自动 clone 到临时目录）
 #   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖）
-#   3. 首次安装时在该目录同级的配置目录生成 reqsop-config（从 reqsop-config.template.md），需手动填写
+#   3. 首次安装时在该目录同级的配置目录生成 reqsop-config.md（从 reqsop-config.template.md），需手动填写
 set -euo pipefail
 
 REPO_SSH="${REQSOP_REPO_URL:-ssh://git@git-vz.flycat.tech:222/skills/reqsop-skill.git}"
@@ -67,7 +67,7 @@ if [ -z "$TARGET" ]; then
   fi
 fi
 SKILLS_DIR="$TARGET"
-CONFIG_FILE="$(dirname "$SKILLS_DIR")/reqsop-config"
+CONFIG_FILE="$(dirname "$SKILLS_DIR")/reqsop-config.md"
 
 # ---------- 安装 skills ----------
 echo "[reqsop-skill] 安装 skills 到 ${SKILLS_DIR}"
