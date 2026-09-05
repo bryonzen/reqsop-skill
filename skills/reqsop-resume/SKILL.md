@@ -10,7 +10,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.md`（以下简称 config），位于安装目标工具的配置目录下（CodeBuddy：`~/.codebuddy/reqsop-config.md`；Claude Code：`~/.claude/reqsop-config.md`；自定义安装时为安装脚本输出的路径）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.md`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.md`；Claude Code：`~/.claude/reqsop/reqsop-config.md`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
 - 本文档中的「文档仓库本地路径 / 远程地址 / 主分支」均取自 config 第 1 节。
 
 ## 文档仓库

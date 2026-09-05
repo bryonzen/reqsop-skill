@@ -1,7 +1,7 @@
 # reqsop 套件环境配置（reqsop-config）
 
 > 本文件是 reqsop-* 系列 skill（reqsop-explore / reqsop-design / reqsop-apply / reqsop-resume / reqsop-commit）的共享环境配置，
-> 安装脚本默认放置于安装目标工具的配置目录下（CodeBuddy：`~/.codebuddy/reqsop-config.md`；Claude Code：`~/.claude/reqsop-config.md`）。请按实际情况填写后使用；
+> 安装脚本默认放置于安装目标工具配置目录的 reqsop/ 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.md`；Claude Code：`~/.claude/reqsop/reqsop-config.md`）。重装/更新安装时已有配置会自动备份为 *.bak+时间戳。请按实际情况填写后使用；
 > 所有 skill 执行前都会先读取本文件，未配置的开关按各 skill 中标注的默认行为处理。
 
 ## 1. 需求文档仓库（requirements-records）

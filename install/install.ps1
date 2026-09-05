@@ -12,7 +12,7 @@
 # 行为：
 #   1. 定位仓库（网络执行时自动 clone 到临时目录）
 #   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖）
-#   3. 首次安装时在该目录同级的配置目录生成 reqsop-config.md（从 reqsop-config.template.md），需手动填写
+#   3. 首次安装时在目标产品配置目录的 reqsop/ 子目录生成 reqsop-config.md（已有配置自动备份），需手动填写
 
 $ErrorActionPreference = "Stop"
 
@@ -62,7 +62,8 @@ if (-not $Target) {
     }
 }
 $SkillsDir = $Target
-$ConfigFile = Join-Path (Split-Path -Parent $SkillsDir) "reqsop-config.md"
+$ConfigDir = Join-Path (Split-Path -Parent $SkillsDir) "reqsop"
+$ConfigFile = Join-Path $ConfigDir "reqsop-config.md"
 
 # ---------- 安装 skills ----------
 Write-Host "[reqsop-skill] 安装 skills 到 $SkillsDir"
@@ -74,9 +75,14 @@ Get-ChildItem -Directory (Join-Path $RepoRoot "skills") | ForEach-Object {
     Write-Host "[reqsop-skill]   已安装：$($_.Name)"
 }
 
-# ---------- 生成环境配置 ----------
+# ---------- 生成环境配置（已有配置先备份再安装新模板） ----------
+New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
 if (Test-Path $ConfigFile) {
-    Write-Host "[reqsop-skill] 环境配置已存在：$ConfigFile（跳过生成）"
+    $Backup = "$ConfigFile.bak" + (Get-Date -Format "yyyyMMddHHmmss")
+    Move-Item $ConfigFile $Backup
+    Copy-Item (Join-Path $RepoRoot "reqsop-config.template.md") $ConfigFile
+    Write-Host "[reqsop-skill] 检测到已有配置，已备份为：$Backup"
+    Write-Host "[reqsop-skill] 已生成新配置模板：$ConfigFile（请将备份中的实际值迁移到新配置）"
 } else {
     Copy-Item (Join-Path $RepoRoot "reqsop-config.template.md") $ConfigFile
     Write-Host "[reqsop-skill] 已生成环境配置模板：$ConfigFile"

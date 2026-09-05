@@ -12,7 +12,7 @@
 # 行为：
 #   1. 定位仓库（网络执行时自动 clone 到临时目录）
 #   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖）
-#   3. 首次安装时在该目录同级的配置目录生成 reqsop-config.md（从 reqsop-config.template.md），需手动填写
+#   3. 首次安装时在目标产品配置目录的 reqsop/ 子目录生成 reqsop-config.md（已有配置自动备份为 *.bak+时间戳），需手动填写；卸载：bash install/uninstall.sh [-purge]
 set -euo pipefail
 
 REPO_SSH="${REQSOP_REPO_URL:-ssh://git@git-vz.flycat.tech:222/skills/reqsop-skill.git}"
@@ -67,7 +67,8 @@ if [ -z "$TARGET" ]; then
   fi
 fi
 SKILLS_DIR="$TARGET"
-CONFIG_FILE="$(dirname "$SKILLS_DIR")/reqsop-config.md"
+CONFIG_DIR="$(dirname "$SKILLS_DIR")/reqsop"
+CONFIG_FILE="${CONFIG_DIR}/reqsop-config.md"
 
 # ---------- 安装 skills ----------
 echo "[reqsop-skill] 安装 skills 到 ${SKILLS_DIR}"
@@ -79,9 +80,14 @@ for skill_dir in "$REPO_ROOT"/skills/*/; do
   echo "[reqsop-skill]   已安装：${skill_name}"
 done
 
-# ---------- 生成环境配置 ----------
+# ---------- 生成环境配置（已有配置先备份再安装新模板） ----------
+mkdir -p "${CONFIG_DIR}"
 if [ -f "${CONFIG_FILE}" ]; then
-  echo "[reqsop-skill] 环境配置已存在：${CONFIG_FILE}（跳过生成）"
+  BACKUP="${CONFIG_FILE}.bak$(date +%Y%m%d%H%M%S)"
+  mv "${CONFIG_FILE}" "${BACKUP}"
+  cp "$REPO_ROOT/reqsop-config.template.md" "${CONFIG_FILE}"
+  echo "[reqsop-skill] 检测到已有配置，已备份为：${BACKUP}"
+  echo "[reqsop-skill] 已生成新配置模板：${CONFIG_FILE}（请将备份中的实际值迁移到新配置）"
 else
   cp "$REPO_ROOT/reqsop-config.template.md" "${CONFIG_FILE}"
   echo "[reqsop-skill] 已生成环境配置模板：${CONFIG_FILE}"
