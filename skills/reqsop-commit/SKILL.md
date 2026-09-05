@@ -1,6 +1,6 @@
 ---
 name: reqsop-commit
-description: "reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx explore / rpx design / rpx apply / rpx resume / rpx commit，或 rpx:design 等写法时即匹配对应 skill）。智能 Git 提交助手。根据分支名匹配需求信息（映射表 → 需求文档仓库 requirements-records → 历史提交），生成符合规范的 commit message。格式为 feat/fix/chore/log/refactor: 需求名称（如果有）#需求id（如果有）-描述。当用户需要提交代码、做 git commit、生成 commit message 时使用此 skill。"
+description: "reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit等写法时即匹配对应 skill）。智能 Git 提交助手。根据分支名匹配需求信息（映射表 → 需求文档仓库 requirements-records → 历史提交），生成符合规范的 commit message。格式为 feat/fix/chore/log/refactor: 需求名称（如果有）#需求id（如果有）-描述。当用户需要提交代码、做 git commit、生成 commit message 时使用此 skill。"
 description_zh: "智能 Git 提交助手 - 根据分支匹配需求，生成规范的 commit message"
 description_en: "Smart Git commit assistant - matches branch to requirement and generates standardized commit messages"
 version: 1.0.0
@@ -13,9 +13,9 @@ allowed-tools: Read,Bash,Glob,Grep
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置 `~/.codebuddy/reqsop-config.md`（以下简称 config）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.md`（以下简称 config），位于安装目标工具的配置目录下（CodeBuddy：`~/.codebuddy/reqsop-config.md`；Claude Code：`~/.claude/reqsop-config.md`；自定义安装时为安装脚本输出的路径）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：
-  - **映射表路径**：config 文件同目录下的 `reqsop-mapping.md`（默认 `~/.codebuddy/reqsop-mapping.md`）；
+  - **映射表路径**：config 文件同目录下的 `reqsop-mapping.md`；
   - **需求文档仓库本地路径**：config 第 1 节；
   - **commit 格式与 type 枚举**：config 第 3 节（未配置时用本文默认格式与枚举）；
   - **TAPD 开关**：config 第 5 节（enabled=false 时跳过需求文档仓库中 TAPD ID 的短 ID 转换，仅按名称匹配）。
@@ -108,7 +108,7 @@ git commit -m "<生成的message>"
 
 ## 映射表维护
 
-映射表文件位于 config 同目录下的 `reqsop-mapping.md`（默认 `~/.codebuddy/reqsop-mapping.md`），格式如下：
+映射表文件位于 config 同目录下的 `reqsop-mapping.md`，格式如下：
 
 ```
 分支名 | 需求名称 | 需求ID

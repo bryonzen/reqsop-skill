@@ -1,6 +1,6 @@
 ---
 name: reqsop-resume
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx explore / rpx design / rpx apply / rpx resume / rpx commit，或 rpx:design 等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md），把该需求从 reqsop-explore 到 reqsop-apply 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在新会话中要继续/变更某个需求、修复某需求的 bug、或说「恢复XX需求上下文」「继续上次的XX需求」时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md），把该需求从 reqsop-explore 到 reqsop-apply 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在新会话中要继续/变更某个需求、修复某需求的 bug、或说「恢复XX需求上下文」「继续上次的XX需求」时使用此 skill。
 allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 ---
 
@@ -10,7 +10,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置 `~/.codebuddy/reqsop-config.md`（以下简称 config）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.md`（以下简称 config），位于安装目标工具的配置目录下（CodeBuddy：`~/.codebuddy/reqsop-config.md`；Claude Code：`~/.claude/reqsop-config.md`；自定义安装时为安装脚本输出的路径）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
 - 本文档中的「文档仓库本地路径 / 远程地址 / 主分支」均取自 config 第 1 节。
 
 ## 文档仓库

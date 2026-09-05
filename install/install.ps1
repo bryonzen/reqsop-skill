@@ -6,17 +6,18 @@
 # 用法二（本地仓库执行）：
 #   git clone <仓库地址>; cd reqsop-skill; .\install\install.ps1
 #
+# 可选环境变量：
+#   REQSOP_TARGET  安装目标产品：codebuddy / claude / 自定义目录绝对路径（缺省时交互选择）
+#
 # 行为：
 #   1. 定位仓库（网络执行时自动 clone 到临时目录）
-#   2. 拷贝 skills/* 到 ~\.codebuddy\skills\（同名 skill 会被覆盖）
-#   3. 首次安装时生成 ~\.codebuddy\reqsop-config.md（从 reqsop-config.template.md），需手动填写
+#   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖）
+#   3. 首次安装时在该目录同级的配置目录生成 reqsop-config.md（从 reqsop-config.template.md），需手动填写
 
 $ErrorActionPreference = "Stop"
 
 $RepoSsh = if ($env:REQSOP_REPO_URL) { $env:REQSOP_REPO_URL } else { "ssh://git@git-vz.flycat.tech:222/bryonz/reqsop-skill.git" }
 $RepoHttps = if ($env:REQSOP_REPO_URL) { $env:REQSOP_REPO_URL } else { "https://git-vz.flycat.tech/bryonz/reqsop-skill.git" }
-$SkillsDir = Join-Path $HOME ".codebuddy\skills"
-$ConfigFile = Join-Path $HOME ".codebuddy\reqsop-config.md"
 $TmpDir = $null
 
 # ---------- 定位仓库根目录 ----------
@@ -39,6 +40,28 @@ if (Test-Path (Join-Path $ScriptDir "..\reqsop-config.template.md")) {
     $RepoRoot = $TmpDir
 }
 
+# ---------- 选择安装目标产品 ----------
+$Target = $env:REQSOP_TARGET
+if (-not $Target) {
+    Write-Host "[reqsop] 请选择安装目标产品："
+    Write-Host "  1) CodeBuddy Code (~\.codebuddy\skills)"
+    Write-Host "  2) Claude Code (~\.claude\skills)"
+    Write-Host "  3) 自定义目录"
+    $choice = Read-Host "输入序号 [默认 1]"
+    if (-not $choice) { $choice = "1" }
+    switch ($choice) {
+        "1" { $Target = Join-Path $HOME ".codebuddy\skills" }
+        "2" { $Target = Join-Path $HOME ".claude\skills" }
+        "3" {
+            $Target = Read-Host "输入 skills 安装目录（绝对路径）"
+            if (-not $Target) { Write-Host "[reqsop] 错误：目录不能为空"; exit 1 }
+        }
+        default { $Target = Join-Path $HOME ".codebuddy\skills" }
+    }
+}
+$SkillsDir = $Target
+$ConfigFile = Join-Path (Split-Path -Parent $SkillsDir) "reqsop-config.md"
+
 # ---------- 安装 skills ----------
 Write-Host "[reqsop] 安装 skills 到 $SkillsDir"
 New-Item -ItemType Directory -Force -Path $SkillsDir | Out-Null
@@ -55,7 +78,7 @@ if (Test-Path $ConfigFile) {
 } else {
     Copy-Item (Join-Path $RepoRoot "reqsop-config.template.md") $ConfigFile
     Write-Host "[reqsop] 已生成环境配置模板：$ConfigFile"
-    Write-Host "[reqsop] >>> 请编辑该文件填写实际配置（文档仓库、分支命名模板、规范文档等），未配置前 req-* skill 不会执行。"
+    Write-Host "[reqsop] >>> 请编辑该文件填写实际配置（文档仓库、分支命名模板、规范文档等），未配置前 reqsop-* skill 不会执行。"
 }
 
 # ---------- 清理临时目录 ----------

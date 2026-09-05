@@ -1,6 +1,6 @@
 ---
 name: reqsop-apply
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx explore / rpx design / rpx apply / rpx resume / rpx commit，或 rpx:design 等写法时即匹配对应 skill）。需求开发流程第三步——依据 reqsop-design 生成的设计文档（design.md + tasks.md，存于需求文档仓库 requirements-records）进行编码实现，编码须遵守用户指定的项目规范文档（若配置，必读），业务文档可选。支持按 tasks.md 序号全量/部分/断点续做，每完成一个任务立即勾选并推送文档仓库。当用户要开始开发、实现设计文档、执行任务清单、继续未完成的编码，或指定只做某些序号任务时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit等写法时即匹配对应 skill）。需求开发流程第三步——依据 reqsop-design 生成的设计文档（design.md + tasks.md，存于需求文档仓库 requirements-records）进行编码实现，编码须遵守用户指定的项目规范文档（若配置，必读），业务文档可选。支持按 tasks.md 序号全量/部分/断点续做，每完成一个任务立即勾选并推送文档仓库。当用户要开始开发、实现设计文档、执行任务清单、继续未完成的编码，或指定只做某些序号任务时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,TaskCreate,TaskUpdate,TaskList
 ---
 
@@ -10,7 +10,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置 `~/.codebuddy/reqsop-config.md`（以下简称 config）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.md`（以下简称 config），位于安装目标工具的配置目录下（CodeBuddy：`~/.codebuddy/reqsop-config.md`；Claude Code：`~/.claude/reqsop-config.md`；自定义安装时为安装脚本输出的路径）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：文档仓库路径/远程/主分支（第 1 节）、工作区根目录（第 2 节）、分支命名模板与环境分支清单（第 3 节）、编码规范配置（第 4 节）、映射表路径（config 同目录 `reqsop-mapping.md`）。
 
 ## 输入与前置条件
@@ -29,7 +29,8 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
    business: docs/business.md   # 可选，按需配置
    ```
    字段不存在即视为该项目未指定对应文档；
-2. **工作区通用级**：config 第 4.1 节「工作区通用规范」列表（`工作区目录 => 通用规范文档路径`，可配多条），按项目绝对路径的**前缀匹配**（最长前缀优先）取对应通用规范文档；
+   > 规范/业务文档路径支持**本地文件路径**与 **http(s) 网络地址**（如 GitHub raw 链接）——网络地址时直接抓取该 URL 内容阅读，不落盘；
+2. **工作区通用级**：config 第 4.1 节「工作区通用规范」列表（`工作区目录 => 通用规范文档路径`，可配多条），按项目绝对路径的**前缀匹配**（最长前缀优先）取对应通用规范文档；规范文档路径同样支持本地路径或 http(s) 网络地址（网络地址时抓取阅读）；
 3. **均未命中 → 不读任何规范文档，直接编码**（默认行为；仅提示用户该项目未配置规范）。
 
 > 默认不配置任何规范路径；规范文档由用户在 config 或项目 `reqsop/config.yaml` 中自行指定，文件名不限（推荐小写 `specification.md` / `business.md`）。

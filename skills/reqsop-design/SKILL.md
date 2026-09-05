@@ -1,6 +1,6 @@
 ---
 name: reqsop-design
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx explore / rpx design / rpx apply / rpx resume / rpx commit，或 rpx:design 等写法时即匹配对应 skill）。需求开发流程第二步——基于探索结论（或直接）进行设计，生成五份文档：design.md（设计文档）、tasks.md（任务清单）、前端对接文档.md、后端对接文档.md、README.md（上线清单+文档索引），输出到需求文档仓库 requirements-records 的 yyyyMM/需求名称/ 目录（如 202609/惠康-游戏迭代/）。支持多项目范围的需求设计，关键设计由用户决策。当用户要开始需求设计、生成设计文档/任务清单/前后端对接文档/上线清单，或要求调整这些文档时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit等写法时即匹配对应 skill）。需求开发流程第二步——基于探索结论（或直接）进行设计，生成五份文档：design.md（设计文档）、tasks.md（任务清单）、前端对接文档.md、后端对接文档.md、README.md（上线清单+文档索引），输出到需求文档仓库 requirements-records 的 yyyyMM/需求名称/ 目录（如 202609/惠康-游戏迭代/）。支持多项目范围的需求设计，关键设计由用户决策。当用户要开始需求设计、生成设计文档/任务清单/前后端对接文档/上线清单，或要求调整这些文档时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion
 ---
 
@@ -12,7 +12,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置 `~/.codebuddy/reqsop-config.md`（以下简称 config）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.md`（以下简称 config），位于安装目标工具的配置目录下（CodeBuddy：`~/.codebuddy/reqsop-config.md`；Claude Code：`~/.claude/reqsop-config.md`；自定义安装时为安装脚本输出的路径）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：
   - **文档仓库本地路径/远程/主分支**（第 1 节）——下文所有仓库操作以此为准；
   - **分支命名模板与环境分支清单**（第 3 节）——下文「功能分支填写规则」以此为准；
@@ -58,7 +58,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 - **reqsop-explore 的探索结论**（如本次对话承接探索阶段，直接使用；跨会话则由用户提供或运行 reqsop-resume 恢复）。
 - 用户的需求描述与 PRD/原型（目录下或用户提供的链接），逐个阅读。
 - **多项目代码调研**：对「涉及项目清单」中的每个项目，用 Explore agent 摸清相关模块的现有实现与可复用规范（分层、数据源注解、表前缀等）。项目范围由用户指定，或自己发现后**向用户确认**；一般情况下当前对话所在项目是主要修改项目。
-- 各项目若有规范文档（按 reqsop-apply「规范文档解析」同款规则：项目级 `reqsop/config.yaml` 或 config 第 4.1 节工作区通用规范；默认均未配置），则阅读，设计要贴合项目现状；未配置则跳过。
+- 各项目若有规范文档（按 reqsop-apply「规范文档解析」同款规则：项目级 `reqsop/config.yaml` 或 config 第 4.1 节工作区通用规范；路径支持本地路径与 http(s) 网络地址，网络地址时抓取阅读；默认均未配置），则阅读，设计要贴合项目现状；未配置则跳过。
 - 存在重大歧义或关键信息缺失时，先用 AskUserQuestion 澄清，**不要带着重大假设直接生成**；小问题按合理默认生成并标注待确认。
 
 ### Step 3a: 新建——首次生成

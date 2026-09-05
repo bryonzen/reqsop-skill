@@ -6,16 +6,17 @@
 # 用法二（本地仓库执行）：
 #   git clone <仓库地址> && cd reqsop-skill && bash install/install.sh
 #
+# 可选环境变量：
+#   REQSOP_TARGET  安装目标产品：codebuddy / claude / 自定义目录绝对路径（缺省时交互选择）
+#
 # 行为：
 #   1. 定位仓库（网络执行时自动 clone 到临时目录）
-#   2. 拷贝 skills/* 到 ~/.codebuddy/skills/（同名 skill 会被覆盖）
-#   3. 首次安装时生成 ~/.codebuddy/reqsop-config.md（从 reqsop-config.template.md），需手动填写
+#   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖）
+#   3. 首次安装时在该目录同级的配置目录生成 reqsop-config.md（从 reqsop-config.template.md），需手动填写
 set -euo pipefail
 
 REPO_SSH="${REQSOP_REPO_URL:-ssh://git@git-vz.flycat.tech:222/bryonz/reqsop-skill.git}"
 REPO_HTTPS="${REQSOP_REPO_URL:-https://git-vz.flycat.tech/bryonz/reqsop-skill.git}"
-SKILLS_DIR="$HOME/.codebuddy/skills"
-CONFIG_FILE="$HOME/.codebuddy/reqsop-config.md"
 
 # ---------- 定位仓库根目录 ----------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
@@ -34,23 +35,44 @@ else
   REPO_ROOT="$TMP_DIR/reqsop-skill"
 fi
 
+# ---------- 选择安装目标产品 ----------
+TARGET="${REQSOP_TARGET:-}"
+if [ -z "$TARGET" ]; then
+  echo "[reqsop] 请选择安装目标产品："
+  echo "  1) CodeBuddy Code（~/.codebuddy/skills）"
+  echo "  2) Claude Code（~/.claude/skills）"
+  echo "  3) 自定义目录"
+  read -r -p "输入序号 [默认 1]：" choice
+  choice=${choice:-1}
+  case "$choice" in
+    1) TARGET="$HOME/.codebuddy/skills" ;;
+    2) TARGET="$HOME/.claude/skills" ;;
+    3) read -r -p "输入 skills 安装目录（绝对路径）：" custom
+       [ -n "$custom" ] || { echo "[reqsop] 错误：目录不能为空"; exit 1; }
+       TARGET="$custom" ;;
+    *) TARGET="$HOME/.codebuddy/skills" ;;
+  esac
+fi
+SKILLS_DIR="$TARGET"
+CONFIG_FILE="$(dirname "$SKILLS_DIR")/reqsop-config.md"
+
 # ---------- 安装 skills ----------
-echo "[reqsop] 安装 skills 到 $SKILLS_DIR"
-mkdir -p "$SKILLS_DIR"
+echo "[reqsop] 安装 skills 到 ${SKILLS_DIR}"
+mkdir -p "${SKILLS_DIR}"
 for skill_dir in "$REPO_ROOT"/skills/*/; do
   skill_name="$(basename "$skill_dir")"
-  rm -rf "$SKILLS_DIR/$skill_name"
-  cp -R "$skill_dir" "$SKILLS_DIR/$skill_name"
+  rm -rf "${SKILLS_DIR:?}/$skill_name"
+  cp -R "$skill_dir" "${SKILLS_DIR}/$skill_name"
   echo "[reqsop]   已安装：${skill_name}"
 done
 
 # ---------- 生成环境配置 ----------
-if [ -f "$CONFIG_FILE" ]; then
+if [ -f "${CONFIG_FILE}" ]; then
   echo "[reqsop] 环境配置已存在：${CONFIG_FILE}（跳过生成）"
 else
   cp "$REPO_ROOT/reqsop-config.template.md" "${CONFIG_FILE}"
   echo "[reqsop] 已生成环境配置模板：${CONFIG_FILE}"
-  echo "[reqsop] >>> 请编辑该文件填写实际配置（文档仓库、分支命名模板、规范文档等），未配置前 req-* skill 不会执行。"
+  echo "[reqsop] >>> 请编辑该文件填写实际配置（文档仓库、分支命名模板、规范文档等），未配置前 reqsop-* skill 不会执行。"
 fi
 
 # ---------- 清理临时目录 ----------

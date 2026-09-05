@@ -1,6 +1,6 @@
 ---
 name: reqsop-explore
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx explore / rpx design / rpx apply / rpx resume / rpx commit，或 rpx:design 等写法时即匹配对应 skill）。需求开发流程第一步——纯探索阶段，不生成任何文件、不修改任何内容，仅通过对话与扫描项目来澄清需求、评估可行性、比选方案（关键设计由用户决策）、确定需求涉及的项目范围。当用户要探讨一个新需求/新功能的可行性、想清楚方案再设计、确定改动范围，或明确说「探索一下」「先分析」时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit等写法时即匹配对应 skill）。需求开发流程第一步——纯探索阶段，不生成任何文件、不修改任何内容，仅通过对话与扫描项目来澄清需求、评估可行性、比选方案（关键设计由用户决策）、确定需求涉及的项目范围。当用户要探讨一个新需求/新功能的可行性、想清楚方案再设计、确定改动范围，或明确说「探索一下」「先分析」时使用此 skill。
 allowed-tools: Read,Grep,Glob,Bash,Agent,AskUserQuestion,WebFetch
 ---
 
@@ -10,7 +10,7 @@ reqsop 套件的第一步：**只思考、只调查，不落盘**。本阶段不
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置 `~/.codebuddy/reqsop-config.md`（以下简称 config）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.md`（以下简称 config），位于安装目标工具的配置目录下（CodeBuddy：`~/.codebuddy/reqsop-config.md`；Claude Code：`~/.claude/reqsop-config.md`；自定义安装时为安装脚本输出的路径）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
 - **TAPD 为可选依赖**：config 中 `tapd.enabled=true` 且 TAPD MCP 可用时，需求链接可通过 MCP 获取详情；未启用时由用户直接粘贴 PRD 内容/文本，或用 WebFetch 抓取可公开访问的链接。
 
 ## 核心约束

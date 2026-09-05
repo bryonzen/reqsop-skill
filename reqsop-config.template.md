@@ -1,7 +1,7 @@
 # reqsop 套件环境配置（reqsop-config）
 
 > 本文件是 reqsop-* 系列 skill（reqsop-explore / reqsop-design / reqsop-apply / reqsop-resume / reqsop-commit）的共享环境配置，
-> 安装脚本默认放置于 `~/.codebuddy/reqsop-config.md`。请按实际情况填写后使用；
+> 安装脚本默认放置于安装目标工具的配置目录下（CodeBuddy：`~/.codebuddy/reqsop-config.md`；Claude Code：`~/.claude/reqsop-config.md`）。请按实际情况填写后使用；
 > 所有 skill 执行前都会先读取本文件，未配置的开关按各 skill 中标注的默认行为处理。
 
 ## 1. 需求文档仓库（requirements-records）
@@ -29,11 +29,12 @@
 
 ### 4.1 工作区通用规范（可配多条，按路径前缀匹配项目，最长前缀优先；不需要则整节留空）
 
-格式：`工作区目录 => 通用规范文档路径`，每行一条：
+格式：`工作区目录 => 通用规范文档路径`，每行一条；规范文档路径支持本地路径与 http(s) 网络地址（如 GitHub raw 链接）：
 
 ```
 # 示例（去掉行首 # 生效）：
 # /Users/xxx/Projects/my-group => /Users/xxx/Projects/my-group/docs/specification.md
+# /Users/xxx/Projects/another-group => https://raw.githubusercontent.com/xxx/specs/main/specification.md
 ```
 
 ### 4.2 项目级规范
