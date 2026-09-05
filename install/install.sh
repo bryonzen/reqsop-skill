@@ -80,32 +80,91 @@ for skill_dir in "$REPO_ROOT"/skills/*/; do
   echo "[reqsop-skill]   已安装：${skill_name}"
 done
 
-# ---------- 生成环境配置（仅模板内容变化时才备份重置） ----------
+# ---------- 生成环境配置（交互式填入，回车使用默认值；仅模板内容变化时才备份重置） ----------
 mkdir -p "${CONFIG_DIR}"
 TEMPLATE_FILE="$REPO_ROOT/reqsop-config.template.md"
 HASH_FILE="${CONFIG_FILE}.hash"
 TEMPLATE_FINGERPRINT="$(cksum "${TEMPLATE_FILE}" | awk '{print $1"_"$2}')"
+
+# 交互填入环境配置：每项回车使用默认值；默认值优先取自备份配置，否则用内置默认（需先 exec 3</dev/tty）
+configure_config() {
+  local backup="$1"
+  local d_local="" d_remote="" d_branch="main" d_ws="" d_user="" d_tapd="false" d_wsid="" d_lang="zh-CN"
+  if [ -n "${backup}" ] && [ -f "${backup}" ]; then
+    d_local="$(grep -m1 '^- 本地路径：' "${backup}" | sed 's/^- 本地路径：//' | sed 's/[[:space:]]*$//' || true)"
+    d_remote="$(grep -m1 '^- 远程地址：' "${backup}" | sed 's/^- 远程地址：//' | sed 's/[[:space:]]*$//' || true)"
+    d_branch="$(grep -m1 '^- 主分支：' "${backup}" | sed 's/^- 主分支：//' | sed 's/[[:space:]]*$//' || true)"
+    d_ws="$(grep -m1 '^- 工作区根目录' "${backup}" | sed 's/^- 工作区根目录[^：]*：//' | sed 's/[[:space:]]*$//' || true)"
+    d_lang="$(grep -m1 '^- 文档语言：' "${backup}" | sed 's/^- 文档语言：//' | sed 's/[[:space:]]*$//' || true)"
+    d_wsid="$(grep -m1 '^- workspace_id：' "${backup}" | sed 's/^- workspace_id：//' | sed 's/[[:space:]]*$//' || true)"
+    if grep -q '^- enabled：true' "${backup}"; then d_tapd="true"; fi
+  fi
+  d_branch=${d_branch:-main}
+  d_tapd=${d_tapd:-false}
+  d_lang=${d_lang:-zh-CN}
+  d_user="$(git config --get user.name 2>/dev/null || true)"
+  d_user=${d_user//[@&|]/}
+  echo "[reqsop-skill] 环境配置交互填入（直接回车使用 [ ] 内默认值；编码规范默认不配置，可稍后编辑配置文件第 4 节）"
+  local v=""
+  read -r -u 3 -p "需求文档仓库本地路径 [${d_local:-待填写}]：" v || v=""; d_local=${v:-${d_local}}
+  read -r -u 3 -p "需求文档仓库远程地址 [${d_remote:-待填写}]：" v || v=""; d_remote=${v:-${d_remote}}
+  read -r -u 3 -p "需求文档仓库主分支 [${d_branch}]：" v || v=""; d_branch=${v:-${d_branch}}
+  read -r -u 3 -p "项目工作区根目录 [${d_ws:-待填写}]：" v || v=""; d_ws=${v:-${d_ws}}
+  read -r -u 3 -p "分支命名模板中的用户名 {user} [${d_user:-待填写}]：" v || v=""; d_user=${v:-${d_user}}
+  read -r -u 3 -p "启用 TAPD（true/false） [${d_tapd}]：" v || v=""; d_tapd=${v:-${d_tapd}}
+  if [ "${d_tapd}" = "true" ]; then
+    read -r -u 3 -p "TAPD workspace_id [${d_wsid:-待填写}]：" v || v=""; d_wsid=${v:-${d_wsid}}
+  fi
+  read -r -u 3 -p "文档语言 [${d_lang}]：" v || v=""; d_lang=${v:-${d_lang}}
+  sed \
+    -e "s@^- 本地路径：.*\$@- 本地路径：${d_local}@" \
+    -e "s@^- 远程地址：.*\$@- 远程地址：${d_remote}@" \
+    -e "s@^- 主分支：.*\$@- 主分支：${d_branch}@" \
+    -e "s@^- 工作区根目录.*\$@- 工作区根目录：${d_ws}@" \
+    -e "s@^- 功能分支命名模板：.*\$@- 功能分支命名模板：{${d_user}}/{feature|hotfix}_{yyyyMMdd}_{需求名}（{user}=${d_user}）@" \
+    -e "s@^- 环境分支清单.*\$@- 环境分支清单：master, pre, dev, test@" \
+    -e "s@^- commit 格式：.*\$@- commit 格式：{type}: {需求名} #{短ID}-{描述}@" \
+    -e "s@^- commit type 枚举：.*\$@- commit type 枚举：feat, fix, chore, log, refactor@" \
+    -e "s@^- enabled：.*\$@- enabled：${d_tapd}@" \
+    -e "s@^- workspace_id：.*\$@- workspace_id：${d_wsid}@" \
+    -e "s@^- 文档语言：.*\$@- 文档语言：${d_lang}@" \
+    "${TEMPLATE_FILE}" > "${CONFIG_FILE}.tmp" && mv "${CONFIG_FILE}.tmp" "${CONFIG_FILE}"
+  printf '%s\n' "${TEMPLATE_FINGERPRINT}" > "${HASH_FILE}"
+}
+
 if [ -f "${CONFIG_FILE}" ]; then
   STORED_FINGERPRINT=""
-  [ -f "${HASH_FILE}" ] && STORED_FINGERPRINT="$(cat "${HASH_FILE}" 2>/dev/null || true)"
+  if [ -f "${HASH_FILE}" ]; then
+    STORED_FINGERPRINT="$(cat "${HASH_FILE}" 2>/dev/null || true)"
+  fi
   if [ "${STORED_FINGERPRINT}" = "${TEMPLATE_FINGERPRINT}" ]; then
     echo "[reqsop-skill] 环境配置已存在且模板未变化：${CONFIG_FILE}（保留用户配置）"
   elif [ -z "${STORED_FINGERPRINT}" ]; then
     printf '%s\n' "${TEMPLATE_FINGERPRINT}" > "${HASH_FILE}"
-    echo "[reqsop-skill] 保留现有配置：${CONFIG_FILE}（已建立模板基线，之后的模板更新才会触发备份重置）"
+    echo "[reqsop-skill] 保留现有配置：${CONFIG_FILE}（已建立模板基线，之后的模板更新才会触发交互与备份）"
   else
     BACKUP="${CONFIG_FILE}.bak$(date +%Y%m%d%H%M%S)"
     mv "${CONFIG_FILE}" "${BACKUP}"
-    cp "${TEMPLATE_FILE}" "${CONFIG_FILE}"
-    printf '%s\n' "${TEMPLATE_FINGERPRINT}" > "${HASH_FILE}"
-    echo "[reqsop-skill] 检测到配置模板已更新，原配置已备份为：${BACKUP}"
-    echo "[reqsop-skill] 已安装新配置模板：${CONFIG_FILE}（请将备份中的实际值迁移到新配置）"
+    if exec 3</dev/tty; then
+      configure_config "${BACKUP}"
+      exec 3<&-
+      echo "[reqsop-skill] 已安装新配置并完成交互填入（原配置备份：${BACKUP}，实际值可从备份参考）"
+    else
+      cp "${TEMPLATE_FILE}" "${CONFIG_FILE}"
+      printf '%s\n' "${TEMPLATE_FINGERPRINT}" > "${HASH_FILE}"
+      echo "[reqsop-skill] 非交互环境：已安装新配置模板，原配置备份于 ${BACKUP}（实际值请手动迁移）"
+    fi
   fi
 else
-  cp "${TEMPLATE_FILE}" "${CONFIG_FILE}"
-  printf '%s\n' "${TEMPLATE_FINGERPRINT}" > "${HASH_FILE}"
-  echo "[reqsop-skill] 已生成环境配置模板：${CONFIG_FILE}"
-  echo "[reqsop-skill] >>> 请编辑该文件填写实际配置，未配置前相关 skill 不会执行（如套件有此约定）。"
+  if exec 3</dev/tty; then
+    configure_config ""
+    exec 3<&-
+    echo "[reqsop-skill] 环境配置已生成：${CONFIG_FILE}（[待填写] 项可随时编辑补全）"
+  else
+    cp "${TEMPLATE_FILE}" "${CONFIG_FILE}"
+    printf '%s\n' "${TEMPLATE_FINGERPRINT}" > "${HASH_FILE}"
+    echo "[reqsop-skill] 非交互环境：已生成环境配置模板 ${CONFIG_FILE}，请编辑填写。"
+  fi
 fi
 
 # ---------- 清理临时目录 ----------

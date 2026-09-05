@@ -75,11 +75,71 @@ Get-ChildItem -Directory (Join-Path $RepoRoot "skills") | ForEach-Object {
     Write-Host "[reqsop-skill]   已安装：$($_.Name)"
 }
 
-# ---------- 生成环境配置（仅模板内容变化时才备份重置） ----------
+# ---------- 生成环境配置（交互式填入，回车使用默认值；仅模板内容变化时才备份重置） ----------
 New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
 $TemplateFile = Join-Path $RepoRoot "reqsop-config.template.md"
 $HashFile = "$ConfigFile.hash"
 $Fingerprint = (Get-FileHash $TemplateFile -Algorithm MD5).Hash
+
+# 交互填入环境配置：每项回车使用默认值；默认值优先取自备份配置，否则用内置默认
+function Configure-Config {
+    param([string]$Backup)
+    $dLocal = ""; $dRemote = ""; $dBranch = "main"; $dWs = ""; $dUser = ""; $dTapd = "false"; $dWsid = ""; $dLang = "zh-CN"
+    if ($Backup -and (Test-Path $Backup)) {
+        $c = Get-Content $Backup
+        $m = $c | Select-String '^- 本地路径：(.*)$'
+        if ($m) { $dLocal = $m.Matches[0].Groups[1].Value.Trim() }
+        $m = $c | Select-String '^- 远程地址：(.*)$'
+        if ($m) { $dRemote = $m.Matches[0].Groups[1].Value.Trim() }
+        $m = $c | Select-String '^- 主分支：(.*)$'
+        if ($m) { $dBranch = $m.Matches[0].Groups[1].Value.Trim() }
+        $m = $c | Select-String '^- 工作区根目录'
+        if ($m) { $dWs = ($m.Line -replace '^- 工作区根目录[^：]*：', '').Trim() }
+        $m = $c | Select-String '^- 文档语言：(.*)$'
+        if ($m) { $dLang = $m.Matches[0].Groups[1].Value.Trim() }
+        $m = $c | Select-String '^- workspace_id：(.*)$'
+        if ($m) { $dWsid = $m.Matches[0].Groups[1].Value.Trim() }
+        if ($c | Select-String '^- enabled：true') { $dTapd = "true" }
+    }
+    $gu = git config --get user.name 2>$null
+    if ($gu) { $dUser = ($gu -replace '[@&|]', '').Trim() }
+    Write-Host "[reqsop-skill] 环境配置交互填入（直接回车使用 [ ] 内默认值；编码规范默认不配置，可稍后编辑配置文件第 4 节）"
+    $v = Read-Host "需求文档仓库本地路径 [$dLocal]"
+    if ($v) { $dLocal = $v }
+    $v = Read-Host "需求文档仓库远程地址 [$dRemote]"
+    if ($v) { $dRemote = $v }
+    $v = Read-Host "需求文档仓库主分支 [$dBranch]"
+    if ($v) { $dBranch = $v }
+    $v = Read-Host "项目工作区根目录 [$dWs]"
+    if ($v) { $dWs = $v }
+    $v = Read-Host "分支命名模板中的用户名 {user} [$dUser]"
+    if ($v) { $dUser = $v }
+    $v = Read-Host "启用 TAPD（true/false） [$dTapd]"
+    if ($v) { $dTapd = $v }
+    if ($dTapd -eq "true") {
+        $v = Read-Host "TAPD workspace_id [$dWsid]"
+        if ($v) { $dWsid = $v }
+    }
+    $v = Read-Host "文档语言 [$dLang]"
+    if ($v) { $dLang = $v }
+    Get-Content $TemplateFile | ForEach-Object {
+        $line = $_
+        $line = $line -replace '^- 本地路径：.*$', "- 本地路径：$dLocal"
+        $line = $line -replace '^- 远程地址：.*$', "- 远程地址：$dRemote"
+        $line = $line -replace '^- 主分支：.*$', "- 主分支：$dBranch"
+        $line = $line -replace '^- 工作区根目录.*$', "- 工作区根目录：$dWs"
+        $line = $line -replace '^- 功能分支命名模板：.*$', "- 功能分支命名模板：{$dUser}/{feature|hotfix}_{yyyyMMdd}_{需求名}（{user}=$dUser）"
+        $line = $line -replace '^- 环境分支清单.*$', "- 环境分支清单：master, pre, dev, test"
+        $line = $line -replace '^- commit 格式：.*$', "- commit 格式：{type}: {需求名} #{短ID}-{描述}"
+        $line = $line -replace '^- commit type 枚举：.*$', "- commit type 枚举：feat, fix, chore, log, refactor"
+        $line = $line -replace '^- enabled：.*$', "- enabled：$dTapd"
+        $line = $line -replace '^- workspace_id：.*$', "- workspace_id：$dWsid"
+        $line = $line -replace '^- 文档语言：.*$', "- 文档语言：$dLang"
+        $line
+    } | Set-Content -Path $ConfigFile
+    Set-Content -Path $HashFile -Value $Fingerprint
+}
+
 if (Test-Path $ConfigFile) {
     $Stored = ""
     if (Test-Path $HashFile) { $Stored = (Get-Content $HashFile -Raw).Trim() }
@@ -87,20 +147,16 @@ if (Test-Path $ConfigFile) {
         Write-Host "[reqsop-skill] 环境配置已存在且模板未变化：$ConfigFile（保留用户配置）"
     } elseif ($Stored -eq "") {
         Set-Content -Path $HashFile -Value $Fingerprint
-        Write-Host "[reqsop-skill] 保留现有配置：$ConfigFile（已建立模板基线，之后的模板更新才会触发备份重置）"
+        Write-Host "[reqsop-skill] 保留现有配置：$ConfigFile（已建立模板基线，之后的模板更新才会触发交互与备份）"
     } else {
         $Backup = "$ConfigFile.bak" + (Get-Date -Format "yyyyMMddHHmmss")
         Move-Item $ConfigFile $Backup
-        Copy-Item $TemplateFile $ConfigFile
-        Set-Content -Path $HashFile -Value $Fingerprint
-        Write-Host "[reqsop-skill] 检测到配置模板已更新，原配置已备份为：$Backup"
-        Write-Host "[reqsop-skill] 已安装新配置模板：$ConfigFile（请将备份中的实际值迁移到新配置）"
+        Configure-Config $Backup
+        Write-Host "[reqsop-skill] 已安装新配置并完成交互填入（原配置备份：$Backup，实际值可从备份参考）"
     }
 } else {
-    Copy-Item $TemplateFile $ConfigFile
-    Set-Content -Path $HashFile -Value $Fingerprint
-    Write-Host "[reqsop-skill] 已生成环境配置模板：$ConfigFile"
-    Write-Host "[reqsop-skill] >>> 请编辑该文件填写实际配置，未配置前相关 skill 不会执行（如套件有此约定）。"
+    Configure-Config ""
+    Write-Host "[reqsop-skill] 环境配置已生成：$ConfigFile（[待填写] 项可随时编辑补全）"
 }
 
 # ---------- 清理临时目录 ----------
