@@ -1,6 +1,6 @@
 ---
 name: reqsop-commit
-description: "reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit等写法时即匹配对应 skill）。智能 Git 提交助手。根据分支名匹配需求信息（映射表 → 需求文档仓库 requirements-records → 历史提交），生成符合规范的 commit message。格式为 feat/fix/chore/log/refactor: 需求名称（如果有）#需求id（如果有）-描述。当用户需要提交代码、做 git commit、生成 commit message 时使用此 skill。"
+description: "reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit 等写法时即匹配对应 skill）。智能 Git 提交助手。根据分支名在需求文档仓库中搜索匹配需求（读 README 的 TAPD 需求 ID 与需求名称），生成符合规范的 commit message。格式为 feat/fix/chore/log/refactor: 需求名称（如果有）#需求id（如果有）-描述。当用户需要提交代码、做 git commit、生成 commit message 时使用此 skill。"
 description_zh: "智能 Git 提交助手 - 根据分支匹配需求，生成规范的 commit message"
 description_en: "Smart Git commit assistant - matches branch to requirement and generates standardized commit messages"
 version: 1.0.0
@@ -9,20 +9,20 @@ allowed-tools: Read,Bash,Glob,Grep
 
 # reqsop-commit（智能 Git 提交）
 
-智能生成符合团队规范的 commit message，自动根据当前分支匹配对应的需求信息。
+智能生成符合团队规范的 commit message，自动根据当前分支在需求文档仓库中匹配对应的需求信息。
 
 ## 环境配置（Step 0，最先执行）
 
 - 读取环境配置文件 `reqsop-config.md`（以下简称 config），位于安装目标工具的配置目录下（CodeBuddy：`~/.codebuddy/reqsop-config.md`；Claude Code：`~/.claude/reqsop-config.md`；自定义安装时为安装脚本输出的路径）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：
-  - **映射表路径**：config 文件同目录下的 `reqsop-mapping.md`；
   - **需求文档仓库本地路径**：config 第 1 节；
+  - **分支命名模板**：config 第 3 节（用于从分支名解析需求名片段）；
   - **commit 格式与 type 枚举**：config 第 3 节（未配置时用本文默认格式与枚举）；
-  - **TAPD 开关**：config 第 5 节（enabled=false 时跳过需求文档仓库中 TAPD ID 的短 ID 转换，仅按名称匹配）。
+  - **TAPD 开关**：config 第 5 节（enabled=false 时跳过 TAPD 短 ID 转换，仅按名称匹配）。
 
 ## 核心约束
 
-**禁止修改任何代码文件。** 此 skill 仅做 git 提交流程，不编辑、不写入、不删除任何源代码文件。唯一允许的文件操作是读取映射表（config 同目录 `reqsop-mapping.md`）以匹配需求信息。
+**禁止修改任何代码文件。** 此 skill 仅做 git 提交流程，不编辑、不写入、不删除任何源代码文件。唯一允许的文件操作是读取需求文档仓库中各需求目录的 `README.md` 以匹配需求信息。
 
 ## Commit Message 格式规范
 
@@ -33,8 +33,8 @@ allowed-tools: Read,Bash,Glob,Grep
 | 组成部分 | 说明 | 是否必须 |
 |---------|------|---------|
 | type | `feat` / `fix` / `chore` / `log` / `refactor` | 是 |
-| 需求名称 | 从映射表匹配的需求中文名称 | 匹配到时有 |
-| 需求ID | 优先使用用户指定的 #数字，否则从映射表匹配 | 匹配到或用户指定时有 |
+| 需求名称 | 从需求文档仓库匹配的需求名称（超长时提取概要） | 匹配到时有 |
+| 需求ID | 优先使用用户指定的 #数字，否则从需求文档仓库匹配 | 匹配到或用户指定时有 |
 | 描述 | 本次提交的大概总结，简明扼要即可 | 是 |
 
 ### 完整示例
@@ -62,18 +62,16 @@ git branch --show-current
 
 1. **用户指定**：用户在对话中指定 `#<数字>`（如 `#1205723`）/ 需求名称 → 优先使用用户指定的值：
    - 同时指定 ID 和名称 → 完全跳过后续匹配
-   - 仅指定 ID → ID 用用户指定的，名称仍从下方 2/3 步匹配
-2. **映射表**：读取映射表文件（config 同目录 `reqsop-mapping.md`），用当前分支名匹配「需求名称」和「需求ID」。
-3. **需求文档仓库（requirements-records）**：映射表未匹配到时，到 config 第 1 节配置的需求文档仓库中查找：
-   - 遍历 `yyyyMM/*/README.md` 与 `2026..` 等月份目录下的各需求目录：
-     - **分支名匹配**：当前分支名（去掉括号内备注后）出现在该 README「上线清单 → 发版项目」表格的「分支」列中，即视为匹配该需求；
-     - **需求名片段匹配**：分支名中按 config 分支命名模板解析出的需求名部分与需求目录名 / README 一级标题一致（或为其去掉类型前缀【】后的名称），也可匹配；
-   - 匹配到需求目录后，从该 README「一、需求简介」开头提取 `TAPD 需求 ID：<完整ID>`：
-     - **需求名称**：取该 README 一级标题；
-     - **需求ID**（仅 TAPD enabled 时）：使用 TAPD 短 ID——完整 ID 去掉前 11 位并去前导 0（如 `1001234567000123456` → `123456`，commit 中写 `#123456`；TAPD 全局 ID 结构统一，该规则通用）。
+   - 仅指定 ID → ID 用用户指定的，名称仍从下方第 2 步匹配
+2. **需求文档仓库（requirements-records）**：到 config 第 1 节配置的需求文档仓库中，用当前分支名搜索各需求目录的 `README.md`（如 `grep -rl "<分支名>" <仓库路径> --include="README.md"`）：
+   - **分支名匹配**：当前分支名（去掉括号内备注后）出现在该 README「上线清单 → 发版项目」表格的「分支」列中，即视为匹配该需求；命中的 README.md 即对应需求；
+   - **需求名片段匹配**：分支名中按 config 分支命名模板解析出的需求名部分与需求目录名 / README 一级标题一致（或为其去掉类型前缀【】后的名称），也可匹配；
+   - 匹配到需求目录后，从该 README 中提取：
+     - **需求名称**：取该 README 一级标题；**超过 20 个字符时提取概要**——先去掉【】等类型前缀与「+」连接的前缀段（如 `【小蛋+惠康】【游戏】`、`[微赞+星享]`），仍超长则截取前 20 个字符；
+     - **需求ID**（仅 TAPD enabled 且简介开头有 `TAPD 需求 ID：<完整ID>` 时）：使用 TAPD 短 ID——完整 ID 去掉前 11 位并去前导 0（如 `1001234567000123456` → `123456`，commit 中写 `#123456`；TAPD 全局 ID 结构统一，该规则通用）；无 TAPD ID 则只匹配名称；
    - 匹配多个需求目录时（同一分支出现在多个 README），以目录名/需求名与分支名最相近者为准，仍有歧义则向用户确认。
-4. **历史提交推断**：仓库查找也未命中 → 从当前分支提交的历史信息进行推断，必须是在当前分支提交的 commit，而不是其他分支提交的。
-5. **分支名推断**：以上都无法推断 → 根据分支名推断需求名称（无 ID）。
+3. **历史提交推断**：仓库搜索也未命中 → 从当前分支提交的历史信息进行推断，必须是在当前分支提交的 commit，而不是其他分支提交的。
+4. **分支名推断**：以上都无法推断 → 根据分支名推断需求名称（无 ID）。
 
 以上任一步骤匹配到即停止，不再向后尝试。
 
@@ -106,41 +104,33 @@ git status
 git commit -m "<生成的message>"
 ```
 
-## 映射表维护
+## 分支-需求对应关系
 
-映射表文件位于 config 同目录下的 `reqsop-mapping.md`，格式如下：
-
-```
-分支名 | 需求名称 | 需求ID
-```
-
-用户可以直接编辑该文件来新增、修改或删除映射关系。以 `#` 开头的行为注释
-
-**兜底数据源**：需求文档仓库（config 第 1 节路径）中各需求目录的 `README.md` 由 reqsop-design skill 维护，其「需求简介」开头固定标注 `TAPD 需求 ID`、「发版项目」表格记录功能分支名——映射表未覆盖的分支可从此处自动匹配，无需手动补映射表。
+不单独维护映射表。需求文档仓库（config 第 1 节路径）中各需求目录的 `README.md` 是唯一事实来源——由 reqsop-design skill 维护：「需求简介」开头固定标注 `TAPD 需求 ID`，「发版项目」表格记录功能分支名。新增需求设计完成后，reqsop-commit 无需任何手动登记即可按分支名自动匹配。
 
 ## 使用示例
 
 用户说 "提交代码，修复了空指针异常"：
 1. 获取分支名 → `fix/nullpointer-fix`
-2. 匹配映射表 → 未匹配到
+2. 仓库搜索 → 未匹配到
 3. type 为 `fix`
 4. 生成: `fix: 修复空指针异常`
 
 用户说 "feat 提交，增加了用户登录功能"：
 1. 获取分支名 → `feature/login-redesign`
-2. 匹配映射表 → 需求名称: 登录页重构, ID: 12345
+2. 仓库搜索 → 匹配需求「登录页重构」(ID 12345)
 3. type 已指定为 `feat`
 4. 生成: `feat: 登录页重构 #12345-增加登录功能`
 
 用户说 "提交代码 #1205723，修复了空指针异常"：
 1. 获取分支名 → `fix/nullpointer-fix`
 2. 用户在对话中指定了 `#1205723` → 优先使用 1205723 作为需求ID
-3. 映射表匹配 → 仍匹配需求名称
+3. 仓库搜索 → 仍匹配需求名称
 4. type 为 `fix`
 5. 生成: `fix: 需求名称 #1205723-修复空指针异常`
 
 用户说 "提交代码 「新需求」#1205723，修复了空指针异常"：
-1. 用户在对话中同时指定了名称 `新需求` 和 ID `#1205723` → 完全跳过映射表匹配
+1. 用户在对话中同时指定了名称 `新需求` 和 ID `#1205723` → 完全跳过仓库匹配
 2. type 为 `fix`
 3. 生成: `fix: 新需求 #1205723-修复空指针异常`
 
@@ -150,4 +140,4 @@ git commit -m "<生成的message>"
 - 始终先 `git add` 再 `git commit`，除非用户明确要求只提交部分文件
 - commit 之前检查是否有暂存的变更，若没有则提醒用户先 `git add`
 - 不要将 `.DS_Store` 等无用文件加入暂存区
-- 映射表文件是纯文本格式，方便手动编辑，不需要额外工具
+- 需求文档仓库搜索前先 `git pull` 同步（或提示用户），避免匹配到过期的 README

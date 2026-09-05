@@ -8,9 +8,9 @@ reqsop 需求流程套件（可通用分发）：以「探索 → 设计 → 编
 |-------|---------|------|
 | reqsop-explore | `rpx:explore` | 需求探索：只调查不落盘，澄清需求、评估可行性、确定项目范围 |
 | reqsop-design | `rpx:design` | 需求设计：生成 design.md / tasks.md / 前端对接文档 / 后端对接文档 / README（上线清单）五份文档到需求文档仓库 |
-| reqsop-apply | `rpx:apply` | 需求编码：按 tasks.md 逐项实现（含自动分支管理、规范文档解析、映射表登记） |
+| reqsop-apply | `rpx:apply` | 需求编码：按 tasks.md 逐项实现（含自动分支管理、规范文档解析） |
 | reqsop-resume | `rpx:resume` | 恢复需求上下文：新会话中接续某需求的设计/任务/对接约定 |
-| reqsop-commit | `rpx:commit` | 智能 Git 提交：按分支匹配需求生成规范 commit message |
+| reqsop-commit | `rpx:commit` | 智能 Git 提交：在需求文档仓库中按分支搜索匹配需求，生成规范 commit message |
 
 > skill 全名为 `reqsop-*`，对话中说 `rpx:design` 等缩写即可触发对应 skill。
 
@@ -100,9 +100,9 @@ bash install/install.sh        # macOS / Linux
 
 规范文档路径支持**本地文件路径**与 **http(s) 网络地址**（如 GitHub raw 链接），网络地址时由 AI 抓取内容阅读，不落盘。
 
-### 分支-需求映射表
+### 分支-需求对应
 
-映射表 `reqsop-mapping.md` 位于 reqsop-config.md 同目录，供 reqsop-commit 快速匹配分支与需求；reqsop-apply 分支确认后会依据需求 README 中的 TAPD ID 自动登记。映射表未覆盖的分支，reqsop-commit 会回退到需求文档仓库中各需求 README 的「TAPD 需求 ID + 发版项目分支」自动匹配。映射表为纯文本，可直接手动编辑。
+不维护独立映射表。需求文档仓库中各需求目录的 README.md 是唯一事实来源——reqsop-design 生成的「需求简介」开头标注 TAPD 需求 ID、「发版项目」表格记录功能分支名；reqsop-commit 提交时直接在仓库中搜索当前分支名即可匹配需求并读取 ID/名称。
 
 ## 使用说明（reqsop 套件）
 
@@ -110,8 +110,8 @@ bash install/install.sh        # macOS / Linux
 
 1. **`rpx:explore` 需求探索**：探讨一个新需求——澄清目标与边界、调查可行性、比选方案、确定涉及项目范围；只产出对话结论，不落盘。
 2. **`rpx:design` 需求设计**：承接探索结论（或直接开始）生成五份文档到需求文档仓库：design.md（设计事实来源）、tasks.md（任务清单）、前端对接文档、后端对接文档、README（需求简介 + 上线清单 + 文档索引）；全部推送后请你 review，方案确认的最后一步会与你确认各项目功能分支的源分支。
-3. **`rpx:apply` 需求编码**：按 tasks.md 逐任务实现——自动检查/创建各项目功能分支（依据 README 的源分支）、读已配置的规范文档、完成一项勾选一项并推送文档仓库；分支确认后自动把「分支 | 需求名 | 需求ID」登记到映射表。
-4. **`rpx:commit` 智能提交**：提交代码时按当前分支自动匹配需求（映射表 → 需求文档仓库 → 历史提交），生成 `<type>: <需求名> #<ID>-<描述>` 格式的 commit message。
+3. **`rpx:apply` 需求编码**：按 tasks.md 逐任务实现——自动检查/创建各项目功能分支（依据 README 的源分支）、读已配置的规范文档、完成一项勾选一项并推送文档仓库；分支信息写入需求 README 供 reqsop-commit 提交时自动匹配。
+4. **`rpx:commit` 智能提交**：提交代码时按当前分支在需求文档仓库中搜索匹配需求（搜不到再按历史提交推断），生成 `<type>: <需求名> #<ID>-<描述>` 格式的 commit message。
 5. **`rpx:resume` 恢复上下文**：新会话说「恢复XX需求上下文」，加载该需求全部文档，继续开发/需求变更/修 bug 都不会丢失原有设计与文档联动关系。
 
 典型对话示例：
