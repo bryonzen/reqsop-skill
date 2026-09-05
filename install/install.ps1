@@ -12,7 +12,7 @@
 # 行为：
 #   1. 定位仓库（网络执行时自动 clone 到临时目录）
 #   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖）
-#   3. 首次安装时在该目录同级的配置目录生成 reqsop-config.md（从 reqsop-config.template.md），需手动填写
+#   3. 首次安装时在该目录同级的配置目录生成 reqsop-config（从 reqsop-config.template.md），需手动填写
 
 $ErrorActionPreference = "Stop"
 
@@ -30,11 +30,11 @@ if (Test-Path (Join-Path $ScriptDir "..\reqsop-config.template.md")) {
 } else {
     # 网络执行：clone 到临时目录
     $TmpDir = Join-Path $env:TEMP ("reqsop-skill-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
-    Write-Host "[reqsop] 网络安装：clone 仓库到 $TmpDir"
+    Write-Host "[reqsop-skill] 网络安装：clone 仓库到 $TmpDir"
     git clone --depth 1 $RepoSsh $TmpDir 2>$null
     if (-not (Test-Path $TmpDir)) { git clone --depth 1 $RepoHttps $TmpDir }
     if (-not (Test-Path $TmpDir)) {
-        Write-Host "[reqsop] 错误：仓库 clone 失败，请检查网络/权限"
+        Write-Host "[reqsop-skill] 错误：仓库 clone 失败，请检查网络/权限"
         exit 1
     }
     $RepoRoot = $TmpDir
@@ -45,7 +45,7 @@ $Target = $env:REQSOP_TARGET
 if ($Target -and $Target -ieq "codebuddy") { $Target = Join-Path $HOME ".codebuddy\skills" }
 if ($Target -and $Target -ieq "claude") { $Target = Join-Path $HOME ".claude\skills" }
 if (-not $Target) {
-    Write-Host "[reqsop] 请选择安装目标产品："
+    Write-Host "[reqsop-skill] 请选择安装目标产品："
     Write-Host "  1) CodeBuddy Code (~\.codebuddy\skills)"
     Write-Host "  2) Claude Code (~\.claude\skills)"
     Write-Host "  3) 自定义目录"
@@ -56,34 +56,34 @@ if (-not $Target) {
         "2" { $Target = Join-Path $HOME ".claude\skills" }
         "3" {
             $Target = Read-Host "输入 skills 安装目录（绝对路径）"
-            if (-not $Target) { Write-Host "[reqsop] 错误：目录不能为空"; exit 1 }
+            if (-not $Target) { Write-Host "[reqsop-skill] 错误：目录不能为空"; exit 1 }
         }
         default { $Target = Join-Path $HOME ".codebuddy\skills" }
     }
 }
 $SkillsDir = $Target
-$ConfigFile = Join-Path (Split-Path -Parent $SkillsDir) "reqsop-config.md"
+$ConfigFile = Join-Path (Split-Path -Parent $SkillsDir) "reqsop-config"
 
 # ---------- 安装 skills ----------
-Write-Host "[reqsop] 安装 skills 到 $SkillsDir"
+Write-Host "[reqsop-skill] 安装 skills 到 $SkillsDir"
 New-Item -ItemType Directory -Force -Path $SkillsDir | Out-Null
 Get-ChildItem -Directory (Join-Path $RepoRoot "skills") | ForEach-Object {
     $target = Join-Path $SkillsDir $_.Name
     if (Test-Path $target) { Remove-Item -Recurse -Force $target }
     Copy-Item -Recurse -Force $_.FullName $target
-    Write-Host "[reqsop]   已安装：$($_.Name)"
+    Write-Host "[reqsop-skill]   已安装：$($_.Name)"
 }
 
 # ---------- 生成环境配置 ----------
 if (Test-Path $ConfigFile) {
-    Write-Host "[reqsop] 环境配置已存在：$ConfigFile（跳过生成）"
+    Write-Host "[reqsop-skill] 环境配置已存在：$ConfigFile（跳过生成）"
 } else {
     Copy-Item (Join-Path $RepoRoot "reqsop-config.template.md") $ConfigFile
-    Write-Host "[reqsop] 已生成环境配置模板：$ConfigFile"
-    Write-Host "[reqsop] >>> 请编辑该文件填写实际配置（文档仓库、分支命名模板、规范文档等），未配置前 reqsop-* skill 不会执行。"
+    Write-Host "[reqsop-skill] 已生成环境配置模板：$ConfigFile"
+    Write-Host "[reqsop-skill] >>> 请编辑该文件填写实际配置，未配置前相关 skill 不会执行（如套件有此约定）。"
 }
 
 # ---------- 清理临时目录 ----------
 if ($TmpDir -and (Test-Path $TmpDir)) { Remove-Item -Recurse -Force $TmpDir }
 
-Write-Host "[reqsop] 安装完成。"
+Write-Host "[reqsop-skill] 安装完成。"
