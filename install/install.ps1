@@ -42,6 +42,8 @@ if (Test-Path (Join-Path $ScriptDir "..\reqsop-config.template.md")) {
 
 # ---------- 选择安装目标产品 ----------
 $Target = $env:REQSOP_TARGET
+if ($Target -and $Target -ieq "codebuddy") { $Target = Join-Path $HOME ".codebuddy\skills" }
+if ($Target -and $Target -ieq "claude") { $Target = Join-Path $HOME ".claude\skills" }
 if (-not $Target) {
     Write-Host "[reqsop] 请选择安装目标产品："
     Write-Host "  1) CodeBuddy Code (~\.codebuddy\skills)"

@@ -37,6 +37,13 @@ fi
 
 # ---------- 选择安装目标产品 ----------
 TARGET="${REQSOP_TARGET:-}"
+if [ -n "$TARGET" ]; then
+  # 别名解析：codebuddy / claude，其他值视为自定义目录
+  case "$TARGET" in
+    codebuddy) TARGET="$HOME/.codebuddy/skills" ;;
+    claude) TARGET="$HOME/.claude/skills" ;;
+  esac
+fi
 if [ -z "$TARGET" ]; then
   echo "[reqsop] 请选择安装目标产品："
   echo "  1) CodeBuddy Code（~/.codebuddy/skills）"
