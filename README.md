@@ -122,7 +122,7 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
    business: docs/business.md             # 业务文档（可选），按需阅读
    ```
 
-2. **工作区通用级**：reqsop-config 第 4.1 节配置多条 `工作区目录 => 通用规范文档路径`，按项目路径前缀匹配（最长前缀优先）。例如配置 `~/Projects/my-group => ~/Projects/my-group/docs/specification.md`，则该目录下所有项目共用这一份通用规范。
+2. **工作区通用级**：reqsop-config 第 4.1 节每行配置一条 `工作区相对路径:通用规范文档路径`（以第一个冒号分隔）：左侧为相对项目工作区根目录（第 2 节）的路径前缀，右侧为规范文档路径（相对工作区根目录的本地路径、绝对路径，或 http(s) 网络地址），按项目路径前缀匹配（最长前缀优先）。例如工作区根目录为 `/Users/xxx/Projects` 时配置 `my-group:https://example.com/specs/specification.md`，则 `/Users/xxx/Projects/my-group` 前缀下所有项目共用这份通用规范。
 
 两级均未命中时不读规范，仅提示用户该项目未配置规范。
 

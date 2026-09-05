@@ -29,12 +29,16 @@
 
 ### 4.1 工作区通用规范（可配多条，按路径前缀匹配项目，最长前缀优先；不需要则整节留空）
 
-格式：`工作区目录 => 通用规范文档路径`，每行一条；规范文档路径支持本地路径与 http(s) 网络地址（如 GitHub raw 链接）：
+格式：`工作区相对路径:通用规范文档路径`，每行一条，以**第一个冒号**分隔（依赖第 2 节已配置项目工作区根目录）：
+
+- 左侧：相对第 2 节「项目工作区根目录」的路径前缀，该前缀下所有项目共用右侧这份通用规范文档；
+- 右侧：规范文档路径，支持相对项目工作区根目录的本地路径、绝对路径，或直接配 http(s) 网络地址（如 GitHub raw 链接）。
 
 ```
-# 示例（去掉行首 # 生效）：
-# /Users/xxx/Projects/my-group => /Users/xxx/Projects/my-group/docs/specification.md
-# /Users/xxx/Projects/another-group => https://raw.githubusercontent.com/xxx/specs/main/specification.md
+# 示例（去掉行首 # 生效；设项目工作区根目录为 /Users/xxx/Projects）：
+# my-group:my-group/docs/specification.md
+# my-group:/Users/xxx/Projects/my-group/docs/specification.md
+# another-group:https://raw.githubusercontent.com/xxx/specs/main/specification.md
 ```
 
 ### 4.2 项目级规范
