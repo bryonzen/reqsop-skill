@@ -12,7 +12,7 @@
 # 行为：
 #   1. 定位仓库（网络执行时自动 clone 到临时目录）
 #   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖）
-#   3. 首次安装时在目标产品配置目录的 reqsop/ 子目录生成 reqsop-config.md（已有配置自动备份），需手动填写
+#   3. 首次安装时在目标产品配置目录的 reqsop/ 子目录生成 reqsop-config.md；重装时仅当模板内容变化（指纹 hash 对比）才备份重置（*.bak+时间戳），否则保留用户配置
 
 $ErrorActionPreference = "Stop"
 
@@ -75,16 +75,30 @@ Get-ChildItem -Directory (Join-Path $RepoRoot "skills") | ForEach-Object {
     Write-Host "[reqsop-skill]   已安装：$($_.Name)"
 }
 
-# ---------- 生成环境配置（已有配置先备份再安装新模板） ----------
+# ---------- 生成环境配置（仅模板内容变化时才备份重置） ----------
 New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
+$TemplateFile = Join-Path $RepoRoot "reqsop-config.template.md"
+$HashFile = "$ConfigFile.hash"
+$Fingerprint = (Get-FileHash $TemplateFile -Algorithm MD5).Hash
 if (Test-Path $ConfigFile) {
-    $Backup = "$ConfigFile.bak" + (Get-Date -Format "yyyyMMddHHmmss")
-    Move-Item $ConfigFile $Backup
-    Copy-Item (Join-Path $RepoRoot "reqsop-config.template.md") $ConfigFile
-    Write-Host "[reqsop-skill] 检测到已有配置，已备份为：$Backup"
-    Write-Host "[reqsop-skill] 已生成新配置模板：$ConfigFile（请将备份中的实际值迁移到新配置）"
+    $Stored = ""
+    if (Test-Path $HashFile) { $Stored = (Get-Content $HashFile -Raw).Trim() }
+    if ($Stored -eq $Fingerprint) {
+        Write-Host "[reqsop-skill] 环境配置已存在且模板未变化：$ConfigFile（保留用户配置）"
+    } elseif ($Stored -eq "") {
+        Set-Content -Path $HashFile -Value $Fingerprint
+        Write-Host "[reqsop-skill] 保留现有配置：$ConfigFile（已建立模板基线，之后的模板更新才会触发备份重置）"
+    } else {
+        $Backup = "$ConfigFile.bak" + (Get-Date -Format "yyyyMMddHHmmss")
+        Move-Item $ConfigFile $Backup
+        Copy-Item $TemplateFile $ConfigFile
+        Set-Content -Path $HashFile -Value $Fingerprint
+        Write-Host "[reqsop-skill] 检测到配置模板已更新，原配置已备份为：$Backup"
+        Write-Host "[reqsop-skill] 已安装新配置模板：$ConfigFile（请将备份中的实际值迁移到新配置）"
+    }
 } else {
-    Copy-Item (Join-Path $RepoRoot "reqsop-config.template.md") $ConfigFile
+    Copy-Item $TemplateFile $ConfigFile
+    Set-Content -Path $HashFile -Value $Fingerprint
     Write-Host "[reqsop-skill] 已生成环境配置模板：$ConfigFile"
     Write-Host "[reqsop-skill] >>> 请编辑该文件填写实际配置，未配置前相关 skill 不会执行（如套件有此约定）。"
 }

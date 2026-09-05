@@ -12,7 +12,7 @@
 # 行为：
 #   1. 定位仓库（网络执行时自动 clone 到临时目录）
 #   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖）
-#   3. 首次安装时在目标产品配置目录的 reqsop/ 子目录生成 reqsop-config.md（已有配置自动备份为 *.bak+时间戳），需手动填写；卸载：bash install/uninstall.sh [-purge]
+#   3. 首次安装时在目标产品配置目录的 reqsop/ 子目录生成 reqsop-config.md；重装时仅当模板内容变化（指纹 hash 对比）才备份重置（*.bak+时间戳），否则保留用户配置；卸载：bash install/uninstall.sh [-purge]
 set -euo pipefail
 
 REPO_SSH="${REQSOP_REPO_URL:-ssh://git@git-vz.flycat.tech:222/skills/reqsop-skill.git}"
@@ -80,16 +80,30 @@ for skill_dir in "$REPO_ROOT"/skills/*/; do
   echo "[reqsop-skill]   已安装：${skill_name}"
 done
 
-# ---------- 生成环境配置（已有配置先备份再安装新模板） ----------
+# ---------- 生成环境配置（仅模板内容变化时才备份重置） ----------
 mkdir -p "${CONFIG_DIR}"
+TEMPLATE_FILE="$REPO_ROOT/reqsop-config.template.md"
+HASH_FILE="${CONFIG_FILE}.hash"
+TEMPLATE_FINGERPRINT="$(cksum "${TEMPLATE_FILE}" | awk '{print $1"_"$2}')"
 if [ -f "${CONFIG_FILE}" ]; then
-  BACKUP="${CONFIG_FILE}.bak$(date +%Y%m%d%H%M%S)"
-  mv "${CONFIG_FILE}" "${BACKUP}"
-  cp "$REPO_ROOT/reqsop-config.template.md" "${CONFIG_FILE}"
-  echo "[reqsop-skill] 检测到已有配置，已备份为：${BACKUP}"
-  echo "[reqsop-skill] 已生成新配置模板：${CONFIG_FILE}（请将备份中的实际值迁移到新配置）"
+  STORED_FINGERPRINT=""
+  [ -f "${HASH_FILE}" ] && STORED_FINGERPRINT="$(cat "${HASH_FILE}" 2>/dev/null || true)"
+  if [ "${STORED_FINGERPRINT}" = "${TEMPLATE_FINGERPRINT}" ]; then
+    echo "[reqsop-skill] 环境配置已存在且模板未变化：${CONFIG_FILE}（保留用户配置）"
+  elif [ -z "${STORED_FINGERPRINT}" ]; then
+    printf '%s\n' "${TEMPLATE_FINGERPRINT}" > "${HASH_FILE}"
+    echo "[reqsop-skill] 保留现有配置：${CONFIG_FILE}（已建立模板基线，之后的模板更新才会触发备份重置）"
+  else
+    BACKUP="${CONFIG_FILE}.bak$(date +%Y%m%d%H%M%S)"
+    mv "${CONFIG_FILE}" "${BACKUP}"
+    cp "${TEMPLATE_FILE}" "${CONFIG_FILE}"
+    printf '%s\n' "${TEMPLATE_FINGERPRINT}" > "${HASH_FILE}"
+    echo "[reqsop-skill] 检测到配置模板已更新，原配置已备份为：${BACKUP}"
+    echo "[reqsop-skill] 已安装新配置模板：${CONFIG_FILE}（请将备份中的实际值迁移到新配置）"
+  fi
 else
-  cp "$REPO_ROOT/reqsop-config.template.md" "${CONFIG_FILE}"
+  cp "${TEMPLATE_FILE}" "${CONFIG_FILE}"
+  printf '%s\n' "${TEMPLATE_FINGERPRINT}" > "${HASH_FILE}"
   echo "[reqsop-skill] 已生成环境配置模板：${CONFIG_FILE}"
   echo "[reqsop-skill] >>> 请编辑该文件填写实际配置，未配置前相关 skill 不会执行（如套件有此约定）。"
 fi
