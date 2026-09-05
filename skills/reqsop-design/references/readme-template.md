@@ -16,18 +16,17 @@ TAPD 需求 ID：<完整ID>。<需求背景：为什么要做这个需求。主�
 
 <!-- 上线清单仅收录我方上线需要执行/配置的内容。
      仓库地址：进入项目目录执行 git remote get-url origin 获取，禁止自行拼接/猜测域名；
-     同一需求各项目优先使用相同分支名（以主项目为准）：
-     主项目当前分支非环境分支（环境分支清单以 reqsop-config 为准）直接用，
-     是环境分支则按 reqsop-config 的分支命名模板（如 {user}/{feature|hotfix}_{yyyyMMdd}_{需求名}）命名；
-     副项目优先沿用主项目分支名。
-     分支列只填分支名；「需新建」「沿用主项目分支名」等信息写入说明列；
-     说明列不写设计时点的当前分支状态（如「当前在 master」），拉取来源由源分支列承担。
+     各项目分支名的生成规则（AI 内部判断，不写入文档）：同一需求各项目优先使用相同分支名——
+     主要修改项目当前分支非环境分支（环境分支清单以 reqsop-config 为准）直接用，
+     是环境分支则按 reqsop-config 的分支命名模板（如 {user}/{feature|hotfix}_{yyyyMMdd}_{需求名}）命名，其余项目沿用该分支名。
+     分支列只填分支名；项目列不标注主/副项目，说明列只写发版内容，
+     不写「需新建」「沿用主项目分支名」等信息（reqsop-apply 运行时自动判断），也不写设计时点的当前分支状态；
      源分支列：功能分支从哪个分支拉取（环境分支或其他功能分支），在方案确认后的最后一步向用户确认后回填；分支已存在的项目填「已存在」 -->
 
 | 项目 | 仓库 | 分支 | 源分支 | 说明 |
 |------|------|------|--------|------|
-| <项目A（主项目）> | <git remote get-url origin 的真实地址> | {user}/feature_yyyyMMdd_需求名 | master | <本次发版内容> |
-| <项目B（副项目）> | <git remote get-url origin 的真实地址> | {user}/feature_yyyyMMdd_需求名 | master | <本次发版内容；需新建，沿用主项目分支名> |
+| <项目A> | <git remote get-url origin 的真实地址> | {user}/feature_yyyyMMdd_需求名 | master | <本次发版内容> |
+| <项目B> | <git remote get-url origin 的真实地址> | {user}/feature_yyyyMMdd_需求名 | master | <本次发版内容> |
 
 ### 2. DDL 配置
 
