@@ -16,8 +16,8 @@
 
 $ErrorActionPreference = "Stop"
 
-$RepoSsh = if ($env:REQSOP_REPO_URL) { $env:REQSOP_REPO_URL } else { "ssh://git@git-vz.flycat.tech:222/bryonz/reqsop-skill.git" }
-$RepoHttps = if ($env:REQSOP_REPO_URL) { $env:REQSOP_REPO_URL } else { "https://git-vz.flycat.tech/bryonz/reqsop-skill.git" }
+$RepoSsh = if ($env:REQSOP_REPO_URL) { $env:REQSOP_REPO_URL } else { "ssh://git@git-vz.flycat.tech:222/skills/reqsop-skill.git" }
+$RepoHttps = if ($env:REQSOP_REPO_URL) { $env:REQSOP_REPO_URL } else { "https://git-vz.flycat.tech/skills/reqsop-skill.git" }
 $TmpDir = $null
 
 # ---------- 定位仓库根目录 ----------

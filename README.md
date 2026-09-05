@@ -35,14 +35,14 @@ reqsop-skill/
 macOS / Linux：
 
 ```bash
-curl -fsSL https://git-vz.flycat.tech/bryonz/reqsop-skill/raw/branch/main/install/install.sh | bash
+curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/install/install.sh | bash
 ```
 
 Windows（PowerShell）：
 
 ```powershell
 Set-ExecutionPolicy Bypass -Scope Process -Force
-iwr https://git-vz.flycat.tech/bryonz/reqsop-skill/raw/branch/main/install/install.ps1 -UseBasicParsing | iex
+iwr https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/install/install.ps1 -UseBasicParsing | iex
 ```
 
 ### 方式二：clone 后本地执行脚本

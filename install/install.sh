@@ -15,8 +15,8 @@
 #   3. 首次安装时在该目录同级的配置目录生成 reqsop-config.md（从 reqsop-config.template.md），需手动填写
 set -euo pipefail
 
-REPO_SSH="${REQSOP_REPO_URL:-ssh://git@git-vz.flycat.tech:222/bryonz/reqsop-skill.git}"
-REPO_HTTPS="${REQSOP_REPO_URL:-https://git-vz.flycat.tech/bryonz/reqsop-skill.git}"
+REPO_SSH="${REQSOP_REPO_URL:-ssh://git@git-vz.flycat.tech:222/skills/reqsop-skill.git}"
+REPO_HTTPS="${REQSOP_REPO_URL:-https://git-vz.flycat.tech/skills/reqsop-skill.git}"
 
 # ---------- 定位仓库根目录 ----------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
