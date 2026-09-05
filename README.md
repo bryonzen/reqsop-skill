@@ -75,6 +75,8 @@ bash install/install.sh        # macOS / Linux
 
 ```bash
 bash install/uninstall.sh
+# 网络卸载：
+curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/install/uninstall.sh | bash
 ```
 
 按仓库 skills/ 名单仅移除套件自带的 skill（不误删其他 skill），交互选择卸载目标产品（同样支持 `REQSOP_TARGET` 非交互）。默认保留配置目录（`~/.codebuddy/reqsop/`，含配置与映射数据）；如需彻底卸载：`bash install/uninstall.sh -purge` 连配置目录一起删除。Windows 暂无卸载脚本，可手动删除 skills 目录下的 reqsop-* 目录。
