@@ -89,15 +89,16 @@ TEMPLATE_FINGERPRINT="$(cksum "${TEMPLATE_FILE}" | awk '{print $1"_"$2}')"
 # 交互填入环境配置：每项回车使用默认值；默认值优先取自备份配置，否则用内置默认（需先 exec 3</dev/tty）
 configure_config() {
   local backup="$1"
+  local S=$'\001'   # sed 分隔符用控制字符，避免与值中的 @ / / 冲突
   local d_local="" d_remote="" d_branch="main" d_ws="" d_user="" d_tapd="false" d_wsid="" d_lang="zh-CN"
   if [ -n "${backup}" ] && [ -f "${backup}" ]; then
-    d_local="$(grep -m1 '^- 本地路径：' "${backup}" | sed 's/^- 本地路径：//' | sed 's/[[:space:]]*$//' || true)"
-    d_remote="$(grep -m1 '^- 远程地址：' "${backup}" | sed 's/^- 远程地址：//' | sed 's/[[:space:]]*$//' || true)"
-    d_branch="$(grep -m1 '^- 主分支：' "${backup}" | sed 's/^- 主分支：//' | sed 's/[[:space:]]*$//' || true)"
-    d_ws="$(grep -m1 '^- 工作区根目录' "${backup}" | sed 's/^- 工作区根目录[^：]*：//' | sed 's/[[:space:]]*$//' || true)"
-    d_lang="$(grep -m1 '^- 文档语言：' "${backup}" | sed 's/^- 文档语言：//' | sed 's/[[:space:]]*$//' || true)"
-    d_wsid="$(grep -m1 '^- workspace_id：' "${backup}" | sed 's/^- workspace_id：//' | sed 's/[[:space:]]*$//' || true)"
-    if grep -q '^- enabled：true' "${backup}"; then d_tapd="true"; fi
+    d_local="$(grep -m1 '- 本地路径：' "${backup}" | sed 's/^- 本地路径：//' | sed 's/[[:space:]]*$//' || true)"
+    d_remote="$(grep -m1 '- 远程地址：' "${backup}" | sed 's/^- 远程地址：//' | sed 's/[[:space:]]*$//' || true)"
+    d_branch="$(grep -m1 '- 主分支：' "${backup}" | sed 's/^- 主分支：//' | sed 's/[[:space:]]*$//' || true)"
+    d_ws="$(grep -m1 '- 工作区根目录' "${backup}" | sed 's/^- 工作区根目录[^：]*：//' | sed 's/[[:space:]]*$//' || true)"
+    d_lang="$(grep -m1 '- 文档语言：' "${backup}" | sed 's/^- 文档语言：//' | sed 's/[[:space:]]*$//' || true)"
+    d_wsid="$(grep -m1 '- workspace_id：' "${backup}" | sed 's/^- workspace_id：//' | sed 's/[[:space:]]*$//' || true)"
+    if grep -q '- enabled：true' "${backup}"; then d_tapd="true"; fi
   fi
   d_branch=${d_branch:-main}
   d_tapd=${d_tapd:-false}
@@ -116,19 +117,23 @@ configure_config() {
     read -r -u 3 -p "TAPD workspace_id [${d_wsid:-待填写}]：" v || v=""; d_wsid=${v:-${d_wsid}}
   fi
   read -r -u 3 -p "文档语言 [${d_lang}]：" v || v=""; d_lang=${v:-${d_lang}}
-  sed \
-    -e "s@^- 本地路径：.*\$@- 本地路径：${d_local}@" \
-    -e "s@^- 远程地址：.*\$@- 远程地址：${d_remote}@" \
-    -e "s@^- 主分支：.*\$@- 主分支：${d_branch}@" \
-    -e "s@^- 工作区根目录.*\$@- 工作区根目录：${d_ws}@" \
-    -e "s@^- 功能分支命名模板：.*\$@- 功能分支命名模板：{${d_user}}/{feature|hotfix}_{yyyyMMdd}_{需求名}（{user}=${d_user}）@" \
-    -e "s@^- 环境分支清单.*\$@- 环境分支清单：master, pre, dev, test@" \
-    -e "s@^- commit 格式：.*\$@- commit 格式：{type}: {需求名} #{短ID}-{描述}@" \
-    -e "s@^- commit type 枚举：.*\$@- commit type 枚举：feat, fix, chore, log, refactor@" \
-    -e "s@^- enabled：.*\$@- enabled：${d_tapd}@" \
-    -e "s@^- workspace_id：.*\$@- workspace_id：${d_wsid}@" \
-    -e "s@^- 文档语言：.*\$@- 文档语言：${d_lang}@" \
-    "${TEMPLATE_FILE}" > "${CONFIG_FILE}.tmp" && mv "${CONFIG_FILE}.tmp" "${CONFIG_FILE}"
+  # 逐行匹配替换（bash 原生 case，避免 awk 对复杂 UTF-8 字符串的兼容问题）
+  while IFS= read -r line; do
+    case "$line" in
+      '- 本地路径：'*) echo "- 本地路径：${d_local}";;
+      '- 远程地址：'*) echo "- 远程地址：${d_remote}";;
+      '- 主分支：'*) echo "- 主分支：${d_branch}";;
+      '- 工作区根目录'*) echo "- 工作区根目录：${d_ws}";;
+      '- 功能分支命名模板：'*) echo "- 功能分支命名模板：{${d_user}}/{feature|hotfix}_{yyyyMMdd}_{需求名}（{user}=${d_user}）";;
+      '- 环境分支清单'*) echo "- 环境分支清单：master, pre, dev, test";;
+      '- commit 格式：'*) echo "- commit 格式：{type}: {需求名} #{短ID}-{描述}";;
+      '- commit type 枚举：'*) echo "- commit type 枚举：feat, fix, chore, log, refactor";;
+      '- enabled：'*) echo "- enabled：${d_tapd}";;
+      '- workspace_id：'*) echo "- workspace_id：${d_wsid}";;
+      '- 文档语言：'*) echo "- 文档语言：${d_lang}";;
+      *) echo "$line";;
+    esac
+  done < "${TEMPLATE_FILE}" > "${CONFIG_FILE}.tmp" && mv "${CONFIG_FILE}.tmp" "${CONFIG_FILE}"
   printf '%s\n' "${TEMPLATE_FINGERPRINT}" > "${HASH_FILE}"
 }
 
