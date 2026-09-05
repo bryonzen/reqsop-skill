@@ -11,7 +11,7 @@
 #
 # 行为：
 #   1. 定位仓库（网络执行时自动 clone 到临时目录）
-#   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖）
+#   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖），拷贝 commands/rpx/* 到对应 commands 目录（/rpx:xxx 命令别名）
 #   3. 首次安装时在目标产品配置目录的 reqsop/ 子目录生成 reqsop-config.md；重装时仅当模板内容变化（指纹 hash 对比）才备份重置（*.bak+时间戳），否则保留用户配置
 
 $ErrorActionPreference = "Stop"
@@ -73,6 +73,18 @@ Get-ChildItem -Directory (Join-Path $RepoRoot "skills") | ForEach-Object {
     if (Test-Path $target) { Remove-Item -Recurse -Force $target }
     Copy-Item -Recurse -Force $_.FullName $target
     Write-Host "[reqsop-skill]   已安装：$($_.Name)"
+}
+
+# ---------- 安装 /rpx:xxx 命令别名（commands/rpx -> 目标产品 commands 目录） ----------
+$CommandsDir = Join-Path (Split-Path -Parent $SkillsDir) "commands"
+$RpxCommandsSource = Join-Path $RepoRoot "commands\rpx"
+if (Test-Path $RpxCommandsSource) {
+    Write-Host "[reqsop-skill] 安装命令别名到 $CommandsDir\rpx"
+    New-Item -ItemType Directory -Force -Path $CommandsDir | Out-Null
+    $RpxCommandsTarget = Join-Path $CommandsDir "rpx"
+    if (Test-Path $RpxCommandsTarget) { Remove-Item -Recurse -Force $RpxCommandsTarget }
+    Copy-Item -Recurse -Force $RpxCommandsSource $RpxCommandsTarget
+    Write-Host "[reqsop-skill]   已安装：/rpx:explore /rpx:design /rpx:apply /rpx:resume /rpx:commit"
 }
 
 # ---------- 生成环境配置（交互式填入，回车使用默认值；仅模板内容变化时才备份重置） ----------

@@ -11,7 +11,7 @@
 #
 # 行为：
 #   1. 定位仓库（网络执行时自动 clone 到临时目录）
-#   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖）
+#   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖），拷贝 commands/rpx/* 到对应 commands 目录（/rpx:xxx 命令别名）
 #   3. 首次安装时在目标产品配置目录的 reqsop/ 子目录生成 reqsop-config.md；重装时仅当模板内容变化（指纹 hash 对比）才备份重置（*.bak+时间戳），否则保留用户配置；卸载：bash install/uninstall.sh [-purge]
 set -euo pipefail
 
@@ -79,6 +79,16 @@ for skill_dir in "$REPO_ROOT"/skills/*/; do
   cp -R "$skill_dir" "${SKILLS_DIR}/$skill_name"
   echo "[reqsop-skill]   已安装：${skill_name}"
 done
+
+# ---------- 安装 /rpx:xxx 命令别名（commands/rpx -> 目标产品 commands 目录） ----------
+COMMANDS_DIR="$(dirname "$SKILLS_DIR")/commands"
+if [ -d "$REPO_ROOT/commands/rpx" ]; then
+  echo "[reqsop-skill] 安装命令别名到 ${COMMANDS_DIR}/rpx"
+  mkdir -p "${COMMANDS_DIR}"
+  rm -rf "${COMMANDS_DIR:?}/rpx"
+  cp -R "$REPO_ROOT/commands/rpx" "${COMMANDS_DIR}/rpx"
+  echo "[reqsop-skill]   已安装：/rpx:explore /rpx:design /rpx:apply /rpx:resume /rpx:commit"
+fi
 
 # ---------- 生成环境配置（交互式填入，回车使用默认值；仅模板内容变化时才备份重置） ----------
 mkdir -p "${CONFIG_DIR}"

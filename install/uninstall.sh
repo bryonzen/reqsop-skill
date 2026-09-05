@@ -71,6 +71,13 @@ for skill_dir in "$REPO_ROOT"/skills/*/; do
   fi
 done
 
+# ---------- 移除 /rpx:xxx 命令别名（rpx 命名空间为套件专属） ----------
+COMMANDS_DIR="$(dirname "$TARGET")/commands"
+if [ -e "${COMMANDS_DIR:?}/rpx" ]; then
+  rm -rf "${COMMANDS_DIR:?}/rpx"
+  echo "[reqsop-skill] 已移除命令别名：${COMMANDS_DIR}/rpx"
+fi
+
 # ---------- 配置目录 ----------
 CONFIG_DIR="$(dirname "$TARGET")/reqsop"
 if [ "$PURGE" = "1" ]; then

@@ -12,7 +12,9 @@ reqsop 需求流程套件（可通用分发）：以「探索 → 设计 → 编
 | reqsop-resume | `rpx:resume` | 恢复需求上下文：新会话中接续某需求的设计/任务/对接约定 |
 | reqsop-commit | `rpx:commit` | 智能 Git 提交：在需求文档仓库中按分支搜索匹配需求，生成规范 commit message |
 
-> skill 全名为 `reqsop-*`，对话中说 `rpx:design` 等缩写即可触发对应 skill。
+> skill 全名为 `reqsop-*`，对话中说 `rpx:design` 等缩写即可触发对应 skill（由 AI 语义识别）。
+>
+> 安装脚本同时会在目标产品的 commands 目录安装 `rpx/` 命令别名，输入 `/rpx:` 即可看到补全提示，`/rpx:design` 回车为确定性触发（推荐）。
 
 ## 目录结构
 
@@ -21,6 +23,8 @@ reqsop-skill/
 ├── skills/                     # 各 skill（安装时拷贝到目标产品的 skills 目录）
 │   ├── reqsop-explore/  reqsop-design/  reqsop-apply/  reqsop-resume/  reqsop-commit/
 │   └── reqsop-design/references/  # 五份文档模板
+├── commands/                   # 斜杠命令别名（安装时拷贝到目标产品的 commands 目录）
+│   └── rpx/                    # /rpx:explore /rpx:design /rpx:apply /rpx:resume /rpx:commit
 ├── install/
 │   ├── install.sh              # macOS / Linux 安装脚本
 │   ├── install.ps1             # Windows 安装脚本
@@ -57,7 +61,7 @@ bash install/install.sh        # macOS / Linux
 
 ### 方式三：纯拷贝 + config 引导
 
-直接把 `skills/` 下的各 skill 目录拷贝到目标产品的 skills 目录；首次运行任一 reqsop-* skill 时，AI 会提示复制 `reqsop-config.template.md` 为目标产品配置目录 `reqsop/` 子目录下的 `reqsop-config.md` 并引导填写。
+直接把 `skills/` 下的各 skill 目录拷贝到目标产品的 skills 目录（可选：把 `commands/rpx/` 拷到目标产品的 commands 目录以获得 `/rpx:xxx` 命令别名）；首次运行任一 reqsop-* skill 时，AI 会提示复制 `reqsop-config.template.md` 为目标产品配置目录 `reqsop/` 子目录下的 `reqsop-config.md` 并引导填写。
 
 安装脚本会交互式选择目标产品：
 
@@ -146,6 +150,16 @@ rpx:design                        # 承接探索结论，生成设计文档
 rpx:apply 只做 项目A 的 3.1、3.2   # 指定序号编码
 rpx:commit                        # 或直接说「提交代码，完成xx」
 rpx:resume 抽奖功能               # 新会话恢复上下文
+```
+
+以上缩写由 AI 依据 skill description 语义识别触发；也可使用斜杠命令形式获得补全提示与确定性触发：
+
+```text
+/rpx:explore 直播间新增弹幕抽奖功能
+/rpx:design
+/rpx:apply 只做 项目A 的 3.1、3.2
+/rpx:commit
+/rpx:resume 抽奖功能
 ```
 
 任务执行约定：tasks.md 中已完成的任务（`- [x]`）不会重做；联调/自测类任务不由 AI 执行，会在编码汇报中列出；编码中发现设计问题会先停下来同步设计文档再继续。
