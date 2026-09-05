@@ -23,8 +23,9 @@ reqsop-skill/
 │   └── reqsop-design/references/  # 五份文档模板
 ├── install/
 │   ├── install.sh              # macOS / Linux 安装脚本
-│   └── install.ps1             # Windows 安装脚本
-├── reqsop-config.template.md   # 环境配置模板（安装时生成到目标产品配置目录的 reqsop-config.md）
+│   ├── install.ps1             # Windows 安装脚本
+│   └── uninstall.sh            # macOS / Linux 卸载脚本
+├── reqsop-config.template.md   # 环境配置模板（安装时生成到目标产品配置目录的 reqsop/ 子目录）
 └── README.md
 ```
 
@@ -56,21 +57,31 @@ bash install/install.sh        # macOS / Linux
 
 ### 方式三：纯拷贝 + config 引导
 
-直接把 `skills/` 下的各 skill 目录拷贝到目标产品的 skills 目录；首次运行任一 reqsop-* skill 时，AI 会提示复制 `reqsop-config.template.md` 为目标产品配置目录下的 `reqsop-config.md` 并引导填写。
+直接把 `skills/` 下的各 skill 目录拷贝到目标产品的 skills 目录；首次运行任一 reqsop-* skill 时，AI 会提示复制 `reqsop-config.template.md` 为目标产品配置目录 `reqsop/` 子目录下的 `reqsop-config.md` 并引导填写。
 
 安装脚本会交互式选择目标产品：
 
-| 选项 | 产品 | skills 目录 | config 位置 |
-|------|------|------------|-------------|
-| 1（默认） | CodeBuddy Code | `~/.codebuddy/skills` | `~/.codebuddy/reqsop-config.md` |
-| 2 | Claude Code | `~/.claude/skills` | `~/.claude/reqsop-config.md` |
-| 3 | 自定义目录 | 手动输入 | 所选目录的上一级 |
+| 选项 | 产品 | skills 目录 | 配置目录 |
+|------|------|------------|---------|
+| 1（默认） | CodeBuddy Code | `~/.codebuddy/skills` | `~/.codebuddy/reqsop/` |
+| 2 | Claude Code | `~/.claude/skills` | `~/.claude/reqsop/` |
+| 3 | 自定义目录 | 手动输入 | 所选目录上一级的 `reqsop/` |
 
 非交互场景可用环境变量 `REQSOP_TARGET` 指定（`codebuddy` / `claude` / 自定义目录绝对路径）。
 
+重装/更新安装时，已有配置会自动备份为 `reqsop-config.md.bak+时间戳`（仅当配置模板内容变化时触发，模板指纹存于 `reqsop-config.md.hash`），请将备份中的实际值迁移到新配置。
+
+### 卸载
+
+```bash
+bash install/uninstall.sh
+```
+
+按仓库 skills/ 名单仅移除套件自带的 skill（不误删其他 skill），交互选择卸载目标产品（同样支持 `REQSOP_TARGET` 非交互）。默认保留配置目录（`~/.codebuddy/reqsop/`，含配置与映射数据）；如需彻底卸载：`bash install/uninstall.sh -purge` 连配置目录一起删除。Windows 暂无卸载脚本，可手动删除 skills 目录下的 reqsop-* 目录。
+
 ## 环境配置（reqsop-config.md）
 
-安装后位于目标产品配置目录下的 `reqsop-config.md`（从 `reqsop-config.template.md` 生成），所有 reqsop-* skill 执行前都会先读取，**未配置前不执行**。全部配置项如下：
+安装后位于目标产品配置目录 `reqsop/` 子目录下的 `reqsop-config.md`（从 `reqsop-config.template.md` 生成；重装时仅当模板内容变化才备份重置，否则保留你的实际配置），所有 reqsop-* skill 执行前都会先读取，**未配置前不执行**。全部配置项如下：
 
 | 配置项 | 说明 | 默认行为 |
 |--------|------|---------|
