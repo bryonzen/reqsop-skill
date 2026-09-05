@@ -74,8 +74,8 @@ bash install/install.sh        # macOS / Linux
 ### 卸载
 
 ```bash
-bash install/uninstall.sh
-# 网络卸载：
+bash install/uninstall.sh        # 本地仓库执行
+# 网络脚本卸载：
 curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/install/uninstall.sh | bash
 ```
 
