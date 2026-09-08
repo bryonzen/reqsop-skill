@@ -10,12 +10,12 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.md`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.md`；Claude Code：`~/.claude/reqsop/reqsop-config.md`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
-- 本 skill 使用的 config 项：文档仓库路径/远程/主分支（第 1 节）、工作区根目录（第 2 节）、分支命名模板与环境分支清单（第 3 节）、编码规范配置（第 4 节）。
+- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.yaml`；Claude Code：`~/.claude/reqsop/reqsop-config.yaml`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为该文件并填写，**未配置前不得继续**。
+- 本 skill 使用的 config 项：文档仓库路径/远程/主分支（`docRepo`）、工作区根目录（`workspace.root`）、author 与分支命名模板、环境分支清单（`branch.*`）、编码规范配置（`spec.common`）。
 
 ## 输入与前置条件
 
-- **需求文档仓库**：本地路径取 config 第 1 节，需求目录 `yyyyMM/<需求名>/`（或仓库实际的月份目录结构），必须存在 design.md 和 tasks.md；缺失则提示用户先运行 reqsop-design。路径不存在时提示用户按 config 远程地址 clone。
+- **需求文档仓库**：本地路径取 config `docRepo.localPath`，需求目录 `yyyyMM/{author}/<需求名>/`（author 取 config `branch.author`，与功能分支前缀同源；历史需求可能是不含 author 段的旧结构 `yyyyMM/<需求名>/`，两种结构都要兼容定位），必须存在 design.md 和 tasks.md；缺失则提示用户先运行 reqsop-design。路径不存在时提示用户按 config 远程地址 clone。
 - **编码规范（用户指定则必读）**：见下方「规范文档解析」——未指定规范时不读，直接编码；**解析出规范文档的项目，每个开始编码前都必须完整读一遍**（多项目需求各读各的，即使之前读过也要重读，规范会更新）。
 - **业务文档（可选）**：仅当用户/项目配置了业务文档且涉及不熟悉的业务域时阅读对应章节。
 
@@ -30,7 +30,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
    ```
    字段不存在即视为该项目未指定对应文档；
    > 规范/业务文档路径支持**本地文件路径**与 **http(s) 网络地址**（如 GitHub raw 链接）——网络地址时直接抓取该 URL 内容阅读，不落盘；
-2. **工作区通用级**：config 第 4.1 节「工作区通用规范」列表（每行一条 `工作区相对路径:通用规范文档路径`，以**第一个冒号**分隔；左侧为相对 config 第 2 节「项目工作区根目录」的路径前缀），还原为绝对路径后按项目绝对路径的**前缀匹配**（最长前缀优先）取对应通用规范文档；右侧规范文档路径支持相对工作区根目录的本地路径、绝对路径或 http(s) 网络地址（网络地址时抓取阅读）；
+2. **工作区通用级**：config `spec.common`（YAML 映射，每条「键=工作区相对路径前缀，值=通用规范文档路径」；路径前缀相对 config `workspace.root`），还原为绝对路径后按项目绝对路径的**前缀匹配**（最长前缀优先）取对应通用规范文档；规范文档路径支持相对工作区根目录的本地路径、绝对路径或 http(s) 网络地址（网络地址时抓取阅读）；
 3. **均未命中 → 不读任何规范文档，直接编码**（默认行为；仅提示用户该项目未配置规范）。
 
 > 默认不配置任何规范路径；规范文档由用户在 config 或项目 `reqsop/config.yaml` 中自行指定，文件名不限（推荐小写 `specification.md` / `business.md`）。
@@ -39,7 +39,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 ### Step 1: 确定需求与任务范围
 
-- 从用户输入、当前分支或需求名定位需求目录；开始前 `git pull --rebase origin <config.主分支>` 同步文档仓库。
+- 从用户输入、当前分支或需求名定位需求目录（当前功能分支名的用户名前缀（config `branch.author`）即文档路径的 author 层，可辅助定位；两种目录结构都检索）；开始前 `git pull --rebase origin <config.docRepo.baseBranch>` 同步文档仓库。
 - **确认功能分支（每个涉及项目逐个执行）**：编码前先读取需求目录 README.md「上线清单 → 发版项目」表格，拿到该项目的**目标分支**（分支列）与**源分支**（源分支列）。然后按以下顺序检查当前项目（`git branch --show-current` 看当前分支）：
 
   1. **当前分支已是目标分支** → 通过，进入下一个项目。
@@ -48,7 +48,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
   4. **本地与远程都不存在（需新建）**：
      - README「源分支」列有记录 → 直接从源分支创建：`git checkout -b <目标分支> <源分支>`；
      - README「源分支」列为空或缺失 → **阻塞**：用 AskUserQuestion 向用户确认该项目的源分支（提示常见选项：环境分支或沿用其他功能分支），确认后创建分支，**并同步回填 README.md 发版项目表「源分支」列，commit + push 文档仓库**（规则同 reqsop-design 的提交纪律）。
-  5. 多项目需求逐个执行上述检查，全部通过后才开始编码；源分支本身是另一条功能分支时同样按记录值拉取即可。新分支命名不符合 config 分支命名模板时按模板纠正并同步 README。
+  5. 多项目需求逐个执行上述检查，全部通过后才开始编码；源分支本身是另一条功能分支时同样按记录值拉取即可。新分支命名不符合 config `branch.namingTemplate` 时按模板纠正并同步 README。
 
 - 读取 tasks.md 确定执行范围，三种模式：
 
@@ -80,8 +80,8 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 4. 参考同模块现有代码风格，优先复用既有枚举/BO/工具方法。
 5. 完成任务后：**立即在文档仓库把 tasks.md 的 `- [ ]` 改为 `- [x]` 并 commit + push**（不要攒批）：
    ```bash
-   cd <config.文档仓库本地路径>
-   git add yyyyMM/<需求名>/tasks.md
+   cd <config.docRepo.localPath>
+   git add <需求目录>/tasks.md
    git commit -m "docs: <需求名>-完成任务<序号>"
    git push
    ```

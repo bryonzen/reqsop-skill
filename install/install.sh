@@ -12,7 +12,7 @@
 # 行为：
 #   1. 定位仓库（网络执行时自动 clone 到临时目录）
 #   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖），拷贝 commands/rpx/* 到对应 commands 目录（/rpx:xxx 命令别名）
-#   3. 首次安装时在目标产品配置目录的 reqsop/ 子目录生成 reqsop-config.md；重装时仅当模板内容变化（指纹 hash 对比）才备份重置（*.bak+时间戳），否则保留用户配置；卸载：bash install/uninstall.sh [-purge]
+#   3. 首次安装时在目标产品配置目录的 reqsop/ 子目录生成 reqsop-config.yaml（YAML 格式）；重装时仅当模板内容变化（指纹 hash 对比）才备份重置（*.bak+时间戳），否则保留用户配置；卸载：bash install/uninstall.sh [-purge]
 set -euo pipefail
 
 REPO_SSH="${REQSOP_REPO_URL:-ssh://git@git-vz.flycat.tech:222/skills/reqsop-skill.git}"
@@ -22,7 +22,7 @@ REPO_HTTPS="${REQSOP_REPO_URL:-https://git-vz.flycat.tech/skills/reqsop-skill.gi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
 REPO_ROOT=""
 
-if [ -f "$SCRIPT_DIR/../reqsop-config.template.md" ]; then
+if [ -f "$SCRIPT_DIR/../reqsop-config.template.yaml" ]; then
   # 本地仓库内执行
   REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 else
@@ -68,7 +68,7 @@ if [ -z "$TARGET" ]; then
 fi
 SKILLS_DIR="$TARGET"
 CONFIG_DIR="$(dirname "$SKILLS_DIR")/reqsop"
-CONFIG_FILE="${CONFIG_DIR}/reqsop-config.md"
+CONFIG_FILE="${CONFIG_DIR}/reqsop-config.yaml"
 
 # ---------- 安装 skills ----------
 echo "[reqsop-skill] 安装 skills 到 ${SKILLS_DIR}"
@@ -92,55 +92,46 @@ fi
 
 # ---------- 生成环境配置（交互式填入，回车使用默认值；仅模板内容变化时才备份重置） ----------
 mkdir -p "${CONFIG_DIR}"
-TEMPLATE_FILE="$REPO_ROOT/reqsop-config.template.md"
+TEMPLATE_FILE="$REPO_ROOT/reqsop-config.template.yaml"
 HASH_FILE="${CONFIG_FILE}.hash"
 TEMPLATE_FINGERPRINT="$(cksum "${TEMPLATE_FILE}" | awk '{print $1"_"$2}')"
 
 # 交互填入环境配置：每项回车使用默认值；默认值优先取自备份配置，否则用内置默认（需先 exec 3</dev/tty）
 configure_config() {
   local backup="$1"
-  local S=$'\001'   # sed 分隔符用控制字符，避免与值中的 @ / / 冲突
-  local d_local="" d_remote="" d_branch="main" d_ws="" d_user="" d_tapd="false" d_wsid="" d_lang="zh-CN"
   if [ -n "${backup}" ] && [ -f "${backup}" ]; then
-    d_local="$(grep -m1 '- 本地路径：' "${backup}" | sed 's/^- 本地路径：//' | sed 's/[[:space:]]*$//' || true)"
-    d_remote="$(grep -m1 '- 远程地址：' "${backup}" | sed 's/^- 远程地址：//' | sed 's/[[:space:]]*$//' || true)"
-    d_branch="$(grep -m1 '- 主分支：' "${backup}" | sed 's/^- 主分支：//' | sed 's/[[:space:]]*$//' || true)"
-    d_ws="$(grep -m1 '- 工作区根目录' "${backup}" | sed 's/^- 工作区根目录[^：]*：//' | sed 's/[[:space:]]*$//' || true)"
-    d_lang="$(grep -m1 '- 文档语言：' "${backup}" | sed 's/^- 文档语言：//' | sed 's/[[:space:]]*$//' || true)"
-    d_wsid="$(grep -m1 '- workspace_id：' "${backup}" | sed 's/^- workspace_id：//' | sed 's/[[:space:]]*$//' || true)"
-    if grep -q '- enabled：true' "${backup}"; then d_tapd="true"; fi
+    d_local="$(grep -m1 'localPath:' "${backup}" | sed 's/^.*localPath:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)"
+    d_remote="$(grep -m1 'remote:' "${backup}" | sed 's/^.*remote:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)"
+    d_branch="$(grep -m1 'baseBranch:' "${backup}" | sed 's/^.*baseBranch:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)"
+    d_ws="$(grep -m1 'root:' "${backup}" | sed 's/^.*root:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)"
+    d_author="$(grep -m1 'author:' "${backup}" | sed 's/^.*author:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)"
+    d_lang="$(grep -m1 'lang:' "${backup}" | sed 's/^.*lang:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)"
+    if grep -q 'enabled: true' "${backup}"; then d_tapd="true"; fi
   fi
   d_branch=${d_branch:-main}
   d_tapd=${d_tapd:-false}
   d_lang=${d_lang:-zh-CN}
-  d_user="$(git config --get user.name 2>/dev/null || true)"
-  d_user=${d_user//[@&|]/}
-  echo "[reqsop-skill] 环境配置交互填入（直接回车使用 [ ] 内默认值；编码规范默认不配置，可稍后编辑配置文件第 4 节）"
+  d_author="$(git config --get user.name 2>/dev/null || true)"
+  d_author=${d_author//[@&|]/}
+  echo "[reqsop-skill] 环境配置交互填入（直接回车使用 [ ] 内默认值；编码规范默认不配置，可稍后编辑配置文件的 spec.common，方法见文件内注释）"
   local v=""
   read -r -u 3 -p "需求文档仓库本地路径 [${d_local:-待填写}]：" v || v=""; d_local=${v:-${d_local}}
   read -r -u 3 -p "需求文档仓库远程地址 [${d_remote:-待填写}]：" v || v=""; d_remote=${v:-${d_remote}}
   read -r -u 3 -p "需求文档仓库主分支 [${d_branch}]：" v || v=""; d_branch=${v:-${d_branch}}
   read -r -u 3 -p "项目工作区根目录 [${d_ws:-待填写}]：" v || v=""; d_ws=${v:-${d_ws}}
-  read -r -u 3 -p "分支命名模板中的用户名 {user} [${d_user:-待填写}]：" v || v=""; d_user=${v:-${d_user}}
+  read -r -u 3 -p "author（功能分支前缀与文档目录层级名） [${d_author:-待填写}]：" v || v=""; d_author=${v:-${d_author}}
   read -r -u 3 -p "启用 TAPD（true/false） [${d_tapd}]：" v || v=""; d_tapd=${v:-${d_tapd}}
-  if [ "${d_tapd}" = "true" ]; then
-    read -r -u 3 -p "TAPD workspace_id [${d_wsid:-待填写}]：" v || v=""; d_wsid=${v:-${d_wsid}}
-  fi
   read -r -u 3 -p "文档语言 [${d_lang}]：" v || v=""; d_lang=${v:-${d_lang}}
   # 逐行匹配替换（bash 原生 case，避免 awk 对复杂 UTF-8 字符串的兼容问题）
   while IFS= read -r line; do
     case "$line" in
-      '- 本地路径：'*) echo "- 本地路径：${d_local}";;
-      '- 远程地址：'*) echo "- 远程地址：${d_remote}";;
-      '- 主分支：'*) echo "- 主分支：${d_branch}";;
-      '- 工作区根目录'*) echo "- 工作区根目录：${d_ws}";;
-      '- 功能分支命名模板：'*) echo "- 功能分支命名模板：{${d_user}}/{feature|hotfix}_{yyyyMMdd}_{需求名}（{user}=${d_user}）";;
-      '- 环境分支清单'*) echo "- 环境分支清单：master, pre, dev, test";;
-      '- commit 格式：'*) echo "- commit 格式：{type}: {需求名} #{短ID}-{描述}";;
-      '- commit type 枚举：'*) echo "- commit type 枚举：feat, fix, chore, log, refactor";;
-      '- enabled：'*) echo "- enabled：${d_tapd}";;
-      '- workspace_id：'*) echo "- workspace_id：${d_wsid}";;
-      '- 文档语言：'*) echo "- 文档语言：${d_lang}";;
+      *'localPath: '*) echo "  localPath: ${d_local}";;
+      *'remote: '*) echo "  remote: ${d_remote}";;
+      *'baseBranch: '*) echo "  baseBranch: ${d_branch}";;
+      *'root: '*) echo "  root: ${d_ws}";;
+      *'author: '*) echo "  author: ${d_author}";;
+      *'enabled: '*) echo "  enabled: ${d_tapd}";;
+      *'lang: '*) echo "lang: ${d_lang}";;
       *) echo "$line";;
     esac
   done < "${TEMPLATE_FILE}" > "${CONFIG_FILE}.tmp" && mv "${CONFIG_FILE}.tmp" "${CONFIG_FILE}"
@@ -171,6 +162,10 @@ if [ -f "${CONFIG_FILE}" ]; then
     fi
   fi
 else
+  # 旧版 reqsop-config.md 检测（升级提示，不自动迁移）
+  if [ -f "${CONFIG_DIR}/reqsop-config.md" ]; then
+    echo "[reqsop-skill] 检测到旧版配置 ${CONFIG_DIR}/reqsop-config.md：配置格式已升级为 YAML（reqsop-config.yaml），旧文件保留原处，确认迁移完成后可手动删除。"
+  fi
   if exec 3</dev/tty; then
     configure_config ""
     exec 3<&-

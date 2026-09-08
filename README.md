@@ -29,7 +29,7 @@ reqsop-skill/
 │   ├── install.sh              # macOS / Linux 安装脚本
 │   ├── install.ps1             # Windows 安装脚本
 │   └── uninstall.sh            # macOS / Linux 卸载脚本
-├── reqsop-config.template.md   # 环境配置模板（安装时生成到目标产品配置目录的 reqsop/ 子目录）
+├── reqsop-config.template.yaml # 环境配置模板（YAML，安装时生成到目标产品配置目录的 reqsop/ 子目录）
 └── README.md
 ```
 
@@ -61,7 +61,7 @@ bash install/install.sh        # macOS / Linux
 
 ### 方式三：纯拷贝 + config 引导
 
-直接把 `skills/` 下的各 skill 目录拷贝到目标产品的 skills 目录（可选：把 `commands/rpx/` 拷到目标产品的 commands 目录以获得 `/rpx:xxx` 命令别名）；首次运行任一 reqsop-* skill 时，AI 会提示复制 `reqsop-config.template.md` 为目标产品配置目录 `reqsop/` 子目录下的 `reqsop-config.md` 并引导填写。
+直接把 `skills/` 下的各 skill 目录拷贝到目标产品的 skills 目录（可选：把 `commands/rpx/` 拷到目标产品的 commands 目录以获得 `/rpx:xxx` 命令别名）；首次运行任一 reqsop-* skill 时，AI 会提示复制 `reqsop-config.template.yaml` 为目标产品配置目录 `reqsop/` 子目录下的 `reqsop-config.yaml` 并引导填写。
 
 安装脚本会交互式选择目标产品：
 
@@ -73,15 +73,15 @@ bash install/install.sh        # macOS / Linux
 
 非交互场景可用环境变量 `REQSOP_TARGET` 指定（`codebuddy` / `claude` / 自定义目录绝对路径）。
 
-**环境配置交互填入**：首次安装或配置模板更新时，脚本会逐项询问配置（每项**直接回车使用 `[ ]` 内默认值**；`{user}` 默认取 git 用户名，未提供默认值的项显示 `[待填写]`，可装完随时编辑 config 补全）。编码规范默认不配置（不读规范直接编码），可稍后编辑 config 第 4 节。
+**环境配置交互填入**：首次安装或配置模板更新时，脚本会逐项询问配置（每项**直接回车使用 `[ ]` 内默认值**；`branch.author` 默认取 git 用户名，未提供默认值的项显示 `[待填写]`，可装完随时编辑 config 补全）。编码规范默认不配置（不读规范直接编码），可稍后编辑 config 的 `spec.common`（配置方法见 config 内注释）。
 
-重装/更新安装时的配置保护策略（模板指纹存于 `reqsop-config.md.hash`）：
+重装/更新安装时的配置保护策略（模板指纹存于 `reqsop-config.yaml.hash`）：
 
 | 场景 | 行为 |
 |------|------|
 | 模板未变化 | 保留你的配置，不做任何改动 |
 | 旧版本升级（无指纹基线） | 保留你的配置，仅建立指纹基线 |
-| 配置模板内容有更新 | 交互重新填入（默认值取自备份的旧配置），原配置备份为 `reqsop-config.md.bak+时间戳` |
+| 配置模板内容有更新 | 交互重新填入（默认值取自备份的旧配置），原配置备份为 `reqsop-config.yaml.bak+时间戳` |
 | 非交互环境（无终端） | 保留/生成模板，提示手动编辑 |
 
 ### 卸载
@@ -96,20 +96,21 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
 
 按仓库 skills/ 名单仅移除套件自带的 skill（不误删其他 skill），交互选择卸载目标产品（同样支持 `REQSOP_TARGET` 非交互）。默认保留配置目录（`~/.codebuddy/reqsop/`，含配置与映射数据）；如需彻底卸载：`bash install/uninstall.sh -purge` 连配置目录一起删除。Windows 暂无卸载脚本，可手动删除 skills 目录下的 reqsop-* 目录。
 
-## 环境配置（reqsop-config.md）
+## 环境配置（reqsop-config.yaml）
 
-安装后位于目标产品配置目录 `reqsop/` 子目录下的 `reqsop-config.md`（从 `reqsop-config.template.md` 生成；重装时仅当模板内容变化才备份重置，否则保留你的实际配置），所有 reqsop-* skill 执行前都会先读取，**未配置前不执行**。全部配置项如下：
+安装后位于目标产品配置目录 `reqsop/` 子目录下的 `reqsop-config.yaml`（YAML 格式，从 `reqsop-config.template.yaml` 生成；重装时仅当模板内容变化才备份重置，否则保留你的实际配置），所有 reqsop-* skill 执行前都会先读取，**未配置前不执行**。全部配置项如下：
 
-| 配置项 | 说明 | 默认行为 |
-|--------|------|---------|
-| 需求文档仓库（第 1 节：本地路径/远程地址/主分支） | 五份需求文档集中存放的 git 仓库 | 未配置不执行；本地缺失时提示按远程地址 clone |
-| 项目工作区根目录（第 2 节） | 业务项目 clone 的父目录，用于反查项目 | 未配置则仅按对话中出现的项目路径工作 |
-| 功能分支命名模板（第 3 节） | 如 `{user}/{feature\|hotfix}_{yyyyMMdd}_{需求名}` | 按各 skill 默认模板 |
-| 环境分支清单（第 3 节） | 功能分支不得使用的分支名（如 master、pre、dev、test） | 按各 skill 默认清单 |
-| commit 格式与 type 枚举（第 3 节） | reqsop-commit 的 message 规范 | 按各 skill 默认格式 |
-| 编码规范文档（第 4 节） | 见下「编码规范文档」子标题 | **默认不配置，不读规范直接编码** |
-| TAPD（第 5 节：enabled + workspace_id） | enabled=true 时经 TAPD MCP 核实需求完整 ID、拉取 PRD | false/未配置时跳过 TAPD，需求 ID/PRD 由用户直接提供 |
-| 文档语言（第 6 节） | 五份需求文档的输出语言 | 中文 |
+| 配置项（YAML 键） | 说明 | 默认行为 |
+|------------------|------|---------|
+| `docRepo`（localPath / remote / baseBranch） | 五份需求文档集中存放的 git 仓库（本地路径/远程地址/主分支） | 未配置不执行；本地缺失时提示按远程地址 clone |
+| `workspace.root` | 业务项目 clone 的父目录，用于反查项目 | 未配置则仅按对话中出现的项目路径工作 |
+| `branch.author` | 你的名字：用作功能分支前缀与需求文档目录的 author 层（`yyyyMM/{author}/需求名/`） | 未配置时路径不插 author 段（退回 `yyyyMM/需求名/`） |
+| `branch.namingTemplate` | 功能分支命名模板，如 `{author}/{feature\|hotfix}_{yyyyMMdd}_{需求名}`（`{author}` 替换为 `branch.author`） | 按各 skill 默认模板 |
+| `branch.envBranches` | 环境分支清单：功能分支不得使用的分支名（如 master、pre、dev、test） | 按各 skill 默认清单 |
+| `commit.format` / `commit.types` | reqsop-commit 的 message 规范与 type 枚举（feat/fix/docs/style/refactor/perf/test/chore/revert） | 按各 skill 默认格式 |
+| `spec.common` | 见下「编码规范文档」子标题 | **默认不配置，不读规范直接编码**（配置方法见 config 内注释） |
+| `tapd.enabled` | enabled=true 时经 TAPD MCP 核实需求完整 ID、拉取 PRD（workspace 从用户提供的链接/ID 中解析，多空间场景不配置） | false/未配置时跳过 TAPD，需求 ID/PRD 由用户直接提供 |
+| `lang` | 五份需求文档的输出语言 | 中文 |
 
 ### 编码规范文档
 
@@ -122,7 +123,7 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
    business: docs/business.md             # 业务文档（可选），按需阅读
    ```
 
-2. **工作区通用级**：reqsop-config 第 4.1 节每行配置一条 `工作区相对路径:通用规范文档路径`（以第一个冒号分隔）：左侧为相对项目工作区根目录（第 2 节）的路径前缀，右侧为规范文档路径（相对工作区根目录的本地路径、绝对路径，或 http(s) 网络地址），按项目路径前缀匹配（最长前缀优先）。例如工作区根目录为 `/Users/xxx/Projects` 时配置 `my-group:https://example.com/specs/specification.md`，则 `/Users/xxx/Projects/my-group` 前缀下所有项目共用这份通用规范。
+2. **工作区通用级**：reqsop-config.yaml 的 `spec.common`（YAML 映射）每条配置一个「键=工作区相对路径前缀，值=通用规范文档路径」：键为相对项目工作区根目录（`workspace.root`）的路径前缀，值为规范文档路径（相对工作区根目录的本地路径、绝对路径，或 http(s) 网络地址），按项目路径前缀匹配（最长前缀优先）。例如工作区根目录为 `/Users/xxx/Projects` 时配置 `my-group: https://example.com/specs/specification.md`，则 `/Users/xxx/Projects/my-group` 前缀下所有项目共用这份通用规范。
 
 两级均未命中时不读规范，仅提示用户该项目未配置规范。
 
@@ -137,7 +138,7 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
 标准流程：**探索 → 设计 → 编码 → 提交**，任意环节可随时恢复上下文。
 
 1. **`rpx:explore` 需求探索**：探讨一个新需求——澄清目标与边界、调查可行性、比选方案、确定涉及项目范围；只产出对话结论，不落盘。
-2. **`rpx:design` 需求设计**：承接探索结论（或直接开始）生成五份文档到需求文档仓库：design.md（设计事实来源）、tasks.md（任务清单）、前端对接文档、后端对接文档、README（需求简介 + 上线清单 + 文档索引）；全部推送后请你 review，方案确认的最后一步会与你确认各项目功能分支的源分支。
+2. **`rpx:design` 需求设计**：承接探索结论（或直接开始）生成五份文档到需求文档仓库（目录 `yyyyMM/{author}/需求名/`，author 即功能分支命名模板前缀）：design.md（设计事实来源）、tasks.md（任务清单）、前端对接文档、后端对接文档、README（需求简介 + 上线清单 + 文档索引）；设计过程中会与你确认关键设计决策及各项目功能分支的源分支，全部推送后请你 review。
 3. **`rpx:apply` 需求编码**：按 tasks.md 逐任务实现——自动检查/创建各项目功能分支（依据 README 的源分支）、读已配置的规范文档、完成一项勾选一项并推送文档仓库；分支信息写入需求 README 供 reqsop-commit 提交时自动匹配。
 4. **`rpx:commit` 智能提交**：提交代码时按当前分支在需求文档仓库中搜索匹配需求（搜不到再按历史提交推断），生成 `<type>: <需求名> #<ID>-<描述>` 格式的 commit message。
 5. **`rpx:resume` 恢复上下文**：新会话说「恢复XX需求上下文」，加载该需求全部文档，继续开发/需求变更/修 bug 都不会丢失原有设计与文档联动关系。

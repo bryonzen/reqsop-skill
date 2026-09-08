@@ -10,7 +10,7 @@ reqsop 套件的第一步：**只思考、只调查，不落盘**。本阶段不
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.md`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.md`；Claude Code：`~/.claude/reqsop/reqsop-config.md`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.yaml`；Claude Code：`~/.claude/reqsop/reqsop-config.yaml`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为该文件并填写，**未配置前不得继续**。
 - **TAPD 为可选依赖**：config 中 `tapd.enabled=true` 且 TAPD MCP 可用时，需求链接可通过 MCP 获取详情；未启用时由用户直接粘贴 PRD 内容/文本，或用 WebFetch 抓取可公开访问的链接。
 
 ## 核心约束

@@ -1,0 +1,39 @@
+# reqsop 套件环境配置（reqsop-config.yaml）
+# 仅存放配置值；各配置项的规则与默认行为见本仓库 README「环境配置」及各 skill（SKILL.md）说明。
+
+# 需求文档仓库（requirements-records）
+docRepo:
+  localPath: <如 /Users/xxx/my/requirements-records>
+  remote: <如 ssh://git@git.example.com:222/xxx/requirements-records.git>
+  baseBranch: <如 main>
+
+# 项目工作区（业务项目 clone 的父目录）
+workspace:
+  root: <如 /Users/xxx/Projects>
+
+# 分支与提交约定
+branch:
+  # author：用作功能分支前缀（namingTemplate 中 {author} 的替换值）与需求文档目录的 author 层（yyyyMM/{author}/需求名/）
+  author: <你的名字，如 zengbin>
+  namingTemplate: "{author}/{feature|hotfix}_{yyyyMMdd}_{需求名}"
+  envBranches: [master, pre, dev, test]
+
+commit:
+  format: "{type}: {需求名} #{短ID}-{描述}"
+  types: [feat, fix, docs, style, refactor, perf, test, chore, revert]
+
+# 编码规范文档
+spec:
+  # 工作区通用规范（可多条）：键=相对工作区根目录（workspace.root）的项目路径前缀，值=规范文档路径
+  # （相对工作区根目录的本地路径、绝对路径，或 http(s) 网络地址）。
+  # 未配置时保持 common 为空（common: 后不带值，仅保留注释）；配置方法：在 common 下新增一行「<路径前缀>: <规范文档路径>」，如：
+  #   live-java: https://git.example.com/xxx/specification.md
+  common:
+    # <路径前缀>: <规范文档路径>
+
+# TAPD
+tapd:
+  enabled: <true / false>
+
+# 其他
+lang: <如 zh-CN>

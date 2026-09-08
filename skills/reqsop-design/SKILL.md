@@ -1,6 +1,6 @@
 ---
 name: reqsop-design
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit等写法时即匹配对应 skill）。需求开发流程第二步——基于探索结论（或直接）进行设计，生成五份文档：design.md（设计文档）、tasks.md（任务清单）、前端对接文档.md、后端对接文档.md、README.md（上线清单+文档索引），输出到需求文档仓库 requirements-records 的 yyyyMM/需求名称/ 目录（如 202609/惠康-游戏迭代/）。支持多项目范围的需求设计，关键设计由用户决策。当用户要开始需求设计、生成设计文档/任务清单/前后端对接文档/上线清单，或要求调整这些文档时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit等写法时即匹配对应 skill）。需求开发流程第二步——基于探索结论（或直接）进行设计，生成五份文档：design.md（设计文档）、tasks.md（任务清单）、前端对接文档.md、后端对接文档.md、README.md（上线清单+文档索引），输出到需求文档仓库 requirements-records 的 yyyyMM/{author}/需求名称/ 目录（author 取功能分支命名模板前缀，如 202609/zengbin/惠康-游戏迭代/）。支持多项目范围的需求设计，关键设计由用户决策。当用户要开始需求设计、生成设计文档/任务清单/前后端对接文档/上线清单，或要求调整这些文档时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion
 ---
 
@@ -12,28 +12,28 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.md`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.md`；Claude Code：`~/.claude/reqsop/reqsop-config.md`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.yaml`；Claude Code：`~/.claude/reqsop/reqsop-config.yaml`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为该文件并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：
-  - **文档仓库本地路径/远程/主分支**（第 1 节）——下文所有仓库操作以此为准；
-  - **分支命名模板与环境分支清单**（第 3 节）——下文「功能分支填写规则」以此为准；
-  - **TAPD 开关与 workspace_id**（第 5 节）——enabled=true 且 TAPD MCP 可用时核实需求完整 ID；enabled=false 时需求 ID 由用户在对话中提供，直接采用。
+  - **文档仓库本地路径/远程/主分支**（`docRepo.localPath` / `docRepo.remote` / `docRepo.baseBranch`）——下文所有仓库操作以此为准；
+  - **author 与分支命名模板、环境分支清单**（`branch.author` / `branch.namingTemplate` / `branch.envBranches`）——下文「文档目录」与「功能分支填写规则」以此为准；
+  - **TAPD 开关**（`tapd.enabled`）——enabled=true 且 TAPD MCP 可用时核实需求完整 ID（workspace 从用户提供的 TAPD 链接或需求 ID 中解析，实际工作可能涉及多个 TAPD 空间，不做配置）；enabled=false 时需求 ID 由用户在对话中提供，直接采用。
 
 ## 文档仓库（重要）
 
-- **本地路径与远程地址**：取 config 第 1 节（本地路径不存在时，提示用户先按 config 远程地址 clone，不要自行创建）。
-- **文档目录**：`yyyyMM/需求名称/`（yyyyMM 取当前年月，如 `202609/惠康-游戏迭代/`）；目录已存在则沿用（更新模式）。
+- **本地路径与远程地址**：取 config `docRepo.localPath` / `docRepo.remote`（本地路径不存在时，提示用户先按 config 远程地址 clone，不要自行创建）。
+- **文档目录**：`yyyyMM/{author}/需求名称/`（yyyyMM 取当前年月；**author 取 config `branch.author`**——与功能分支前缀同源（`branch.namingTemplate` 中 `{author}` 占位符的替换值），如 author=zengbin → 目录 `202609/zengbin/惠康-游戏迭代/`；author 未配置或命名模板不含 `{author}` 占位符时路径不插 author 段，即 `yyyyMM/需求名称/`）；目录已存在则沿用（更新模式，旧结构目录同样有效）。
 
 **Git 提交纪律（强制）**：
 
-- 每次开始工作前先 `git pull --rebase origin <config.主分支>` 同步。
+- 每次开始工作前先 `git pull --rebase origin <config.docRepo.baseBranch>` 同步。
 - **每次生成/修改任何需求文档后，立即 commit 并 push，无需用户确认，也不要让用户手动提交**：
   ```bash
-  cd <config.文档仓库本地路径>
+  cd <config.docRepo.localPath>
   git add <需求目录路径>
   git commit -m "docs: <需求名>-<本次动作，如：生成设计文档/更新任务清单/补充前端对接文档>"
   git push
   ```
-- push 失败（远端有新提交）时 `git pull --rebase origin <config.主分支>` 后重试 push。
+- push 失败（远端有新提交）时 `git pull --rebase origin <config.docRepo.baseBranch>` 后重试 push。
 - 该仓库只存放需求文档，commit message 用 `docs: <需求名>-<动作>` 格式即可。
 
 ## 五份文档及关系
@@ -51,19 +51,20 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 ### Step 1: 确定需求与目录
 
 - 从用户输入提取需求名称（与需求文档/PRD 名称一致，用户已给出目录则直接使用）。
-- 进入文档仓库，`git pull --rebase origin main`，确认 `yyyyMM/<需求名>/` 是否已有文档 → 走「新建」（Step 3a）还是「更新」（Step 3b）。
+- 进入文档仓库，`git pull --rebase origin <config.docRepo.baseBranch>`，按「文档目录」规则确认 `yyyyMM/{author}/<需求名>/`（及旧结构 `yyyyMM/<需求名>/`）是否已有文档 → 走「新建」（Step 3a）还是「更新」（Step 3b）。
 
 ### Step 2: 收集上下文
 
 - **reqsop-explore 的探索结论**（如本次对话承接探索阶段，直接使用；跨会话则由用户提供或运行 reqsop-resume 恢复）。
 - 用户的需求描述与 PRD/原型（目录下或用户提供的链接），逐个阅读。
 - **多项目代码调研**：对「涉及项目清单」中的每个项目，用 Explore agent 摸清相关模块的现有实现与可复用规范（分层、数据源注解、表前缀等）。项目范围由用户指定，或自己发现后**向用户确认**；一般情况下当前对话所在项目是主要修改项目。
-- 各项目若有规范文档（按 reqsop-apply「规范文档解析」同款规则：项目级 `reqsop/config.yaml` 或 config 第 4.1 节工作区通用规范；路径支持本地路径与 http(s) 网络地址，网络地址时抓取阅读；默认均未配置），则阅读，设计要贴合项目现状；未配置则跳过。
+- 各项目若有规范文档（按 reqsop-apply「规范文档解析」同款规则：项目级 `reqsop/config.yaml` 或 config `spec.common` 工作区通用规范；路径支持本地路径与 http(s) 网络地址，网络地址时抓取阅读；默认均未配置），则阅读，设计要贴合项目现状；未配置则跳过。
 - 存在重大歧义或关键信息缺失时，先用 AskUserQuestion 澄清，**不要带着重大假设直接生成**；小问题按合理默认生成并标注待确认。
+- **源分支确认（必须在设计过程中、生成文档前完成）**：涉及项目清单确定后，对每个涉及项目执行 `git branch --show-current`，结合 config `branch.envBranches` 判断是否需新建功能分支（当前在环境分支 → 需按模板新建；当前已在功能分支 → 直接沿用）。对「需新建」的项目，在与其他关键设计决策相同的 AskUserQuestion 轮次中逐项目确认**源分支**（从哪拉取：config `branch.envBranches` 中的分支或其他功能分支；无需新建分支的项目跳过不问）。确认结果随 README.md 直接生成「源分支」列，**禁止先生成「待确认」占位再事后回填、也不留给用户手动修改**。设计迭代中新增涉及项目时，同样先确认源分支再更新 README。
 
 ### Step 3a: 新建——首次生成
 
-1. `git pull --rebase origin <config.主分支>` 后创建目录 `yyyyMM/<需求名>/`。
+1. `git pull --rebase origin <config.docRepo.baseBranch>` 后创建目录 `yyyyMM/{author}/<需求名>/`（author 规则见「文档仓库」节；author 未配置或模板不含 `{author}` 时为 `yyyyMM/<需求名>/`）。
 2. 读取 `references/` 下五个模板，按依赖顺序生成：
    - 先 `design.md`（核心）；
    - 再基于详细设计生成 `tasks.md`（按项目分组派生任务）；
@@ -71,12 +72,13 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
    - 最后生成 `README.md`（需求简介从 PRD/探索结论起草；上线清单从 design.md 的数据库/缓存/Kafka/Job 章节提炼；文档索引引用其余四份文档，并收录本需求已知的相关文档）。
 3. **立即 commit + push**（见 Git 提交纪律）。
 4. 向用户汇报五份文档位置（远程仓库中的路径），提示如何迭代，等用户 review 确认后再进入 reqsop-apply。
-5. **源分支确认（整个 reqsop-design 流程的最后一步，必须在用户确认方案之后执行）**：用户确认方案后，用 AskUserQuestion 逐项目确认每个「需新建」分支的项目的**源分支**（从哪拉取：config 环境分支清单中的分支或其他功能分支；分支已存在的项目跳过不问），将结果回填 README.md 发版项目表「源分支」列并 commit + push。确认完源分支才算设计收尾，再引导进入 reqsop-apply——放在最后是为了避免用户尚未确定方案就被此问题阻塞流程。
+
+> 源分支确认已在 Step 2（设计过程中）随关键决策一并完成，README.md 发版项目表「源分支」列生成时即为最终值，本阶段无需再回填。若用户 review 时主动调整源分支，按 Step 3b 局部更新 README 并 push。
 
 ### Step 3b: 更新——局部调整
 
 - 用户可能要求：改 design 某章节、重做 tasks 某层、补充对接文档、需求变更后同步文档。
-- 开始前 `git pull --rebase origin <config.主分支>`；**优先用 Edit 局部修改，不要整体重写**。
+- 开始前 `git pull --rebase origin <config.docRepo.baseBranch>`；**优先用 Edit 局部修改，不要整体重写**。
 - design.md 改动后，检查 tasks.md、前端/后端对接文档、README.md 是否需要联动更新，需要则同步更新。
 - **每次修改后立即 commit + push**，并简短说明改了哪份文档的哪个部分。
 
@@ -131,11 +133,11 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
    **功能分支填写规则**（不是发版/环境分支；**同一需求各项目优先使用相同分支名**——以下主/副项目概念仅用于生成分支名时的内部判断，不写入文档）：
    - 生成 README 时用 `git branch --show-current` 查每个涉及项目的当前分支；
-   - **主项目**（需求主要修改项目，一般为当前对话所在项目）：当前分支**不是** config 环境分支清单中的分支时，直接用当前分支；是环境分支时按 config「分支命名模板」命名（如模板 `{user}/{feature|hotfix}_{yyyyMMdd}_{需求名称}`，类型一般取 `feature` 或 `hotfix`，日期取需求设计当日）；
+   - **主项目**（需求主要修改项目，一般为当前对话所在项目）：当前分支**不是** config `branch.envBranches` 中的分支时，直接用当前分支；是环境分支时按 config `branch.namingTemplate` 生成（模板中 `{author}` 替换为 config `branch.author`，如 `{author}/{feature|hotfix}_{yyyyMMdd}_{需求名称}`，类型一般取 `feature` 或 `hotfix`，日期取需求设计当日）；
    - **副项目**：优先沿用主项目的功能分支名——当前已是同名分支直接填；当前在环境分支（或其他分支）时，填主项目分支名；
    - 例外：副项目已有本需求的功能分支（名字不同）时可用现有分支，不必强行统一。
    - **表格呈现**：项目列只写项目名（不标注主/副项目），**说明列只写发版内容**——「需新建」「沿用主项目分支名」「当前在 xx 分支」等一律不写，这些由 reqsop-apply 运行时依据 config 与仓库实际分支情况自动判断。
-   - **源分支列**：记录该功能分支从哪个分支拉取（config 环境分支清单中的分支或其他功能分支）。在 Step 3a 第 5 步（用户确认方案后的最后一步）逐项目向用户确认后回填；分支已存在（无需新建）的项目填「已存在」。此列是 reqsop-apply 自动建分支的依据，缺失时 reqsop-apply 会阻塞询问。
+   - **源分支列**：记录该功能分支从哪个分支拉取（config `branch.envBranches` 中的分支或其他功能分支）。在 Step 2 设计澄清阶段逐项目向用户确认后**随 README 直接生成最终值**，分支已存在（无需新建）的项目填「已存在」；禁止留「待确认」等占位符。此列是 reqsop-apply 自动建分支的依据，仅当意外缺失时 reqsop-apply 才会兜底询问。
 
 3. **文档索引**：除引用四份生成文档外，还须收录本需求已知的相关文档（PRD/原型、既有对接文档、方案讨论记录等），有则必列、无则写「无」：
    - **在线文档**：直接引用 URL（如 TAPD 需求链接、在线协作文档链接）；
@@ -146,7 +148,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
 ## 完成后告知用户
 
-- 五份文档在文档仓库中的完整路径（`yyyyMM/<需求名>/...`）。
+- 五份文档在文档仓库中的完整路径（`yyyyMM/{author}/<需求名>/...`）。
 - 可以随时用自然语言要求调整任意部分；变更会立即同步到文档仓库。
 - 可以在 design.md 的「用户补充」章节手写任何约束/纠偏，AI 后续所有生成与修改都会优先遵守。
 - tasks.md 确认后即可运行 reqsop-apply 开始编码（可指定只做某些序号）。

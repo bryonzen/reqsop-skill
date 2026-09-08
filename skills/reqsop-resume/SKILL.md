@@ -10,8 +10,8 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.md`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.md`；Claude Code：`~/.claude/reqsop/reqsop-config.md`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.md` 为该文件并填写，**未配置前不得继续**。
-- 本文档中的「文档仓库本地路径 / 远程地址 / 主分支」均取自 config 第 1 节。
+- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.yaml`；Claude Code：`~/.claude/reqsop/reqsop-config.yaml`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为该文件并填写，**未配置前不得继续**。
+- 本文档中的「文档仓库本地路径 / 远程地址 / 主分支」均取自 config `docRepo.localPath` / `docRepo.remote` / `docRepo.baseBranch`。
 
 ## 文档仓库
 
@@ -21,8 +21,8 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 
 ### Step 1: 定位需求目录
 
-- 开始前 `git pull --rebase origin main` 同步最新。
-- 用户给的是完整目录（如 `202609/惠康-游戏迭代`）则直接使用；只给需求名则在仓库中检索匹配的 `*/<需求名>` 目录（可用 `ls` 或 Glob）；匹配到多个时列出让用户选择。
+- 开始前 `git pull --rebase origin <config.docRepo.baseBranch>` 同步最新。
+- 用户给的是完整目录（如 `202609/zengbin/惠康-游戏迭代`）则直接使用；只给需求名则在仓库中检索匹配的 `*/*/<需求名>` 与 `*/<需求名>` 目录（新结构为 `yyyyMM/{author}/需求名/`，author 取 config `branch.author`；旧结构无 author 段；可用 `ls` 或 Glob）；匹配到多个时列出让用户选择。
 - 未找到目录时告知用户，并提示：新需求请走 reqsop-explore / reqsop-design。
 
 ### Step 2: 加载全部文档
@@ -44,7 +44,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 向用户输出结构化摘要，完成上下文恢复：
 
 ```
-## 需求上下文已恢复：<需求名>（<yyyyMM/需求名>）
+## 需求上下文已恢复：<需求名>（<实际需求目录路径>）
 
 **需求背景**：<一两句话>
 **涉及项目**：
@@ -74,13 +74,13 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 **任何文档更新后立即 commit + push（无需用户确认）**：
 
 ```bash
-cd <config.文档仓库本地路径>
-git add yyyyMM/<需求名>/
+cd <config.docRepo.localPath>
+git add <需求目录>/
 git commit -m "docs: <需求名>-<本次变更说明>"
 git push
 ```
 
-push 失败时 `git pull --rebase origin <config.主分支>` 后重试。
+push 失败时 `git pull --rebase origin <config.docRepo.baseBranch>` 后重试。
 
 ## 规则
 
