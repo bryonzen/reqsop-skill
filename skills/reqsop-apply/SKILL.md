@@ -1,6 +1,6 @@
 ---
 name: reqsop-apply
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit等写法时即匹配对应 skill）。需求开发流程第三步——依据 reqsop-design 生成的设计文档（design.md + tasks.md，存于需求文档仓库 requirements-records）进行编码实现，编码须遵守用户指定的项目规范文档（若配置，必读），业务文档可选。支持按 tasks.md 序号全量/部分/断点续做，每完成一个任务立即勾选并推送文档仓库。当用户要开始开发、实现设计文档、执行任务清单、继续未完成的编码，或指定只做某些序号任务时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit等写法时即匹配对应 skill）。需求开发流程第三步——依据 reqsop-design 生成的设计文档（design.md + tasks.md，存于需求文档仓库 requirements-records）进行编码实现，编码须遵守用户指定的项目规范文档（若配置，必读），业务文档可选。支持按 tasks.md 序号全量/部分/断点续做，每完成一个任务立即勾选并推送文档仓库。当用户要开始开发、实现设计文档、执行任务清单、继续未完成的编码，或指定只做某些序号任务时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,TaskCreate,TaskUpdate,TaskList
 ---
 

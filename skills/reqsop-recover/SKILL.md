@@ -1,0 +1,92 @@
+---
+name: reqsop-recover
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md），把该需求从 reqsop-explore 到 reqsop-apply 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。会话内的轻量规范重申与上下文补载用 reqsop-resume（rpx:resume）。
+allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
+---
+
+# reqsop-recover（恢复需求上下文）
+
+reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成，后续变更/修 bug 时往往已不在原会话。本 skill 把需求的完整流程记录（设计、任务进度、对接约定、上线清单）加载进当前会话，让 AI 无缝接续。
+
+**与 reqsop-resume 的分工**：本 skill 是**全新会话的完整恢复**（全量加载五份文档）；reqsop-resume（rpx:resume）是**会话内的轻量命令**（规范重申 + 反思补载丢失的上下文），对话过长导致上下文丢失时优先用 resume。
+
+## 环境配置（Step 0，最先执行）
+
+- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.yaml`；Claude Code：`~/.claude/reqsop/reqsop-config.yaml`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为该文件并填写，**未配置前不得继续**。
+- 本文档中的「文档仓库本地路径 / 远程地址 / 主分支」均取自 config `docRepo.localPath` / `docRepo.remote` / `docRepo.baseBranch`。
+
+## 文档仓库
+
+- 本地路径与远程地址以 config 为准；本地不存在时提示用户按 config 中的远程地址 clone（`git clone <config.远程地址> <config.本地路径>`）。
+
+## 工作流程
+
+### Step 1: 定位需求目录
+
+- 开始前 `git pull --rebase origin <config.docRepo.baseBranch>` 同步最新。
+- 用户给的是完整目录（如 `202609/zengbin/惠康-游戏迭代`）则直接使用；只给需求名则在仓库中检索匹配的 `*/*/<需求名>` 与 `*/<需求名>` 目录（新结构为 `yyyyMM/{author}/需求名/`，author 取 config `branch.author`；旧结构无 author 段；可用 `ls` 或 Glob）；匹配到多个时列出让用户选择。
+- 未找到目录时告知用户，并提示：新需求请走 reqsop-explore / reqsop-design。
+
+### Step 2: 加载全部文档
+
+读取需求目录下的五份文档（存在哪份读哪份，缺失的注明）：
+
+| 文档 | 加载重点 |
+|------|---------|
+| `README.md` | 上线清单（发版项目/DDL/Nacos/Kafka/Job）与文档索引 |
+| `design.md` | 全文，**必须先读末尾「用户补充」章节**（最高优先级约束）；重点关注架构设计中的「涉及项目清单」与详细设计 |
+| `tasks.md` | 按项目分组的任务清单与完成状态（哪些 `- [x]`、哪些待办） |
+| `前端对接文档.md` | 接口与交互约定 |
+| `后端对接文档.md` | 对外接口、Kafka 对接、外部依赖 |
+
+同时确认各涉及项目的本地路径是否可访问（不可访问时提示用户）。
+
+### Step 3: 输出恢复摘要
+
+向用户输出结构化摘要，完成上下文恢复：
+
+```
+## 需求上下文已恢复：<需求名>（<实际需求目录路径>）
+
+**需求背景**：<一两句话>
+**涉及项目**：
+  - <项目A>（<路径>）—— <职责>
+**设计方案要点**：<核心架构/关键决策，含「用户补充」中的约束>
+**任务进度**：
+  - 已完成：<序号/模块列表>
+  - 待办：<序号/模块列表>（其中联调/自测类：<列表>）
+**上线清单要点**：<发版项目/DDL/配置的关键项>
+**对接约定要点**：<前后端对接的关键约定>
+```
+
+### Step 4: 指导后续工作
+
+根据用户意图给出行动指引：
+
+- **继续开发** → 运行 reqsop-apply（断点续做模式）。
+- **需求变更 / 新增功能** → 按 reqsop-design 更新模式修改文档后编码，并同步联动：
+  | 变更内容 | 必须同步更新的文档 |
+  |---------|------------------|
+  | 接口/字段/交互变化 | design.md、前端对接文档.md、后端对接文档.md |
+  | 新增/修改表、Nacos、Kafka、Job、发版项目 | design.md、README.md 上线清单 |
+  | 新增开发任务 | tasks.md（点号扩展序号） |
+  | 业务规则/约束变化 | design.md（「用户补充」由用户手写，其余章节可更新） |
+- **修 bug** → 定位问题后：若是设计缺陷，先更新 design.md 相关章节再修复；修复涉及接口/行为变化时同步对应对接文档。
+
+**任何文档更新后立即 commit + push（无需用户确认）**：
+
+```bash
+cd <config.docRepo.localPath>
+git add <需求目录>/
+git commit -m "docs: <需求名>-<本次变更说明>"
+git push
+```
+
+push 失败时 `git pull --rebase origin <config.docRepo.baseBranch>` 后重试。
+
+## 规则
+
+1. 本 skill **只读加载 + 恢复上下文**，不修改业务代码；文档同步更新发生在用户确认变更方向之后。
+2. 恢复时必须先读 design.md「用户补充」章节，其中内容视为最高优先级约束。
+3. tasks.md 的完成状态是唯一进度事实，不要凭记忆或 git log 推断进度。
+4. 涉及项目的本地路径以 design.md「涉及项目清单」为准，路径失效时向用户确认新路径。

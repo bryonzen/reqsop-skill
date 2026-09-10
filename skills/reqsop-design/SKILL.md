@@ -1,6 +1,6 @@
 ---
 name: reqsop-design
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit等写法时即匹配对应 skill）。需求开发流程第二步——基于探索结论（或直接）进行设计，生成五份文档：design.md（设计文档）、tasks.md（任务清单）、前端对接文档.md、后端对接文档.md、README.md（上线清单+文档索引），输出到需求文档仓库 requirements-records 的 yyyyMM/{author}/需求名称/ 目录（author 取功能分支命名模板前缀，如 202609/zengbin/惠康-游戏迭代/）。支持多项目范围的需求设计，关键设计由用户决策。当用户要开始需求设计、生成设计文档/任务清单/前后端对接文档/上线清单，或要求调整这些文档时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit等写法时即匹配对应 skill）。需求开发流程第二步——基于探索结论（或直接）进行设计，生成五份文档：design.md（设计文档）、tasks.md（任务清单）、前端对接文档.md、后端对接文档.md、README.md（上线清单+文档索引），输出到需求文档仓库 requirements-records 的 yyyyMM/{author}/需求名称/ 目录（author 取功能分支命名模板前缀，如 202609/zengbin/惠康-游戏迭代/）。支持多项目范围的需求设计，关键设计由用户决策。当用户要开始需求设计、生成设计文档/任务清单/前后端对接文档/上线清单，或要求调整这些文档时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion
 ---
 
@@ -16,6 +16,8 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 - 本 skill 使用的 config 项：
   - **文档仓库本地路径/远程/主分支**（`docRepo.localPath` / `docRepo.remote` / `docRepo.baseBranch`）——下文所有仓库操作以此为准；
   - **author 与分支命名模板、环境分支清单**（`branch.author` / `branch.namingTemplate` / `branch.envBranches`）——下文「文档目录」与「功能分支填写规则」以此为准；
+  - **工作区根目录**（`workspace.root`）——Step 2「规范文档解析」匹配 `spec.common` 项目路径前缀时以此为准；
+  - **编码规范配置**（config `spec.common` 工作区通用规范 + 各项目级 `reqsop/config.yaml`）——Step 2「规范文档解析」以此为准；
   - **TAPD 开关**（`tapd.enabled`）——enabled=true 且 TAPD MCP 可用时核实需求完整 ID（workspace 从用户提供的 TAPD 链接或需求 ID 中解析，实际工作可能涉及多个 TAPD 空间，不做配置）；enabled=false 时需求 ID 由用户在对话中提供，直接采用。
 
 ## 文档仓库（重要）
@@ -55,23 +57,30 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
 ### Step 2: 收集上下文
 
-- **reqsop-explore 的探索结论**（如本次对话承接探索阶段，直接使用；跨会话则由用户提供或运行 reqsop-resume 恢复）。
+- **reqsop-explore 的探索结论**（如本次对话承接探索阶段，直接使用；跨会话则由用户提供或运行 reqsop-recover 恢复）。
 - 用户的需求描述与 PRD/原型（目录下或用户提供的链接），逐个阅读。
-- **多项目代码调研**：对「涉及项目清单」中的每个项目，用 Explore agent 摸清相关模块的现有实现与可复用规范（分层、数据源注解、表前缀等）。项目范围由用户指定，或自己发现后**向用户确认**；一般情况下当前对话所在项目是主要修改项目。
-- 各项目若有规范文档（按 reqsop-apply「规范文档解析」同款规则：项目级 `reqsop/config.yaml` 或 config `spec.common` 工作区通用规范；路径支持本地路径与 http(s) 网络地址，网络地址时抓取阅读；默认均未配置），则阅读，设计要贴合项目现状；未配置则跳过。
+- **多项目代码调研**：对「涉及项目清单」中的每个项目，用 Explore agent 摸清相关模块的现有实现与可复用惯例（分层、数据源注解、表前缀等）。项目范围由用户指定，或自己发现后**向用户确认**；一般情况下当前对话所在项目是主要修改项目。**注意：agent 从代码反推的惯例不能替代下一条「规范文档解析」——规范阅读是独立必做步骤，由主流程亲自完成，不得下放给 agent。**
+- **规范文档解析（强制子步骤，跳过必须留痕）**：对「涉及项目清单」中的每个项目，**由主流程亲自依次执行**以下检查动作——「检查是否存在」本身是必做动作，不得以「默认未配置」为理由跳过检查；两处均无配置才允许跳过阅读，且必须在最终汇报中对该项目明确写「无规范文档」：
+  1. 检查项目级 `<项目本地路径>/reqsop/config.yaml` 是否存在；存在则按其 `specification` 字段读取编码规范文档（路径相对项目根；`business` 业务文档按需阅读）。
+  2. 检查 config `spec.common` 中匹配该项目路径前缀的条目（键为相对 `workspace.root` 的项目路径前缀，值为规范文档路径）；有则读取该文档。
+  3. 两处路径均支持本地路径（相对/绝对）与 http(s) 网络地址，网络地址用 WebFetch 抓取阅读；读取后提取与本次设计相关的条款（命名/分层/异常与错误码/日志/注释/灰度配置等），design.md 中的代码级实现（方法命名、异常写法、日志格式、配置结构）必须与这些条款对齐，无法对齐处注明偏离原因。
 - 存在重大歧义或关键信息缺失时，先用 AskUserQuestion 澄清，**不要带着重大假设直接生成**；小问题按合理默认生成并标注待确认。
 - **源分支确认（必须在设计过程中、生成文档前完成）**：涉及项目清单确定后，对每个涉及项目执行 `git branch --show-current`，结合 config `branch.envBranches` 判断是否需新建功能分支（当前在环境分支 → 需按模板新建；当前已在功能分支 → 直接沿用）。对「需新建」的项目，在与其他关键设计决策相同的 AskUserQuestion 轮次中逐项目确认**源分支**（从哪拉取：config `branch.envBranches` 中的分支或其他功能分支；无需新建分支的项目跳过不问）。确认结果随 README.md 直接生成「源分支」列，**禁止先生成「待确认」占位再事后回填、也不留给用户手动修改**。设计迭代中新增涉及项目时，同样先确认源分支再更新 README。
 
 ### Step 3a: 新建——首次生成
 
 1. `git pull --rebase origin <config.docRepo.baseBranch>` 后创建目录 `yyyyMM/{author}/<需求名>/`（author 规则见「文档仓库」节；author 未配置或模板不含 `{author}` 时为 `yyyyMM/<需求名>/`）。
-2. 读取 `references/` 下五个模板，按依赖顺序生成：
+2. **生成前自检（逐项确认，任一项未通过不得开始生成文档）**：
+   - □ 每个涉及项目均已执行 Step 2「规范文档解析」，已读规范文档的路径有记录；两处均无配置的项目记「无规范文档」，不许留空；
+   - □ 本次设计涉及的代码级写法（命名/异常与错误码/日志格式/配置结构）已与规范条款核对，无法对齐处将在文档中注明偏离原因；
+   - □ 源分支已全部确认，README「源分支」列将为最终值（无「待确认」等占位符）。
+3. 读取 `references/` 下五个模板，按依赖顺序生成：
    - 先 `design.md`（核心）；
    - 再基于详细设计生成 `tasks.md`（按项目分组派生任务）；
    - 然后生成 `前端对接文档.md` 与 `后端对接文档.md`（字段名/枚举值需与各项目实际代码 DTO/VO 一致，不得臆造）；
    - 最后生成 `README.md`（需求简介从 PRD/探索结论起草；上线清单从 design.md 的数据库/缓存/Kafka/Job 章节提炼；文档索引引用其余四份文档，并收录本需求已知的相关文档）。
-3. **立即 commit + push**（见 Git 提交纪律）。
-4. 向用户汇报五份文档位置（远程仓库中的路径），提示如何迭代，等用户 review 确认后再进入 reqsop-apply。
+4. **立即 commit + push**（见 Git 提交纪律）。
+5. 向用户汇报五份文档位置（远程仓库中的路径）与已阅读的规范文档清单，提示如何迭代，等用户 review 确认后再进入 reqsop-apply。
 
 > 源分支确认已在 Step 2（设计过程中）随关键决策一并完成，README.md 发版项目表「源分支」列生成时即为最终值，本阶段无需再回填。若用户 review 时主动调整源分支，按 Step 3b 局部更新 README 并 push。
 
@@ -149,6 +158,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 ## 完成后告知用户
 
 - 五份文档在文档仓库中的完整路径（`yyyyMM/{author}/<需求名>/...`）。
+- 本次设计已阅读的规范文档清单（项目级与工作区通用，含路径；均无配置的项目明确写「无规范文档」）及设计采纳的关键规范约束。
 - 可以随时用自然语言要求调整任意部分；变更会立即同步到文档仓库。
 - 可以在 design.md 的「用户补充」章节手写任何约束/纠偏，AI 后续所有生成与修改都会优先遵守。
 - tasks.md 确认后即可运行 reqsop-apply 开始编码（可指定只做某些序号）。

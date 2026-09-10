@@ -1,6 +1,6 @@
 ---
 name: reqsop-explore
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit等写法时即匹配对应 skill）。需求开发流程第一步——纯探索阶段，不生成任何文件、不修改任何内容，仅通过对话与扫描项目来澄清需求、评估可行性、比选方案（关键设计由用户决策）、确定需求涉及的项目范围。当用户要探讨一个新需求/新功能的可行性、想清楚方案再设计、确定改动范围，或明确说「探索一下」「先分析」时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit等写法时即匹配对应 skill）。需求开发流程第一步——纯探索阶段，不生成任何文件、不修改任何内容，仅通过对话与扫描项目来澄清需求、评估可行性、比选方案（关键设计由用户决策）、确定需求涉及的项目范围。当用户要探讨一个新需求/新功能的可行性、想清楚方案再设计、确定改动范围，或明确说「探索一下」「先分析」时使用此 skill。
 allowed-tools: Read,Grep,Glob,Bash,Agent,AskUserQuestion,WebFetch
 ---
 

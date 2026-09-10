@@ -1,15 +1,15 @@
 ---
 name: reqsop-commit
-description: "reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:commit 等写法时即匹配对应 skill）。智能 Git 提交助手。根据分支名在需求文档仓库中搜索匹配需求（读 README 的 TAPD 需求 ID 与需求名称），生成符合规范的 commit message。格式为 feat/fix/docs/style/refactor/perf/test/chore/revert: 需求名称（如果有）#需求id（如果有）-描述。当用户需要提交代码、做 git commit、生成 commit message 时使用此 skill。"
-description_zh: "智能 Git 提交助手 - 根据分支匹配需求，生成规范的 commit message"
-description_en: "Smart Git commit assistant - matches branch to requirement and generates standardized commit messages"
-version: 1.0.0
-allowed-tools: Read,Bash,Glob,Grep
+description: "reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit 等写法时即匹配对应 skill）。智能 Git 提交助手。根据分支名在需求文档仓库中搜索匹配需求（读 README 的 TAPD 需求 ID 与需求名称），生成符合规范的 commit message。格式为 feat/fix/docs/style/refactor/perf/test/chore/revert: 需求名称（如果有）#需求id（如果有）-描述。提交前先校验当前项目分支是否为需求文档 README 上线清单中记录的功能分支，不是则询问用户是否切换。当用户需要提交代码、做 git commit、生成 commit message 时使用此 skill。"
+description_zh: "智能 Git 提交助手 - 根据分支匹配需求，校验功能分支，生成规范的 commit message"
+description_en: "Smart Git commit assistant - matches branch to requirement, verifies feature branch, generates standardized commit messages"
+version: 1.1.0
+allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 ---
 
 # reqsop-commit（智能 Git 提交）
 
-智能生成符合团队规范的 commit message，自动根据当前分支在需求文档仓库中匹配对应的需求信息。
+智能生成符合团队规范的 commit message，自动根据当前分支在需求文档仓库中匹配对应的需求信息。**提交前先做功能分支校验**：确认当前项目分支是否为需求文档 README.md 上线清单中记录的功能分支，不是则询问用户是否切换，避免把需求代码提交到错误分支。
 
 ## 环境配置（Step 0，最先执行）
 
@@ -75,7 +75,24 @@ git branch --show-current
 
 以上任一步骤匹配到即停止，不再向后尝试。
 
-### Step 3: 确认 commit type
+### Step 3: 功能分支校验（提交前强制执行）
+
+功能分支取自 Step 2 匹配到的需求 README.md「上线清单 → 发版项目」表格的「分支」列。**在生成 commit message 与提交之前**执行：
+
+1. **有 README 匹配时**：
+   - 在当前项目目录执行 `git remote get-url origin` 获取真实仓库地址，与该 README「发版项目」表格的「仓库」列比对，定位当前项目所在行（项目名列可作辅助）；当前项目不在表格中 → 跳过校验，并在提交后汇报中提醒「当前项目未见于发版清单」。
+   - `git branch --show-current` 与该行「分支」列比对：
+     - **一致** → 校验通过，继续 Step 4；
+     - **不一致** → **必须用 AskUserQuestion 询问用户**（不得静默提交）：
+       | 选项 | 行为 |
+       |------|------|
+       | 切换到功能分支后提交（推荐） | 见下方「切换规则」 |
+       | 仍提交到当前分支 | 跳过切换，继续 Step 4 |
+       | 取消本次提交 | 终止流程 |
+   - **切换规则**：`git checkout <功能分支>`——未提交的工作区变更会自动带到目标分支再提交；分支本地/远程都不存在时，从该行「源分支」列创建：`git checkout -b <功能分支> <源分支>`（「源分支」为「已存在」或缺失时，用 AskUserQuestion 向用户确认从哪个分支创建）；checkout 因冲突失败时如实报告原因，由用户决定如何处理。
+2. **无 README 匹配时**（用户未指定需求、仓库/历史/分支名均未匹配到）：无校验依据，跳过本步骤，正常提交（需求名称与 ID 按 Step 2 的推断结果处理）。
+
+### Step 4: 确认 commit type
 
 根据用户的变更内容或用户指令，确定 type（优先使用 config `commit.types` 配置的枚举，未配置时用以下默认枚举）：
 - `feat`: 新功能、需求开发
@@ -90,7 +107,7 @@ git branch --show-current
 
 如果用户未明确指定 type，查看 `git diff --stat` 和 `git diff --cached --stat` 的变更内容来判断，或向用户确认。
 
-### Step 4: 生成 commit message
+### Step 5: 生成 commit message
 
 根据匹配结果组装 commit message：
 - 有匹配：`<type>: <需求名称> #<需求ID>-<描述>`
@@ -98,7 +115,7 @@ git branch --show-current
 
 描述部分只需总结大概即可，简明扼要，不必写特别详细。
 
-### Step 5: 提交git
+### Step 6: 提交git
 
 使用 `git status` 检查所有改动的文件（modified）和新增的未跟踪文件（untracked），将所有相关代码文件加入暂存区。不要遗漏任何新增的类、接口或配置文件，也注意不要将.DS_Store等无用文件加进去。然后将生成的 commit message 进行提交，无需向用户确认，提交后不要push。
 
@@ -117,21 +134,29 @@ git commit -m "<生成的message>"
 用户说 "提交代码，修复了空指针异常"：
 1. 获取分支名 → `fix/nullpointer-fix`
 2. 仓库搜索 → 未匹配到
-3. type 为 `fix`
-4. 生成: `fix: 修复空指针异常`
+3. 分支校验 → 无 README 匹配，跳过
+4. type 为 `fix`
+5. 生成: `fix: 修复空指针异常`
 
 用户说 "feat 提交，增加了用户登录功能"：
 1. 获取分支名 → `feature/login-redesign`
 2. 仓库搜索 → 匹配需求「登录页重构」(ID 12345)
-3. type 已指定为 `feat`
-4. 生成: `feat: 登录页重构 #12345-增加登录功能`
+3. 分支校验 → 当前分支即 README 发版项目表记录的功能分支，通过
+4. type 已指定为 `feat`
+5. 生成: `feat: 登录页重构 #12345-增加登录功能`
+
+用户说 "提交代码「惠康-游戏迭代」，修复了xx问题"，当前在 master 分支：
+1. 用户指定需求名称 → 匹配到该需求 README
+2. 分支校验 → 当前分支 master ≠ README 记录的功能分支 `zengbin/feature_20260901_惠康游戏迭代` → AskUserQuestion 询问
+3. 用户选择切换 → `git checkout zengbin/feature_20260901_惠康游戏迭代`（工作区变更自动带到目标分支），继续提交流程
 
 用户说 "提交代码 #1205723，修复了空指针异常"：
 1. 获取分支名 → `fix/nullpointer-fix`
 2. 用户在对话中指定了 `#1205723` → 优先使用 1205723 作为需求ID
 3. 仓库搜索 → 仍匹配需求名称
-4. type 为 `fix`
-5. 生成: `fix: 需求名称 #1205723-修复空指针异常`
+4. 分支校验 → 与 README 记录功能分支比对，不一致则询问用户
+5. type 为 `fix`
+6. 生成: `fix: 需求名称 #1205723-修复空指针异常`
 
 用户说 "提交代码 「新需求」#1205723，修复了空指针异常"：
 1. 用户在对话中同时指定了名称 `新需求` 和 ID `#1205723` → 完全跳过仓库匹配
@@ -145,3 +170,5 @@ git commit -m "<生成的message>"
 - commit 之前检查是否有暂存的变更，若没有则提醒用户先 `git add`
 - 不要将 `.DS_Store` 等无用文件加入暂存区
 - 需求文档仓库搜索前先 `git pull` 同步（或提示用户），避免匹配到过期的 README
+- **分支校验只在有 README 匹配时执行**；无匹配时不阻塞提交，但汇报中注明「未对照文档校验分支」
+- 切换分支仅用 `git checkout`/`git checkout -b`（携带工作区变更）；**禁止用 stash + checkout 组合擅自处置用户变更**，checkout 失败时交由用户决定

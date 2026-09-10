@@ -84,7 +84,7 @@ if (Test-Path $RpxCommandsSource) {
     $RpxCommandsTarget = Join-Path $CommandsDir "rpx"
     if (Test-Path $RpxCommandsTarget) { Remove-Item -Recurse -Force $RpxCommandsTarget }
     Copy-Item -Recurse -Force $RpxCommandsSource $RpxCommandsTarget
-    Write-Host "[reqsop-skill]   已安装：/rpx:explore /rpx:design /rpx:apply /rpx:resume /rpx:commit"
+    Write-Host "[reqsop-skill]   已安装：/rpx:explore /rpx:design /rpx:apply /rpx:resume /rpx:recover /rpx:commit"
 }
 
 # ---------- 生成环境配置（交互式填入，回车使用默认值；仅模板内容变化时才备份重置） ----------
