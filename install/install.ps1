@@ -1,4 +1,4 @@
-# reqsop-skill 安装脚本（Windows PowerShell）
+﻿# reqsop-skill 安装脚本（Windows PowerShell）
 #
 # 用法一（网络安装，PowerShell 执行）：
 #   Set-ExecutionPolicy Bypass -Scope Process -Force
@@ -31,8 +31,10 @@ if (Test-Path (Join-Path $ScriptDir "..\reqsop-config.template.yaml")) {
     # 网络执行：clone 到临时目录
     $TmpDir = Join-Path $env:TEMP ("reqsop-skill-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
     Write-Host "[reqsop-skill] 网络安装：clone 仓库到 $TmpDir"
+    $eap = $ErrorActionPreference; $ErrorActionPreference = "Continue"
     git clone --depth 1 $RepoSsh $TmpDir 2>$null
-    if (-not (Test-Path $TmpDir)) { git clone --depth 1 $RepoHttps $TmpDir }
+    if (-not (Test-Path $TmpDir)) { git clone --depth 1 $RepoHttps $TmpDir 2>$null }
+    $ErrorActionPreference = $eap
     if (-not (Test-Path $TmpDir)) {
         Write-Host "[reqsop-skill] 错误：仓库 clone 失败，请检查网络/权限"
         exit 1
@@ -98,7 +100,7 @@ function Configure-Config {
     param([string]$Backup)
     $dLocal = ""; $dRemote = ""; $dBranch = "main"; $dWs = ""; $dAuthor = ""; $dTapd = "false"; $dLang = "zh-CN"
     if ($Backup -and (Test-Path $Backup)) {
-        $c = Get-Content $Backup
+        $c = Get-Content $Backup -Encoding UTF8
         $m = $c | Select-String 'localPath:\s*(.*)$'
         if ($m) { $dLocal = $m.Matches[0].Groups[1].Value.Trim() }
         $m = $c | Select-String 'remote:\s*(.*)$'
@@ -113,7 +115,9 @@ function Configure-Config {
         if ($m) { $dLang = $m.Matches[0].Groups[1].Value.Trim() }
         if ($c | Select-String 'enabled:\s*true') { $dTapd = "true" }
     }
+    $eap = $ErrorActionPreference; $ErrorActionPreference = "Continue"
     $gu = git config --get user.name 2>$null
+    $ErrorActionPreference = $eap
     if ($gu) { $dAuthor = ($gu -replace '[@&|]', '').Trim() }
     Write-Host "[reqsop-skill] 环境配置交互填入（直接回车使用 [ ] 内默认值；编码规范默认不配置，可稍后编辑配置文件的 spec.common，方法见文件内注释）"
     $v = Read-Host "需求文档仓库本地路径 [$dLocal]"
@@ -130,17 +134,20 @@ function Configure-Config {
     if ($v) { $dTapd = $v }
     $v = Read-Host "文档语言 [$dLang]"
     if ($v) { $dLang = $v }
-    Get-Content $TemplateFile | ForEach-Object {
+    foreach ($name in 'dLocal','dRemote','dBranch','dWs','dAuthor','dTapd','dLang') {
+        Set-Variable -Name $name -Value ((Get-Variable -Name $name -ValueOnly) -replace '\$', '$$')
+    }
+    Get-Content $TemplateFile -Encoding UTF8 | ForEach-Object {
         $line = $_
-        $line = $line -replace 'localPath: .*$', "  localPath: $dLocal"
-        $line = $line -replace 'remote: .*$', "  remote: $dRemote"
-        $line = $line -replace 'baseBranch: .*$', "  baseBranch: $dBranch"
-        $line = $line -replace 'root: .*$', "  root: $dWs"
-        $line = $line -replace 'author: .*$', "  author: $dAuthor"
-        $line = $line -replace 'enabled: .*$', "  enabled: $dTapd"
+        $line = $line -replace 'localPath: .*$', "localPath: $dLocal"
+        $line = $line -replace 'remote: .*$', "remote: $dRemote"
+        $line = $line -replace 'baseBranch: .*$', "baseBranch: $dBranch"
+        $line = $line -replace 'root: .*$', "root: $dWs"
+        $line = $line -replace 'author: .*$', "author: $dAuthor"
+        $line = $line -replace 'enabled: .*$', "enabled: $dTapd"
         $line = $line -replace '^lang: .*$', "lang: $dLang"
         $line
-    } | Set-Content -Path $ConfigFile
+    } | Set-Content -Path $ConfigFile -Encoding UTF8
     Set-Content -Path $HashFile -Value $Fingerprint
 }
 
