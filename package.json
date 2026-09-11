@@ -1,0 +1,26 @@
+{
+  "name": "reqsop-skill",
+  "version": "1.0.0",
+  "description": "reqsop 需求流程套件（探索→设计→编码→提交）安装器：reqsop init 安装到 CodeBuddy Code / Claude Code 等 AI 编程工具",
+  "license": "UNLICENSED",
+  "bin": {
+    "reqsop": "bin/reqsop.js"
+  },
+  "files": [
+    "bin/",
+    "skills/",
+    "commands/",
+    "reqsop-config.template.yaml",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=16.7.0"
+  },
+  "keywords": [
+    "reqsop",
+    "codebuddy",
+    "claude",
+    "skills",
+    "spec-driven"
+  ]
+}
