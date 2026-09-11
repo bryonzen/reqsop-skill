@@ -1,5 +1,5 @@
 ---
-description: "需求探索（reqsop-explore 别名）：澄清需求、评估可行性、确定项目范围，只调查不落盘"
+description: "需求探索（reqsop-explore 别名）：澄清需求、评估可行性、确定项目范围，调查只读、收敛后落盘 explore.md"
 argument-hint: "[需求描述]"
 ---
 
