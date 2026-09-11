@@ -6,8 +6,8 @@ reqsop 需求流程套件（可通用分发）：以「探索 → 设计 → 编
 
 | Skill | 缩写调用 | 作用 |
 |-------|---------|------|
-| reqsop-explore | `rpx:explore` | 需求探索：只调查不落盘，澄清需求、评估可行性、确定项目范围 |
-| reqsop-design | `rpx:design` | 需求设计：生成 design.md / tasks.md / 前端对接文档 / 后端对接文档 / README（上线清单）五份文档到需求文档仓库 |
+| reqsop-explore | `rpx:explore` | 需求探索：调查只读、收敛后落盘 explore.md（澄清需求、可行性调研、确定项目范围） |
+| reqsop-design | `rpx:design` | 需求设计：承接 explore.md，生成 design.md / tasks.md / 前端对接文档 / 后端对接文档 / README（上线清单）五份文档到需求文档仓库 |
 | reqsop-apply | `rpx:apply` | 需求编码：按 tasks.md 逐项实现（含自动分支管理、规范文档解析） |
 | reqsop-resume | `rpx:resume` | 轻量规范重申与上下文自检：会话内可反复使用——重申 reqsop 必须遵守的点（编码/改设计前重读规范等），反思并补载因对话过长丢失的需求文档上下文 |
 | reqsop-recover | `rpx:recover` | 恢复需求上下文：新会话中全量加载某需求的设计/任务/对接约定，接续开发、变更与修 bug |
@@ -103,7 +103,7 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
 
 | 配置项（YAML 键） | 说明 | 默认行为 |
 |------------------|------|---------|
-| `docRepo`（localPath / remote / baseBranch） | 五份需求文档集中存放的 git 仓库（本地路径/远程地址/主分支） | 未配置不执行；本地缺失时提示按远程地址 clone |
+| `docRepo`（localPath / remote / baseBranch） | 需求文档（含 explore.md）集中存放的 git 仓库（本地路径/远程地址/主分支） | 未配置不执行；本地缺失时提示按远程地址 clone |
 | `workspace.root` | 业务项目 clone 的父目录，用于反查项目 | 未配置则仅按对话中出现的项目路径工作 |
 | `branch.author` | 你的名字：用作功能分支前缀与需求文档目录的 author 层（`yyyyMM/{author}/需求名/`） | 未配置时路径不插 author 段（退回 `yyyyMM/需求名/`） |
 | `branch.namingTemplate` | 功能分支命名模板，如 `{author}/{feature\|hotfix}_{yyyyMMdd}_{需求名}`（`{author}` 替换为 `branch.author`） | 按各 skill 默认模板 |
@@ -138,11 +138,11 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
 
 标准流程：**探索 → 设计 → 编码 → 提交**；长对话可随时 `rpx:resume` 重申规范，跨会话用 `rpx:recover` 恢复上下文。
 
-1. **`rpx:explore` 需求探索**：探讨一个新需求——澄清目标与边界、调查可行性、比选方案、确定涉及项目范围；只产出对话结论，不落盘。
-2. **`rpx:design` 需求设计**：承接探索结论（或直接开始）生成五份文档到需求文档仓库（目录 `yyyyMM/{author}/需求名/`，author 即功能分支命名模板前缀）：design.md（设计事实来源）、tasks.md（任务清单）、前端对接文档、后端对接文档、README（需求简介 + 上线清单 + 文档索引）；设计过程中会与你确认关键设计决策及各项目功能分支的源分支，全部推送后请你 review。
+1. **`rpx:explore` 需求探索**：探讨一个新需求——澄清目标与边界、调查可行性、比选方案、确定涉及项目范围；调查过程只读，收敛后将结论（澄清、可行性调研成果、已拍板决策）落盘为需求文档仓库的 explore.md，供 design 直接引用。
+2. **`rpx:design` 需求设计**：承接 explore.md（若存在）或探索结论（或直接开始）生成五份文档到需求文档仓库（目录 `yyyyMM/{author}/需求名/`，author 即功能分支命名模板前缀）：design.md（设计事实来源）、tasks.md（任务清单）、前端对接文档、后端对接文档、README（需求简介 + 上线清单 + 文档索引）；已调研部分不重复扫代码。设计过程中会与你确认关键设计决策及各项目功能分支的源分支，全部推送后请你 review。
 3. **`rpx:apply` 需求编码**：按 tasks.md 逐任务实现——自动检查/创建各项目功能分支（依据 README 的源分支）、读已配置的规范文档、完成一项勾选一项并推送文档仓库；分支信息写入需求 README 供 reqsop-commit 提交时自动匹配。
 4. **`rpx:commit` 智能提交**：提交代码时按当前分支在需求文档仓库中搜索匹配需求（搜不到再按历史提交推断），先校验当前分支是否为 README 上线清单记录的功能分支（不一致时询问是否切换），再生成 `<type>: <需求名> #<ID>-<描述>` 格式的 commit message。
-5. **`rpx:recover` 恢复上下文**：新会话说「恢复XX需求上下文」，全量加载该需求五份文档，继续开发/需求变更/修 bug 都不会丢失原有设计与文档联动关系。
+5. **`rpx:recover` 恢复上下文**：新会话说「恢复XX需求上下文」，全量加载该需求全部文档（含 explore.md），继续开发/需求变更/修 bug 都不会丢失原有设计与文档联动关系。
 6. **`rpx:resume` 规范重申（轻量）**：会话过长、担心 AI 上下文丢失时随时使用——重申必须遵守的点（编码/改设计前必须重读规范文档、「用户补充」最高优先级、文档变更立即推送等），并自检补载丢失的需求文档；可反复使用，会话内全程护航。
 
 典型对话示例：

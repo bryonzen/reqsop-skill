@@ -98,6 +98,7 @@ xxx:
 - 后端对接文档：[后端对接文档.md](后端对接文档.md)
 - 设计文档：[design.md](design.md)
 - 任务清单：[tasks.md](tasks.md)
+- 探索结论：[explore.md](explore.md)（若本需求经 reqsop-explore 落盘）
 
 ### 2. 相关文档
 

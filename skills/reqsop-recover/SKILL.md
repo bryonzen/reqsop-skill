@@ -1,6 +1,6 @@
 ---
 name: reqsop-recover
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md），把该需求从 reqsop-explore 到 reqsop-apply 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。会话内的轻量规范重申与上下文补载用 reqsop-resume（rpx:resume）。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（explore.md、design.md、tasks.md、前端/后端对接文档、README.md），把该需求从 reqsop-explore 到 reqsop-apply 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。会话内的轻量规范重申与上下文补载用 reqsop-resume（rpx:resume）。
 allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 ---
 
@@ -8,7 +8,7 @@ allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 
 reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成，后续变更/修 bug 时往往已不在原会话。本 skill 把需求的完整流程记录（设计、任务进度、对接约定、上线清单）加载进当前会话，让 AI 无缝接续。
 
-**与 reqsop-resume 的分工**：本 skill 是**全新会话的完整恢复**（全量加载五份文档）；reqsop-resume（rpx:resume）是**会话内的轻量命令**（规范重申 + 反思补载丢失的上下文），对话过长导致上下文丢失时优先用 resume。
+**与 reqsop-resume 的分工**：本 skill 是**全新会话的完整恢复**（全量加载全部文档，含 explore.md）；reqsop-resume（rpx:resume）是**会话内的轻量命令**（规范重申 + 反思补载丢失的上下文），对话过长导致上下文丢失时优先用 resume。
 
 ## 环境配置（Step 0，最先执行）
 
@@ -29,10 +29,11 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 
 ### Step 2: 加载全部文档
 
-读取需求目录下的五份文档（存在哪份读哪份，缺失的注明）：
+读取需求目录下的全部文档（含 explore.md，存在哪份读哪份，缺失的注明）：
 
 | 文档 | 加载重点 |
 |------|---------|
+| `explore.md` | 探索结论：需求澄清、可行性调研成果（可复用模块/接口/表）、已拍板决策（若存在） |
 | `README.md` | 上线清单（发版项目/DDL/Nacos/Kafka/Job）与文档索引 |
 | `design.md` | 全文，**必须先读末尾「用户补充」章节**（最高优先级约束）；重点关注架构设计中的「涉及项目清单」与详细设计 |
 | `tasks.md` | 按项目分组的任务清单与完成状态（哪些 `- [x]`、哪些待办） |
