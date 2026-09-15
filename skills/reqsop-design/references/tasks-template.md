@@ -27,9 +27,11 @@
 
 ## 4. Service 层
 
-- [ ] 4.1 创建 `I<Xxx>Service` 接口，声明方法：`<方法列表>`
-- [ ] 4.2 实现 `<方法1>`：<核心逻辑要点，如唯一性校验、事务、缓存更新>
-- [ ] 4.3 实现 `<方法2>`：<核心逻辑要点>
+<!-- 每一个实体都必须有对应的 Service 类：I<Xxx>Service 接口 + XxxServiceImpl 实现。 -->
+
+- [ ] 4.1 创建 `I<Entity1>Service` 接口 + `<Entity1>ServiceImpl` 实现（对应实体 `<Entity1>`）
+- [ ] 4.2 创建 `I<Entity2>Service` 接口 + `<Entity2>ServiceImpl` 实现（对应实体 `<Entity2>`）
+- [ ] 4.3 实现业务方法：<方法列表，核心逻辑要点，如唯一性校验、缓存更新>
 
 ## 5. 接入层（Controller / Kafka Consumer·Producer / Job / Feign）
 
