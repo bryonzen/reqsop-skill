@@ -120,6 +120,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 - Controller 入参 `@Valid` + DTO 校验注解；接口加 Swagger 注解
 - 分表操作用现有分表工具，不要自行拼接表名
 - 日期统一 `yyyy-MM-dd HH:mm:ss` + `GMT+8`；比较枚举用 `Objects.equals`
+- private 方法：逻辑太简单（不超过 10 行）的不抽成独立方法，直接内联；仅逻辑复杂或复用多处才抽取
 - 编译必须通过后才算任务完成
 
 ## 完成后告知用户
