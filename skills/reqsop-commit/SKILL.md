@@ -11,6 +11,8 @@ allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 
 智能生成符合团队规范的 commit message，自动根据当前分支在需求文档仓库中匹配对应的需求信息。**提交前先做功能分支校验**：确认当前项目分支是否为需求文档 README.md 上线清单中记录的功能分支，不是则询问用户是否切换，避免把需求代码提交到错误分支。
 
+> ⚠️ **铁律：提交任何业务代码之前，必须先 `git branch --show-current` 确认当前分支是需求的功能分支。** 无论提交是否由本 skill 命令触发，只要要 `git commit` 业务代码，动手前都必须先复核当前分支；发现不在功能分支（被切到 dev/master/test 等）时，**停下来向用户确认**（切回功能分支 / 仍提交当前分支 / 取消），不得静默提交。改代码前同样要检查分支——分支复核是改代码和提交共同的硬门槛，不因请求是普通对话消息而跳过。
+
 ## 环境配置（Step 0，最先执行）
 
 - 读取环境配置文件 `reqsop-config.yaml`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.yaml`；Claude Code：`~/.claude/reqsop/reqsop-config.yaml`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为该文件并填写，**未配置前不得继续**。
@@ -172,3 +174,32 @@ git commit -m "<生成的message>"
 - 需求文档仓库搜索前先 `git pull` 同步（或提示用户），避免匹配到过期的 README
 - **分支校验只在有 README 匹配时执行**；无匹配时不阻塞提交，但汇报中注明「未对照文档校验分支」
 - 切换分支仅用 `git checkout`/`git checkout -b`（携带工作区变更）；**禁止用 stash + checkout 组合擅自处置用户变更**，checkout 失败时交由用户决定
+
+## 需求记忆（memory/）
+
+> **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
+
+本需求在需求目录下维护 `memory/` 子目录，按日期聚合为 `YYYY-MM-DD.md`（如 `memory/2026-09-17.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。
+
+- **保存判断（AI 判断，宁缺毋滥）**：提交完成后，对候选信息逐条做「未来决策测试」——**未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？** 答不上「是」就不写。纯机械提交（无决策、无新约束、无踩坑）通常不写。
+- **明确不写（过程性噪音，对未来决策毫无帮助）**：
+  - 任务执行流水账：改了哪些文件、执行了哪些步骤（git log 与 tasks.md 已有）；
+  - 已修复且无复发意义的一次性错误：编译错误、语法笔误、多写/漏写括号分号等；
+  - 正常操作结果：git 自动合并无冲突、push 成功、编译通过、分支创建等；
+  - 与 design.md / tasks.md / 对接文档 / README 已记录内容重复的信息；
+  - 与本需求无关的对话：穿插的其他话题、无关答疑、闲聊等，一律不写入本需求记忆。
+- **值得写（会影响未来决策）**：
+  - 用户明确纠正/约束：会持续生效的偏好、红线、特殊要求（如分支/提交的特殊要求）；
+  - 决策的「理由」：文档与代码都看不出来的取舍原因；
+  - 会复发的坑与规避方式：依赖版本 bug、隐蔽的既有逻辑限制、环境陷阱——一次性笔误不算；
+  - 文档未覆盖的遗留问题、风险与待办；
+  - 与一般惯例不同的特殊环境/流程约定。
+- **写入**：追加到当日文件（不存在则创建），保留既有内容，按日期聚合；只写要点，不整段复述已记录的内容。
+- **自动提交推送（用户无感知）**：
+  ```bash
+  cd <config.docRepo.localPath>
+  git add <需求目录>/memory
+  git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"
+  git push
+  ```
+  push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。

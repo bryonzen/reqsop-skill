@@ -1,6 +1,6 @@
 ---
 name: reqsop-recover
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md），把该需求从 reqsop-explore 到 reqsop-apply 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。会话内的轻量规范重申与上下文补载用 reqsop-resume（rpx:resume）。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md、memory/ 下的跨会话记忆），把该需求从 reqsop-explore 到 reqsop-apply 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。会话内的轻量规范重申与上下文补载用 reqsop-resume（rpx:resume）。
 allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 ---
 
@@ -39,6 +39,8 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 | `前端对接文档.md` | 接口与交互约定 |
 | `后端对接文档.md` | 对外接口、Kafka 对接、外部依赖 |
 
+同时读取需求目录 `memory/` 下的跨会话记忆文件（`*.md`，按日期倒序读，重点读最近几天的；**先判断 config `docRepo.autoMemory`（默认 true，未配置即视为开启），为 false 时跳过读取**）。记忆内容是与五份文档互补的跨会话沉淀（关键决策理由、用户纠正/约束、踩坑结论、遗留待办等），**优先级与 design.md「用户补充」同级**，加载后必须纳入后续决策。
+
 同时确认各涉及项目的本地路径是否可访问（不可访问时提示用户）。
 
 ### Step 3: 输出恢复摘要
@@ -57,6 +59,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
   - 待办：<序号/模块列表>（其中联调/自测类：<列表>）
 **上线清单要点**：<发版项目/DDL/配置的关键项>
 **对接约定要点**：<前后端对接的关键约定>
+**跨会话记忆要点**：<memory/ 中未反映在五份文档里的关键决策/约束/待办；无记忆文件或无可补充内容时写「无」>
 ```
 
 ### Step 4: 指导后续工作

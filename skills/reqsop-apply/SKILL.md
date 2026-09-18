@@ -8,6 +8,8 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,TaskCreate,T
 
 reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.md 是做哪些的执行清单，编码规范是怎么做的约束**。按 tasks.md 的任务序号逐项实现、逐项勾选（勾选即推送文档仓库），支持全量、指定序号、断点续做三种执行方式。
 
+> ⚠️ **铁律：修改任何业务代码之前，必须先 `git branch --show-current` 确认当前分支是需求的功能分支。** 无论编码请求是否由本 skill 命令触发——包括普通对话消息进来的「补充实现」「修复 bug」「加个接口」等——只要要改业务代码，动手前都必须先检查当前分支；发现不在功能分支（被切到 dev/master/test 等）时，**停下来向用户确认**，不得直接改代码，更不得直接提交。提交业务代码必须走 reqsop-commit（含功能分支校验），禁止绕过校验用 `git commit` 直提。
+
 ## 环境配置（Step 0，最先执行）
 
 - 读取环境配置文件 `reqsop-config.yaml`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.yaml`；Claude Code：`~/.claude/reqsop/reqsop-config.yaml`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为该文件并填写，**未配置前不得继续**。
@@ -40,7 +42,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 ### Step 1: 确定需求与任务范围
 
 - 从用户输入、当前分支或需求名定位需求目录（当前功能分支名的用户名前缀（config `branch.author`）即文档路径的 author 层，可辅助定位；两种目录结构都检索）；开始前 `git pull --rebase origin <config.docRepo.baseBranch>` 同步文档仓库。
-- **确认功能分支（每个涉及项目逐个执行）**：编码前先读取需求目录 README.md「上线清单 → 发版项目」表格，拿到该项目的**目标分支**（分支列）与**源分支**（源分支列）。然后按以下顺序检查当前项目（`git branch --show-current` 看当前分支）：
+- **确认功能分支（每个涉及项目逐个执行）**：编码前先读取需求目录 README.md「上线清单 → 发版项目」表格，拿到该项目的**目标分支**（分支列）与**源分支**（源分支列）。然后按以下顺序检查当前项目（`git branch --show-current` 看当前分支）。**注意：这是编码的前置硬门槛——每个涉及项目在第一次动代码前、以及每次重新开始编码/改代码前，都要重新执行 `git branch --show-current` 复核，确认仍在功能分支上；中途被切换到其他分支（如用户手动 checkout 到 dev）时，未重新确认前不得继续改代码或提交。**
 
   1. **当前分支已是目标分支** → 通过，进入下一个项目。
   2. **本地已存在目标分支**（`git branch --list <目标分支>` 非空）→ 直接 `git checkout <目标分支>` 切换。
@@ -85,7 +87,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
    git commit -m "docs: <需求名>-完成任务<序号>"
    git push
    ```
-6. 每完成一个层级（或一批强相关任务）后在对应项目运行 `mvn compile -DskipTests` 验证编译，报错立即修复再继续。
+6. 每完成一个层级（或一批强相关任务）后在对应项目运行编译命令验证，报错立即修复再继续（**仅 Java Maven 项目使用 `mvn compile -DskipTests`；其他项目/框架按实际情况选用对应编译命令**）。
 
 ### Step 4: 汇报
 
@@ -103,18 +105,40 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 6. **不执行联调/自测任务**：tasks.md 中前端联调、接口自测类任务保持未勾选，在汇报中列出。
 7. **变更最小化**：只改 tasks.md 指定任务涉及的代码；不顺手重构、不添加任务之外的功能、不给未改动的代码补注释。
 
-## 编码红线速查
+## 编译校验
 
-> 以下仅是通用高频红线提醒；完整规范以「规范文档解析」读到的规范文档为准（未配置规范时仅以下述红线约束）：
+- **编译必须通过后才算任务完成**：每完成一个任务/层级后运行编译命令验证，报错立即修复再继续（**仅 Java Maven 项目使用 `mvn compile -DskipTests`；其他项目/框架按实际情况选用对应编译命令**）。
 
-- 构造注入：`@RequiredArgsConstructor` + `final` 字段；循环依赖用 `@Lazy`
-- 分层依赖：Controller → Service → Mapper，禁止跨层；Controller 不写业务逻辑
-- 业务方法默认不加 `@Transactional`（多数据源下 `@DS` 失效）；批量写禁用 IService 自带 saveBatch 等，自建 `XxxNew` 方法 + `REQUIRES_NEW` + `@DS`
-- Redis Key / Kafka Topic / 错误码必须常量化，禁止硬编码
-- Controller 入参 `@Valid` + DTO 校验注解；接口加 Swagger 注解
-- 分表操作用现有分表工具，不要自行拼接表名
-- 日期统一 `yyyy-MM-dd HH:mm:ss` + `GMT+8`；比较枚举用 `Objects.equals`
-- 编译必须通过后才算任务完成
+> 具体编码规范（命名、分层、注入方式、异常与日志、事务与批量方法、常量化、校验注解等）由「规范文档解析」读到的用户指定规范文档约束；本 skill 是通用工具，不内置具体编码红线。
+
+## 需求记忆（memory/）
+
+> **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
+
+本需求在需求目录下维护 `memory/` 子目录，按日期聚合为 `YYYY-MM-DD.md`（如 `memory/2026-09-17.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。
+
+- **保存判断（AI 判断，宁缺毋滥）**：本 skill 结束时，对候选信息逐条做「未来决策测试」——**未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？** 答不上「是」就不写。
+- **明确不写（过程性噪音，对未来决策毫无帮助）**：
+  - 任务执行流水账：改了哪些文件、执行了哪些步骤（git log 与 tasks.md 已有）；
+  - 已修复且无复发意义的一次性错误：编译错误、语法笔误、多写/漏写括号分号等；
+  - 正常操作结果：git 自动合并无冲突、push 成功、编译通过、分支创建等；
+  - 与 design.md / tasks.md / 对接文档 / README 已记录内容重复的信息；
+  - 与本需求无关的对话：穿插的其他话题、无关答疑、闲聊等，一律不写入本需求记忆。
+- **值得写（会影响未来决策）**：
+  - 用户明确纠正/约束：会持续生效的偏好、红线、特殊要求；
+  - 实现取舍的「理由」：代码/文档只写了结论时，补充为什么这么做（绕开既有限制、复用取舍的原因）；
+  - 会复发的坑与规避方式：依赖版本 bug、隐蔽的既有逻辑限制、环境陷阱——一次性笔误不算；
+  - 文档未覆盖的遗留问题、风险与待办；
+  - 与一般惯例不同的特殊环境/流程约定。
+- **写入**：追加到当日文件（不存在则创建），保留既有内容，按日期聚合；只写要点，不整段复述 design.md/tasks.md 已记录的内容。
+- **自动提交推送（用户无感知）**：
+  ```bash
+  cd <config.docRepo.localPath>
+  git add <需求目录>/memory
+  git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"
+  git push
+  ```
+  push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
 
 ## 完成后告知用户
 
