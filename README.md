@@ -28,7 +28,6 @@ reqsop-skill/
 │   └── rpx/                    # /rpx:explore /rpx:design /rpx:apply /rpx:resume /rpx:recover /rpx:commit
 ├── install/
 │   ├── install.sh              # macOS / Linux 安装脚本
-│   ├── install.ps1             # Windows 安装脚本
 │   └── uninstall.sh            # macOS / Linux 卸载脚本
 ├── bin/
 │   └── reqsop.js               # npm 安装器 CLI（reqsop init / uninstall，跨平台）

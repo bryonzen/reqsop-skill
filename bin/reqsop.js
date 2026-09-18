@@ -110,17 +110,20 @@ async function chooseTarget() {
 
 // ---------- 配置模板填充 ----------
 function parseBackupDefaults(backupFile) {
-  const d = { localPath: '', remote: '', baseBranch: 'main', root: '', author: '', tapd: 'false', lang: 'zh-CN' };
+  const d = { localPath: '', remote: '', baseBranch: 'main', root: '', author: '', tapd: 'false', lang: 'zh-CN', autoMemory: 'true' };
   try {
     const c = fs.readFileSync(backupFile, 'utf8').split(/\r?\n/);
     const pick = (re) => { const m = c.find((l) => re.test(l)); return m ? m.replace(re, '').trim() : undefined; };
-    const v = pick(/^localPath:/); if (v !== undefined) d.localPath = v;
-    const v2 = pick(/^remote:/); if (v2 !== undefined) d.remote = v2;
-    const v3 = pick(/^baseBranch:/); if (v3 !== undefined) d.baseBranch = v3;
-    const v4 = pick(/^root:/); if (v4 !== undefined) d.root = v4;
-    const v5 = pick(/^author:/); if (v5 !== undefined) d.author = v5;
-    const v6 = pick(/^lang:/); if (v6 !== undefined) d.lang = v6;
-    if (c.some((l) => /^enabled:\s*true/.test(l))) d.tapd = 'true';
+    // 注意：模板中除顶层 lang 外的键（localPath/remote/baseBranch/root/author/enabled/autoMemory）
+    // 均带 2 空格缩进，模式必须允许前导空白，否则提取静默失败并回退内置默认值
+    const v = pick(/^\s*localPath:/); if (v !== undefined) d.localPath = v;
+    const v2 = pick(/^\s*remote:/); if (v2 !== undefined) d.remote = v2;
+    const v3 = pick(/^\s*baseBranch:/); if (v3 !== undefined) d.baseBranch = v3;
+    const v4 = pick(/^\s*root:/); if (v4 !== undefined) d.root = v4;
+    const v5 = pick(/^\s*author:/); if (v5 !== undefined) d.author = v5;
+    const v6 = pick(/^\s*lang:/); if (v6 !== undefined) d.lang = v6;
+    const v7 = pick(/^\s*autoMemory:/); if (v7 !== undefined) d.autoMemory = v7;
+    if (c.some((l) => /^\s*enabled:\s*true/.test(l))) d.tapd = 'true';
   } catch { /* 忽略备份解析失败，用内置默认 */ }
   return d;
 }
@@ -139,6 +142,7 @@ function renderTemplate(values) {
     l = rep(l, 'root', values.root);
     l = rep(l, 'author', values.author);
     l = rep(l, 'enabled', values.tapd);
+    l = rep(l, 'autoMemory', values.autoMemory);
     l = l.replace(/^lang:.*$/, () => `lang: ${values.lang}`);
     return l;
   }).join('\n');
@@ -146,7 +150,7 @@ function renderTemplate(values) {
 
 async function configureConfig(configFile, backupFile) {
   const d = backupFile ? parseBackupDefaults(backupFile)
-    : { localPath: '', remote: '', baseBranch: 'main', root: '', author: '', tapd: 'false', lang: 'zh-CN' };
+    : { localPath: '', remote: '', baseBranch: 'main', root: '', author: '', tapd: 'false', lang: 'zh-CN', autoMemory: 'true' };
   const gu = gitUserName();
   if (gu) d.author = gu;
 
@@ -158,8 +162,10 @@ async function configureConfig(configFile, backupFile) {
   const author = (await ask('author（功能分支前缀与文档目录层级名）', d.author)) || d.author;
   const tapd = ((await ask('启用 TAPD（true/false）', d.tapd)) || d.tapd).toLowerCase() === 'true' ? 'true' : 'false';
   const lang = (await ask('文档语言', d.lang)) || d.lang;
+  // autoMemory 静默回填（与 install/install.sh 的 ${d_amem:-true} 行为一致），不新增交互提问
+  const autoMemory = d.autoMemory || 'true';
 
-  const content = renderTemplate({ localPath, remote, baseBranch, root, author, tapd, lang });
+  const content = renderTemplate({ localPath, remote, baseBranch, root, author, tapd, lang, autoMemory });
   fs.writeFileSync(configFile, content, 'utf8');
   fs.writeFileSync(`${configFile}.hash`, md5File(TEMPLATE_FILE), 'utf8');
 }
