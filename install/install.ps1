@@ -96,7 +96,7 @@ $Fingerprint = (Get-FileHash $TemplateFile -Algorithm MD5).Hash
 # 交互填入环境配置：每项回车使用默认值；默认值优先取自备份配置，否则用内置默认
 function Configure-Config {
     param([string]$Backup)
-    $dLocal = ""; $dRemote = ""; $dBranch = "main"; $dWs = ""; $dAuthor = ""; $dTapd = "false"; $dLang = "zh-CN"
+    $dLocal = ""; $dRemote = ""; $dBranch = "main"; $dWs = ""; $dAuthor = ""; $dTapd = "false"; $dLang = "zh-CN"; $dAmem = "true"
     if ($Backup -and (Test-Path $Backup)) {
         $c = Get-Content $Backup
         $m = $c | Select-String 'localPath:\s*(.*)$'
@@ -111,6 +111,8 @@ function Configure-Config {
         if ($m) { $dAuthor = $m.Matches[0].Groups[1].Value.Trim() }
         $m = $c | Select-String 'lang:\s*(.*)$'
         if ($m) { $dLang = $m.Matches[0].Groups[1].Value.Trim() }
+        $m = $c | Select-String 'autoMemory:\s*(.*)$'
+        if ($m) { $dAmem = $m.Matches[0].Groups[1].Value.Trim() }
         if ($c | Select-String 'enabled:\s*true') { $dTapd = "true" }
     }
     $gu = git config --get user.name 2>$null
@@ -139,6 +141,7 @@ function Configure-Config {
         $line = $line -replace 'author: .*$', "  author: $dAuthor"
         $line = $line -replace 'enabled: .*$', "  enabled: $dTapd"
         $line = $line -replace '^lang: .*$', "lang: $dLang"
+        $line = $line -replace 'autoMemory: .*$', "  autoMemory: $dAmem"
         $line
     } | Set-Content -Path $ConfigFile
     Set-Content -Path $HashFile -Value $Fingerprint

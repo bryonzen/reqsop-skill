@@ -106,6 +106,7 @@ configure_config() {
     d_ws="$(grep -m1 'root:' "${backup}" | sed 's/^.*root:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)"
     d_author="$(grep -m1 'author:' "${backup}" | sed 's/^.*author:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)"
     d_lang="$(grep -m1 'lang:' "${backup}" | sed 's/^.*lang:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)"
+    d_amem="$(grep -m1 'autoMemory:' "${backup}" | sed 's/^.*autoMemory:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)"
     if grep -q 'enabled: true' "${backup}"; then d_tapd="true"; fi
   fi
   d_branch=${d_branch:-main}
@@ -132,6 +133,7 @@ configure_config() {
       *'author: '*) echo "  author: ${d_author}";;
       *'enabled: '*) echo "  enabled: ${d_tapd}";;
       *'lang: '*) echo "lang: ${d_lang}";;
+      *'autoMemory: '*) echo "  autoMemory: ${d_amem:-true}";;
       *) echo "$line";;
     esac
   done < "${TEMPLATE_FILE}" > "${CONFIG_FILE}.tmp" && mv "${CONFIG_FILE}.tmp" "${CONFIG_FILE}"
