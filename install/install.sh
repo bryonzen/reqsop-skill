@@ -114,6 +114,8 @@ configure_config() {
   d_lang=${d_lang:-zh-CN}
   d_author="$(git config --get user.name 2>/dev/null || true)"
   d_author=${d_author//[@&|]/}
+  # 全新安装（无备份）时这些默认值未被赋值，先兜底初始化，避免 set -u 下展开未绑定变量
+  d_local=${d_local:-}; d_remote=${d_remote:-}; d_ws=${d_ws:-}
   echo "[reqsop-skill] 环境配置交互填入（直接回车使用 [ ] 内默认值；编码规范默认不配置，可稍后编辑配置文件的 spec.common，方法见文件内注释）"
   local v=""
   read -r -u 3 -p "需求文档仓库本地路径 [${d_local:-待填写}]：" v || v=""; d_local=${v:-${d_local}}
