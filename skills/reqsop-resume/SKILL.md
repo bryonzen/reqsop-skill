@@ -51,7 +51,7 @@ reqsop 套件的**轻量级守卫命令**，可在会话任意时刻反复使用
 5. **文档变更立即推送**：任何需求文档更新后，立即在文档仓库 `git add <需求目录>/ && git commit -m "docs: <需求名>-<变更说明>" && git push`（无需用户确认）；push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
 6. **字段以 design.md 为准，冲突以代码现状为准**：DTO/VO/枚举字段名与 code 值以 design.md 为准；design.md 与代码现状冲突时以代码现状为准并向用户确认是否改设计。
 7. **变更最小化**：只改当前任务涉及的代码；不顺手重构、不加任务之外的功能、不给未改动代码补注释。
-8. **编码红线**（速查，以读到的规范文档为准）：构造注入（`@RequiredArgsConstructor` + `final`）；分层依赖 Controller → Service → Mapper 禁跨层；业务方法默认不加 `@Transactional`（多数据源 `@DS` 失效）；批量写禁用 saveBatch，自建 `XxxNew` 方法 + `REQUIRES_NEW` + `@DS`；Redis Key/Kafka Topic/错误码必须常量化；Controller 入参 `@Valid` + Swagger 注解；分表用现有分表工具；日期统一 `yyyy-MM-dd HH:mm:ss` + `GMT+8`；比较枚举用 `Objects.equals`；编译必须通过才算任务完成。
+8. **编码红线**（速查，以第 1 条解析出的用户指定规范文档为准）：分层、命名、注入方式、常量化、校验、日志、事务与批量方法等一律遵循该项目规范文档；未配置规范文档时不施加以特定语言/框架为专属前提的约束；编译必须通过才算任务完成。
 9. **业务代码不擅自提交**：业务项目的 commit 由用户通过 reqsop-commit（rpx:commit）触发，该 skill 会先校验功能分支；文档仓库的 commit + push 是流程内职责。
 10. **文档联动**：接口/字段/交互变化 → design.md + 前端对接文档 + 后端对接文档；表/Nacos/Kafka/Job/发版项目变化 → design.md + README.md 上线清单；新增任务 → tasks.md 点号扩展序号。
 
