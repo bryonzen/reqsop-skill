@@ -6,6 +6,8 @@ docRepo:
   localPath: <如 /Users/xxx/my/requirements-records>
   remote: <如 ssh://git@git.example.com:222/xxx/requirements-records.git>
   baseBranch: <如 main>
+  # 需求记忆功能开关：true=开启（默认，未配置即视为 true），false=关闭（各 reqsop skill 不再保存/读取需求目录 memory/ 下的记忆）
+  autoMemory: true
 
 # 项目工作区（业务项目 clone 的父目录）
 workspace:

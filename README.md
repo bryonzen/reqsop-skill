@@ -1,17 +1,17 @@
 # reqsop-skill 开发套件
 
-reqsop 需求流程套件（可通用分发）：以「探索 → 设计 → 编码 → 提交」覆盖需求开发全流程，全程支持恢复上下文与会话内规范重申，流程骨架通用。
+reqsop 需求流程套件（可通用分发）：以「探索 → 设计 → 编码 → 提交」覆盖需求开发全流程，全程支持恢复上下文与会话内规范重申，需求记忆随需求跨会话沉淀，流程骨架通用。
 
 ## 包含的 skill
 
 | Skill | 缩写调用 | 作用 |
 |-------|---------|------|
 | reqsop-explore | `rpx:explore` | 需求探索：只调查不落盘，澄清需求、评估可行性、确定项目范围 |
-| reqsop-design | `rpx:design` | 需求设计：生成 design.md / tasks.md / 前端对接文档 / 后端对接文档 / README（上线清单）五份文档到需求文档仓库 |
-| reqsop-apply | `rpx:apply` | 需求编码：按 tasks.md 逐项实现（含自动分支管理、规范文档解析） |
-| reqsop-resume | `rpx:resume` | 轻量规范重申与上下文自检：会话内可反复使用——重申 reqsop 必须遵守的点（编码/改设计前重读规范等），反思并补载因对话过长丢失的需求文档上下文 |
-| reqsop-recover | `rpx:recover` | 恢复需求上下文：新会话中全量加载某需求的设计/任务/对接约定，接续开发、变更与修 bug |
-| reqsop-commit | `rpx:commit` | 智能 Git 提交：在需求文档仓库中按分支搜索匹配需求，提交前校验功能分支（不一致时询问是否切换），生成规范 commit message |
+| reqsop-design | `rpx:design` | 需求设计：生成 design.md / tasks.md / 前端对接文档 / 后端对接文档 / README（上线清单）五份文档到需求文档仓库，并沉淀需求记忆 |
+| reqsop-apply | `rpx:apply` | 需求编码：按 tasks.md 逐项实现（含自动分支管理、规范文档解析），收尾沉淀需求记忆 |
+| reqsop-resume | `rpx:resume` | 轻量规范重申与上下文自检（含 memory/ 自检）：会话内可反复使用——重申 reqsop 必须遵守的点（编码/改设计前重读规范等），反思并补载因对话过长丢失的需求文档上下文 |
+| reqsop-recover | `rpx:recover` | 恢复需求上下文：新会话中全量加载某需求的设计/任务/对接约定及 memory/ 跨会话记忆，接续开发、变更与修 bug |
+| reqsop-commit | `rpx:commit` | 智能 Git 提交：在需求文档仓库中按分支搜索匹配需求，提交前校验功能分支（不一致时询问是否切换），生成规范 commit message，提交后沉淀需求记忆 |
 
 > skill 全名为 `reqsop-*`，对话中说 `rpx:design` 等缩写即可触发对应 skill（由 AI 语义识别）。
 >
@@ -33,6 +33,8 @@ reqsop-skill/
 ├── reqsop-config.template.yaml # 环境配置模板（YAML，安装时生成到目标产品配置目录的 reqsop/ 子目录）
 └── README.md
 ```
+
+> 需求记忆文件不在本仓库结构内：它们落在**需求文档仓库**的需求目录下（`memory/YYYY-MM-DD.md`，见「使用说明」）。
 
 ## 安装
 
@@ -104,6 +106,7 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
 | 配置项（YAML 键） | 说明 | 默认行为 |
 |------------------|------|---------|
 | `docRepo`（localPath / remote / baseBranch） | 五份需求文档集中存放的 git 仓库（本地路径/远程地址/主分支） | 未配置不执行；本地缺失时提示按远程地址 clone |
+| `docRepo.autoMemory` | 需求记忆开关：控制各 reqsop skill 是否在需求目录 `memory/` 下保存/读取跨会话记忆 | `true`（未配置即视为开启），由 reqsop-design / reqsop-apply / reqsop-commit 收尾沉淀、reqsop-recover / reqsop-resume 读取；`false` 时既不写入也不读取 |
 | `workspace.root` | 业务项目 clone 的父目录，用于反查项目 | 未配置则仅按对话中出现的项目路径工作 |
 | `branch.author` | 你的名字：用作功能分支前缀与需求文档目录的 author 层（`yyyyMM/{author}/需求名/`） | 未配置时路径不插 author 段（退回 `yyyyMM/需求名/`） |
 | `branch.namingTemplate` | 功能分支命名模板，如 `{author}/{feature\|hotfix}_{yyyyMMdd}_{需求名}`（`{author}` 替换为 `branch.author`） | 按各 skill 默认模板 |
@@ -138,12 +141,14 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
 
 标准流程：**探索 → 设计 → 编码 → 提交**；长对话可随时 `rpx:resume` 重申规范，跨会话用 `rpx:recover` 恢复上下文。
 
+全程按「需求记忆」沉淀跨会话上下文：`rpx:design` / `rpx:apply` / `rpx:commit` 收尾时，把会影响未来决策的信息（用户明确纠正/约束、实现取舍的理由、会复发的坑、文档未覆盖的待办、特殊环境约定）写入需求目录下的 `memory/YYYY-MM-DD.md`（按日期聚合）并自动 commit + push 到需求文档仓库；`rpx:recover` / `rpx:resume` 会读取这些记忆（优先级与 design.md「用户补充」同级）。该机制由配置项 `docRepo.autoMemory` 控制，默认开启，置为 `false` 后各 skill 既不写入也不读取。
+
 1. **`rpx:explore` 需求探索**：探讨一个新需求——澄清目标与边界、调查可行性、比选方案、确定涉及项目范围；只产出对话结论，不落盘。
-2. **`rpx:design` 需求设计**：承接探索结论（或直接开始）生成五份文档到需求文档仓库（目录 `yyyyMM/{author}/需求名/`，author 即功能分支命名模板前缀）：design.md（设计事实来源）、tasks.md（任务清单）、前端对接文档、后端对接文档、README（需求简介 + 上线清单 + 文档索引）；设计过程中会与你确认关键设计决策及各项目功能分支的源分支，全部推送后请你 review。
-3. **`rpx:apply` 需求编码**：按 tasks.md 逐任务实现——自动检查/创建各项目功能分支（依据 README 的源分支）、读已配置的规范文档、完成一项勾选一项并推送文档仓库；分支信息写入需求 README 供 reqsop-commit 提交时自动匹配。
-4. **`rpx:commit` 智能提交**：提交代码时按当前分支在需求文档仓库中搜索匹配需求（搜不到再按历史提交推断），先校验当前分支是否为 README 上线清单记录的功能分支（不一致时询问是否切换），再生成 `<type>: <需求名> #<ID>-<描述>` 格式的 commit message。
-5. **`rpx:recover` 恢复上下文**：新会话说「恢复XX需求上下文」，全量加载该需求五份文档，继续开发/需求变更/修 bug 都不会丢失原有设计与文档联动关系。
-6. **`rpx:resume` 规范重申（轻量）**：会话过长、担心 AI 上下文丢失时随时使用——重申必须遵守的点（编码/改设计前必须重读规范文档、「用户补充」最高优先级、文档变更立即推送等），并自检补载丢失的需求文档；可反复使用，会话内全程护航。
+2. **`rpx:design` 需求设计**：承接探索结论（或直接开始）生成五份文档到需求文档仓库（目录 `yyyyMM/{author}/需求名/`，author 即功能分支命名模板前缀）：design.md（设计事实来源）、tasks.md（任务清单）、前端对接文档、后端对接文档、README（需求简介 + 上线清单 + 文档索引）；设计过程中会与你确认关键设计决策及各项目功能分支的源分支，全部推送后请你 review；收尾沉淀 memory/ 需求记忆。
+3. **`rpx:apply` 需求编码**：按 tasks.md 逐任务实现——自动检查/创建各项目功能分支（依据 README 的源分支）、读已配置的规范文档、完成一项勾选一项并推送文档仓库；分支信息写入需求 README 供 reqsop-commit 提交时自动匹配；收尾沉淀 memory/ 需求记忆。
+4. **`rpx:commit` 智能提交**：提交代码时按当前分支在需求文档仓库中搜索匹配需求（搜不到再按历史提交推断），先校验当前分支是否为 README 上线清单记录的功能分支（不一致时询问是否切换），再生成 `<type>: <需求名> #<ID>-<描述>` 格式的 commit message；提交后沉淀 memory/ 需求记忆。
+5. **`rpx:recover` 恢复上下文**：新会话说「恢复XX需求上下文」，全量加载该需求五份文档及 memory/ 跨会话记忆，继续开发/需求变更/修 bug 都不会丢失原有设计与文档联动关系。
+6. **`rpx:resume` 规范重申（轻量）**：会话过长、担心 AI 上下文丢失时随时使用——重申必须遵守的点（编码/改设计前必须重读规范文档、「用户补充」最高优先级、文档变更立即推送等），并自检 memory/ 记忆、补载丢失的需求文档；可反复使用，会话内全程护航。
 
 典型对话示例：
 

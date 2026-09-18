@@ -62,7 +62,7 @@ if [ -z "$TARGET" ]; then
     esac
     exec 3<&-
   else
-    echo "[reqsop-skill] 未检测到可交互终端，默认安装到 CodeBuddy（可用 XX_TARGET 环境变量指定其他目标）。"
+    echo "[reqsop-skill] 未检测到可交互终端，默认安装到 CodeBuddy（可用 REQSOP_TARGET 环境变量指定其他目标）。"
     TARGET="$HOME/.codebuddy/skills"
   fi
 fi
