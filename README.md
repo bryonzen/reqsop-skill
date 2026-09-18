@@ -30,6 +30,9 @@ reqsop-skill/
 │   ├── install.sh              # macOS / Linux 安装脚本
 │   ├── install.ps1             # Windows 安装脚本
 │   └── uninstall.sh            # macOS / Linux 卸载脚本
+├── bin/
+│   └── reqsop.js               # npm 安装器 CLI（reqsop init / uninstall，跨平台）
+├── package.json                # npm 包定义（bin: reqsop）
 ├── reqsop-config.template.yaml # 环境配置模板（YAML，安装时生成到目标产品配置目录的 reqsop/ 子目录）
 └── README.md
 ```
@@ -38,7 +41,32 @@ reqsop-skill/
 
 ## 安装
 
-### 方式一：网络脚本安装（推荐）
+### 方式一：npm 安装
+
+通过 npm 安装安装器 CLI（跨平台，Windows / macOS / Linux 一致）：
+
+```bash
+npm install -g git+https://git-vz.flycat.tech/skills/reqsop-skill.git
+reqsop init
+```
+
+或免全局安装直接运行：
+
+```bash
+npx -y git+https://git-vz.flycat.tech/skills/reqsop-skill.git init
+```
+
+`reqsop` 常用命令：
+
+| 命令 | 作用 |
+|------|------|
+| `reqsop init` | 安装 skills、`/rpx` 命令别名并生成环境配置（默认命令，重复执行即为更新） |
+| `reqsop uninstall` | 卸载 reqsop-\* skills 与 `/rpx` 命令别名（保留配置） |
+| `reqsop uninstall --purge` | 彻底卸载，连配置目录一起删除 |
+
+非交互场景同样支持环境变量 `REQSOP_TARGET`（`codebuddy` / `claude` / 自定义 skills 目录绝对路径）。
+
+### 方式二：网络脚本安装
 
 macOS / Linux：
 
@@ -46,23 +74,16 @@ macOS / Linux：
 curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/install/install.sh | bash
 ```
 
-Windows（PowerShell）：
-
-```powershell
-Set-ExecutionPolicy Bypass -Scope Process -Force
-iwr https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/install/install.ps1 -UseBasicParsing | iex
-```
-
-### 方式二：clone 后本地执行脚本
+### 方式三：clone 后本地执行脚本
 
 ```bash
 git clone <仓库地址>
 cd reqsop-skill
-bash install/install.sh        # macOS / Linux
-# 或 Windows: .\install\install.ps1
+reqsop init                                    # 已 npm 全局安装过 CLI
+# 或：bash install/install.sh                  # macOS / Linux
 ```
 
-### 方式三：纯拷贝 + config 引导
+### 方式四：纯拷贝 + config 引导
 
 直接把 `skills/` 下的各 skill 目录拷贝到目标产品的 skills 目录（可选：把 `commands/rpx/` 拷到目标产品的 commands 目录以获得 `/rpx:xxx` 命令别名）；首次运行任一 reqsop-* skill 时，AI 会提示复制 `reqsop-config.template.yaml` 为目标产品配置目录 `reqsop/` 子目录下的 `reqsop-config.yaml` 并引导填写。
 
@@ -97,7 +118,7 @@ bash install/uninstall.sh
 curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/install/uninstall.sh | bash
 ```
 
-按仓库 skills/ 名单仅移除套件自带的 skill（不误删其他 skill），交互选择卸载目标产品（同样支持 `REQSOP_TARGET` 非交互）。默认保留配置目录（`~/.codebuddy/reqsop/`，含配置与映射数据）；如需彻底卸载：`bash install/uninstall.sh -purge` 连配置目录一起删除。Windows 暂无卸载脚本，可手动删除 skills 目录下的 reqsop-* 目录。
+按仓库 skills/ 名单仅移除套件自带的 skill（不误删其他 skill），交互选择卸载目标产品（同样支持 `REQSOP_TARGET` 非交互）。默认保留配置目录（`~/.codebuddy/reqsop/`，含配置与映射数据）；如需彻底卸载：`bash install/uninstall.sh -purge` 或 `reqsop uninstall --purge` 连配置目录一起删除。Windows 推荐 `reqsop uninstall`；也可手动删除 skills 目录下的 reqsop-* 目录。
 
 ## 环境配置（reqsop-config.yaml）
 
