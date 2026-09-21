@@ -7,8 +7,8 @@ reqsop 需求流程套件（可通用分发）：以「探索 → 设计 → 编
 | Skill | 缩写调用 | 作用 |
 |-------|---------|------|
 | reqsop-explore | `rpx:explore` | 需求探索：只调查不落盘，澄清需求、评估可行性与影响范围、识别盲区、确定项目范围 |
-| reqsop-design | `rpx:design` | 需求设计：生成 design.md / tasks.md / 前端对接文档 / 后端对接文档 / README（上线清单）五份文档到需求文档仓库，并沉淀需求记忆 |
-| reqsop-apply | `rpx:apply` | 需求编码：按 tasks.md 逐项实现（含自动分支管理、规范文档解析），收尾沉淀需求记忆 |
+| reqsop-design | `rpx:design` | 需求设计：生成 design.md / tasks.md（分配看板主索引 + tasks/组号-模块名.md 组子文件）/ 前端对接文档 / 后端对接文档 / README（上线清单）五份文档到需求文档仓库，并沉淀需求记忆 |
+| reqsop-apply | `rpx:apply` | 需求编码：按 tasks.md 主索引与 tasks/ 组子文件逐项实现（含自动分支管理、规范文档解析），支持「执行组 N」「只做 2.3.1」「执行我负责的」等指定方式，收尾沉淀需求记忆 |
 | reqsop-resume | `rpx:resume` | 轻量规范重申与上下文自检（含 memory/ 自检）：会话内可反复使用——重申 reqsop 必须遵守的点（编码/改设计前重读规范等），反思并补载因对话过长丢失的需求文档上下文 |
 | reqsop-recover | `rpx:recover` | 恢复需求上下文：新会话中全量加载某需求的设计/任务/对接约定及 memory/ 跨会话记忆，接续开发、变更与修 bug |
 | reqsop-commit | `rpx:commit` | 智能 Git 提交：在需求文档仓库中按分支搜索匹配需求，提交前校验功能分支（不一致时询问是否切换），生成规范 commit message，提交后沉淀需求记忆 |
@@ -36,7 +36,7 @@ reqsop-skill/
 └── README.md
 ```
 
-> 需求记忆文件不在本仓库结构内：它们落在**需求文档仓库**的需求目录下（`memory/YYYY-MM-DD.md`，见「使用说明」）。
+> 需求记忆文件不在本仓库结构内：它们落在**需求文档仓库**的需求目录下（`memory/YYYY-MM-DD-<作者>.md`，见「使用说明」）。
 
 ## 安装
 
@@ -161,11 +161,11 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
 
 标准流程：**探索 → 设计 → 编码 → 提交**；长对话可随时 `rpx:resume` 重申规范，跨会话用 `rpx:recover` 恢复上下文。
 
-全程按「需求记忆」沉淀跨会话上下文：`rpx:design` / `rpx:apply` / `rpx:commit` 收尾时，把会影响未来决策的信息（用户明确纠正/约束、实现取舍的理由、会复发的坑、文档未覆盖的待办、特殊环境约定）写入需求目录下的 `memory/YYYY-MM-DD.md`（按日期聚合）并自动 commit + push 到需求文档仓库；`rpx:recover` / `rpx:resume` 会读取这些记忆（优先级与 design.md「用户补充」同级）。该机制由配置项 `docRepo.autoMemory` 控制，默认开启，置为 `false` 后各 skill 既不写入也不读取。
+全程按「需求记忆」沉淀跨会话上下文：`rpx:design` / `rpx:apply` / `rpx:commit` 收尾时，把会影响未来决策的信息（用户明确纠正/约束、实现取舍的理由、会复发的坑、文档未覆盖的待办、特殊环境约定）写入需求目录下的 `memory/YYYY-MM-DD-<作者>.md`（作者 = config `branch.author`，只写自己的记忆文件）并自动 commit + push 到需求文档仓库；`rpx:recover` / `rpx:resume` 会读取 `memory/*.md` 全部记忆（按日期倒序，含其他协作者的记忆；优先级与 design.md「用户补充」同级）。该机制由配置项 `docRepo.autoMemory` 控制，默认开启，置为 `false` 后各 skill 既不写入也不读取。
 
 1. **`rpx:explore` 需求探索**：探讨一个新需求——澄清目标与边界、调查可行性、分析影响范围与识别盲区（分组让用户确认）、比选方案、确定涉及项目范围；只产出对话结论，不落盘。
-2. **`rpx:design` 需求设计**：以原始需求文档（PRD）为蓝本、承接探索结论作决策参考（或直接开始），生成五份文档到需求文档仓库（目录 `yyyyMM/{author}/需求名/`，author 即功能分支命名模板前缀）：design.md（设计事实来源）、tasks.md（任务清单）、前端对接文档、后端对接文档、README（需求简介 + 上线清单 + 文档索引）；设计过程中会与你确认关键设计决策及各项目功能分支的源分支，全部推送后请你 review；收尾沉淀 memory/ 需求记忆；探索结论全文归档至 design.md「探索输入（归档）」章节。
-3. **`rpx:apply` 需求编码**：按 tasks.md 逐任务实现——自动检查/创建各项目功能分支（依据 README 的源分支）、读已配置的规范文档、完成一项勾选一项并推送文档仓库；分支信息写入需求 README 供 reqsop-commit 提交时自动匹配；收尾沉淀 memory/ 需求记忆。
+2. **`rpx:design` 需求设计**：以原始需求文档（PRD）为蓝本、承接探索结论作决策参考（或直接开始），生成五份文档到需求文档仓库（目录 `yyyyMM/{author}/需求名/`，author 即功能分支命名模板前缀）：design.md（设计事实来源）、tasks.md（任务分配看板主索引，任务明细落在 `tasks/<组号>-<模块名>.md` 组子文件，任务序号三段式如 `2.1.1`）、前端对接文档、后端对接文档、README（需求简介 + 上线清单 + 文档索引）；设计过程中会与你确认关键设计决策及各项目功能分支的源分支，全部推送后请你 review；收尾沉淀 memory/ 需求记忆；探索结论全文归档至 design.md「探索输入（归档）」章节。
+3. **`rpx:apply` 需求编码**：按 tasks.md 主索引与 tasks/ 组子文件逐任务实现——支持「执行组 2」（整组）、「只做 2.3.1」（三段式序号）、「执行我负责的」（按负责人匹配）等指定方式；自动检查/创建各项目功能分支（依据 README 的源分支）、读已配置的规范文档、完成一项勾选一项（整组完成时回写主索引状态列）并推送文档仓库；分支信息写入需求 README 供 reqsop-commit 提交时自动匹配；收尾沉淀 memory/ 需求记忆。
 4. **`rpx:commit` 智能提交**：提交代码时按当前分支在需求文档仓库中搜索匹配需求（搜不到再按历史提交推断），先校验当前分支是否为 README 上线清单记录的功能分支（不一致时询问是否切换），再生成 `<type>: <需求名> #<ID>-<描述>` 格式的 commit message；提交后沉淀 memory/ 需求记忆。
 5. **`rpx:recover` 恢复上下文**：新会话说「恢复XX需求上下文」，全量加载该需求五份文档及 memory/ 跨会话记忆，继续开发/需求变更/修 bug 都不会丢失原有设计与文档联动关系。
 6. **`rpx:resume` 规范重申（轻量）**：会话过长、担心 AI 上下文丢失时随时使用——重申必须遵守的点（编码/改设计前必须重读规范文档、「用户补充」最高优先级、文档变更立即推送等），并自检 memory/ 记忆、补载丢失的需求文档；可反复使用，会话内全程护航。
@@ -175,7 +175,7 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
 ```text
 rpx:explore 直播间新增弹幕抽奖功能
 rpx:design                        # 承接探索结论，生成设计文档
-rpx:apply 只做 项目A 的 3.1、3.2   # 指定序号编码
+rpx:apply 执行组 1                # 整组编码（也可「只做 1.2.1」或「执行我负责的」）
 rpx:commit                        # 或直接说「提交代码，完成xx」
 rpx:resume                        # 对话很长后重申规范 + 自检补载丢失的上下文
 rpx:recover 抽奖功能               # 新会话恢复上下文
@@ -186,10 +186,10 @@ rpx:recover 抽奖功能               # 新会话恢复上下文
 ```text
 /rpx:explore 直播间新增弹幕抽奖功能
 /rpx:design
-/rpx:apply 只做 项目A 的 3.1、3.2
+/rpx:apply 执行组 1
 /rpx:commit
 /rpx:resume
 /rpx:recover 抽奖功能
 ```
 
-任务执行约定：tasks.md 中已完成的任务（`- [x]`）不会重做；联调/自测类任务不由 AI 执行，会在编码汇报中列出；编码中发现设计问题会先停下来同步设计文档再继续。
+任务执行约定：tasks/ 组子文件中已完成的任务（`- [x]`）不会重做；联调/自测类任务不由 AI 执行，会在编码汇报中列出；编码中发现设计问题会先停下来同步设计文档再继续。

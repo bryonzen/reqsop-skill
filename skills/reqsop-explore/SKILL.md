@@ -133,4 +133,4 @@ OrderController.list
 
 用户确认后，引导进入 reqsop-design。
 
-> 本阶段「不落盘」，探索结论中若有跨会话价值的关键决策/约束，由后续 reqsop-design 生成设计文档时按「需求记忆（memory/）」机制一并沉淀（写入需求目录 `memory/YYYY-MM-DD.md`，受 config `docRepo.autoMemory` 开关控制，默认开启），本阶段不写任何文件。
+> 本阶段「不落盘」，探索结论中若有跨会话价值的关键决策/约束，由后续 reqsop-design 生成设计文档时按「需求记忆（memory/）」机制一并沉淀（写入需求目录 `memory/YYYY-MM-DD-<作者>.md`，作者 = config `branch.author`，受 config `docRepo.autoMemory` 开关控制，默认开启），本阶段不写任何文件。
