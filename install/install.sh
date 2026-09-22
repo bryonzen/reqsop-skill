@@ -87,7 +87,12 @@ if [ -d "$REPO_ROOT/commands/rpx" ]; then
   mkdir -p "${COMMANDS_DIR}"
   rm -rf "${COMMANDS_DIR:?}/rpx"
   cp -R "$REPO_ROOT/commands/rpx" "${COMMANDS_DIR}/rpx"
-  echo "[reqsop-skill]   已安装：/rpx:explore /rpx:design /rpx:apply /rpx:resume /rpx:recover /rpx:commit"
+  cmd_list=""
+  for f in "$REPO_ROOT"/commands/rpx/*.md; do
+    [ -e "$f" ] || continue
+    cmd_list="$cmd_list /rpx:$(basename "$f" .md)"
+  done
+  echo "[reqsop-skill]   已安装：${cmd_list}"
 fi
 
 # ---------- 生成环境配置（交互式填入，回车使用默认值；仅模板内容变化时才备份重置） ----------
