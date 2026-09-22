@@ -1,38 +1,27 @@
 #!/usr/bin/env bash
-# reqsop-skill 安装脚本（macOS / Linux）
+# reqsop-skill 安装脚本（macOS / Linux，仅支持本地仓库执行）
 #
-# 用法一（网络安装）：
-#   curl -fsSL <仓库RAW地址>/install/install.sh | bash
-# 用法二（本地仓库执行）：
+# 用法（本地仓库执行）：
 #   git clone <仓库地址> && cd reqsop-skill && bash install/install.sh
 #
 # 可选环境变量：
 #   REQSOP_TARGET  安装目标产品：codebuddy / claude / 自定义目录绝对路径（缺省时交互选择）
 #
 # 行为：
-#   1. 定位仓库（网络执行时自动 clone 到临时目录）
+#   1. 定位仓库（须在本仓库内执行，否则报错退出）
 #   2. 选择目标产品，拷贝 skills/* 到对应 skills 目录（同名 skill 会被覆盖），拷贝 commands/rpx/* 到对应 commands 目录（/rpx:xxx 命令别名）
 #   3. 首次安装时在目标产品配置目录的 reqsop/ 子目录生成 reqsop-config.yaml（YAML 格式）；重装时仅当模板内容变化（指纹 hash 对比）才备份重置（*.bak+时间戳），否则保留用户配置；卸载：bash install/uninstall.sh [-purge]
 set -euo pipefail
 
-REPO_SSH="${REQSOP_REPO_URL:-ssh://git@git-vz.flycat.tech:222/skills/reqsop-skill.git}"
-REPO_HTTPS="${REQSOP_REPO_URL:-https://git-vz.flycat.tech/skills/reqsop-skill.git}"
-
-# ---------- 定位仓库根目录 ----------
+# ---------- 定位仓库根目录（须在本仓库内执行） ----------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
 REPO_ROOT=""
 
 if [ -f "$SCRIPT_DIR/../reqsop-config.template.yaml" ]; then
-  # 本地仓库内执行
   REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 else
-  # curl|bash 网络执行：clone 到临时目录
-  TMP_DIR="$(mktemp -d)"
-  echo "[reqsop-skill] 网络安装：clone 仓库到 $TMP_DIR"
-  git clone --depth 1 "$REPO_SSH" "$TMP_DIR/reqsop-skill" 2>/dev/null \
-    || git clone --depth 1 "$REPO_HTTPS" "$TMP_DIR/reqsop-skill" \
-    || { echo "[reqsop-skill] 错误：仓库 clone 失败，请检查网络/权限"; exit 1; }
-  REPO_ROOT="$TMP_DIR/reqsop-skill"
+  echo "[reqsop-skill] 错误：请在完整仓库内执行本脚本（未找到 reqsop-config.template.yaml）。"
+  exit 1
 fi
 
 # ---------- 选择安装目标产品 ----------
@@ -45,13 +34,13 @@ if [ -n "$TARGET" ]; then
   esac
 fi
 if [ -z "$TARGET" ]; then
-  # 交互输入统一走 /dev/tty：curl|bash 时 stdin 被脚本自身占用，直接 read 会吞掉脚本文本
+  # 交互输入统一走 /dev/tty：stdin 被占用（如管道输入）时直接 read 会吞掉脚本或数据文本
   if exec 3</dev/tty; then
     echo "[reqsop-skill] 请选择安装目标产品："
     echo "  1) CodeBuddy Code（~/.codebuddy/skills）"
     echo "  2) Claude Code（~/.claude/skills）"
     echo "  3) 自定义目录"
-    read -r -u 3 -p "输入序号 [默认 1]：" choice || choice=1
+    read -r -u 3 -p "输入序号：[默认 1] " choice || choice=1
     case "$choice" in
       1) TARGET="$HOME/.codebuddy/skills" ;;
       2) TARGET="$HOME/.claude/skills" ;;
@@ -114,20 +103,21 @@ configure_config() {
     d_amem="$(grep -m1 'autoMemory:' "${backup}" | sed 's/^.*autoMemory:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)"
     if grep -q 'enabled: true' "${backup}"; then d_tapd="true"; fi
   fi
-  # 主分支唯一默认值；其余项兜底初始化为空（全新安装无内置默认，避免 set -u 下展开未绑定变量）
+  # 主分支与 TAPD 开关有默认值；其余项兜底初始化为空（全新安装无内置默认，避免 set -u 下展开未绑定变量）
   d_branch=${d_branch:-main}
+  d_tapd=${d_tapd:-true}
   d_local=${d_local:-}; d_remote=${d_remote:-}; d_ws=${d_ws:-}
-  d_author=${d_author:-}; d_tapd=${d_tapd:-}; d_lang=${d_lang:-}
-  echo "[reqsop-skill] 环境配置交互填入（仅主分支有默认值 main，其余项回车将留空、需填写实际值；编码规范默认不配置，可稍后编辑配置文件的 spec.common，方法见文件内注释）"
+  d_author=${d_author:-}; d_lang=${d_lang:-}
+  echo "[reqsop-skill] 环境配置交互填入（仅主分支默认 main、启用 TAPD 默认 true，其余项回车将留空、需填写实际值；编码规范默认不配置，可稍后编辑配置文件的 spec.common，方法见文件内注释）"
   local v=""
-  read -r -u 3 -p "需求文档仓库本地路径 [${d_local:-待填写}]：" v || v=""; d_local=${v:-${d_local}}
-  read -r -u 3 -p "需求文档仓库远程地址 [${d_remote:-待填写}]：" v || v=""; d_remote=${v:-${d_remote}}
-  read -r -u 3 -p "需求文档仓库主分支 [${d_branch}]：" v || v=""; d_branch=${v:-${d_branch}}
-  read -r -u 3 -p "项目工作区根目录 [${d_ws:-待填写}]：" v || v=""; d_ws=${v:-${d_ws}}
-  read -r -u 3 -p "author（功能分支前缀与文档目录层级名） [${d_author:-待填写}]：" v || v=""; d_author=${v:-${d_author}}
+  read -r -u 3 -p "需求文档仓库本地路径：[${d_local:-待填写}] " v || v=""; d_local=${v:-${d_local}}
+  read -r -u 3 -p "需求文档仓库远程地址：[${d_remote:-待填写}] " v || v=""; d_remote=${v:-${d_remote}}
+  read -r -u 3 -p "需求文档仓库主分支：[${d_branch}] " v || v=""; d_branch=${v:-${d_branch}}
+  read -r -u 3 -p "项目工作区根目录：[${d_ws:-待填写}] " v || v=""; d_ws=${v:-${d_ws}}
+  read -r -u 3 -p "author（功能分支前缀与文档目录层级名）：[${d_author:-待填写}] " v || v=""; d_author=${v:-${d_author}}
   d_author=${d_author//[@&|]/}
-  read -r -u 3 -p "启用 TAPD（true/false） [${d_tapd}]：" v || v=""; d_tapd=${v:-${d_tapd}}
-  read -r -u 3 -p "文档语言 [${d_lang}]：" v || v=""; d_lang=${v:-${d_lang}}
+  read -r -u 3 -p "启用 TAPD（true/false）：[${d_tapd}] " v || v=""; d_tapd=${v:-${d_tapd}}
+  read -r -u 3 -p "文档语言：[${d_lang}] " v || v=""; d_lang=${v:-${d_lang}}
   # 逐行匹配替换（bash 原生 case，避免 awk 对复杂 UTF-8 字符串的兼容问题）
   while IFS= read -r line; do
     case "$line" in
@@ -182,11 +172,6 @@ else
     printf '%s\n' "${TEMPLATE_FINGERPRINT}" > "${HASH_FILE}"
     echo "[reqsop-skill] 非交互环境：已生成环境配置模板 ${CONFIG_FILE}，请编辑填写。"
   fi
-fi
-
-# ---------- 清理临时目录 ----------
-if [ -n "${TMP_DIR:-}" ] && [ -d "${TMP_DIR:-}" ]; then
-  rm -rf "$TMP_DIR"
 fi
 
 echo "[reqsop-skill] 安装完成。"

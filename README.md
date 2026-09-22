@@ -69,15 +69,7 @@ npx -y git+https://git-vz.flycat.tech/skills/reqsop-skill.git init
 
 非交互场景同样支持环境变量 `REQSOP_TARGET`（`codebuddy` / `claude` / 自定义 skills 目录绝对路径）。
 
-### 方式二：网络脚本安装
-
-macOS / Linux：
-
-```bash
-curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/install/install.sh | bash
-```
-
-### 方式三：clone 后本地执行脚本
+### 方式二：clone 后本地执行脚本
 
 ```bash
 git clone <仓库地址>
@@ -86,7 +78,7 @@ reqsop init                                    # 已 npm 全局安装过 CLI
 # 或：bash install/install.sh                  # macOS / Linux
 ```
 
-### 方式四：纯拷贝 + config 引导
+### 方式三：纯拷贝 + config 引导
 
 直接把 `skills/` 下的各 skill 目录拷贝到目标产品的 skills 目录（可选：把 `commands/rpx/` 拷到目标产品的 commands 目录以获得 `/rpx:xxx` 命令别名）；首次运行任一 reqsop-* skill 时，AI 会提示复制 `reqsop-config.template.yaml` 为目标产品配置目录 `reqsop/` 子目录下的 `reqsop-config.yaml` 并引导填写。
 
@@ -100,7 +92,7 @@ reqsop init                                    # 已 npm 全局安装过 CLI
 
 非交互场景可用环境变量 `REQSOP_TARGET` 指定（`codebuddy` / `claude` / 自定义目录绝对路径）。
 
-**环境配置交互填入**：首次安装或配置模板更新时，脚本会逐项询问配置——**仅「需求文档仓库主分支」有默认值（`main`），其余项不设默认值**（显示 `[待填写]`，直接回车将留空、需填写实际值，可装完随时编辑 config 补全）；配置模板更新触发的重新填入时，各项预填备份的旧配置供参考（回车保留）。编码规范默认不配置（不读规范直接编码），可稍后编辑 config 的 `spec.common`（配置方法见 config 内注释）。
+**环境配置交互填入**：首次安装或配置模板更新时，脚本会逐项询问配置——**仅「需求文档仓库主分支」（默认 `main`）与「启用 TAPD」（默认 `true`）有默认值，其余项不设默认值**（显示 `[待填写]`，直接回车将留空、需填写实际值，可装完随时编辑 config 补全）；配置模板更新触发的重新填入时，各项预填备份的旧配置供参考（回车保留）。编码规范默认不配置（不读规范直接编码），可稍后编辑 config 的 `spec.common`（配置方法见 config 内注释）。
 
 重装/更新安装时的配置保护策略（模板指纹存于 `reqsop-config.yaml.hash`）：
 
@@ -116,9 +108,6 @@ reqsop init                                    # 已 npm 全局安装过 CLI
 ```bash
 # 本地仓库执行：
 bash install/uninstall.sh
-
-# 网络脚本卸载：
-curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/install/uninstall.sh | bash
 ```
 
 按仓库 skills/ 名单仅移除套件自带的 skill（不误删其他 skill），交互选择卸载目标产品（同样支持 `REQSOP_TARGET` 非交互）。默认保留配置目录（`~/.codebuddy/reqsop/`，含配置与映射数据）；如需彻底卸载：`bash install/uninstall.sh -purge` 或 `reqsop uninstall --purge` 连配置目录一起删除。Windows 推荐 `reqsop uninstall`；也可手动删除 skills 目录下的 reqsop-* 目录。

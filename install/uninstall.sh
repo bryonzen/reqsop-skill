@@ -9,24 +9,18 @@
 #   REQSOP_TARGET  卸载目标产品：codebuddy / claude / 自定义目录绝对路径（缺省时交互选择）
 set -euo pipefail
 
-REPO_SSH="${REQSOP_REPO_URL:-ssh://git@git-vz.flycat.tech:222/skills/reqsop-skill.git}"
-REPO_HTTPS="${REQSOP_REPO_URL:-https://git-vz.flycat.tech/skills/reqsop-skill.git}"
 PURGE=0
 [ "${1:-}" = "-purge" ] && PURGE=1
 
-# ---------- 定位仓库根目录（仅用于读取套件 skill 名单） ----------
+# ---------- 定位仓库根目录（仅用于读取套件 skill 名单；须在本仓库内执行） ----------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
 REPO_ROOT=""
 
 if [ -d "$SCRIPT_DIR/../skills" ]; then
   REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 else
-  TMP_DIR="$(mktemp -d)"
-  echo "[reqsop-skill] 网络卸载：clone 仓库到 $TMP_DIR"
-  git clone --depth 1 "$REPO_SSH" "$TMP_DIR/reqsop-skill" 2>/dev/null \
-    || git clone --depth 1 "$REPO_HTTPS" "$TMP_DIR/reqsop-skill" \
-    || { echo "[reqsop-skill] 错误：仓库 clone 失败，请检查网络/权限"; exit 1; }
-  REPO_ROOT="$TMP_DIR/reqsop-skill"
+  echo "[reqsop-skill] 错误：请在完整仓库内执行本脚本（未找到 skills 目录）。"
+  exit 1
 fi
 
 # ---------- 选择卸载目标产品 ----------
@@ -85,11 +79,6 @@ if [ "$PURGE" = "1" ]; then
   echo "[reqsop-skill] 配置目录已删除：${CONFIG_DIR}"
 else
   echo "[reqsop-skill] 配置目录已保留：${CONFIG_DIR}（含配置与数据；如需彻底卸载：bash uninstall.sh -purge）"
-fi
-
-# ---------- 清理临时目录 ----------
-if [ -n "${TMP_DIR:-}" ] && [ -d "${TMP_DIR:-}" ]; then
-  rm -rf "$TMP_DIR"
 fi
 
 echo "[reqsop-skill] 卸载完成。"
