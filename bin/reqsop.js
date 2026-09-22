@@ -100,7 +100,7 @@ async function chooseTarget() {
 
 // ---------- 配置模板填充 ----------
 function parseBackupDefaults(backupFile) {
-  const d = { localPath: '', remote: '', baseBranch: 'main', root: '', author: '', tapd: 'true', lang: '', autoMemory: 'true' };
+  const d = { localPath: '', remote: '', baseBranch: 'main', root: '', author: '', tapd: 'true', lang: 'zh-CN', autoMemory: 'true' };
   try {
     const c = fs.readFileSync(backupFile, 'utf8').split(/\r?\n/);
     const pick = (re) => { const m = c.find((l) => re.test(l)); return m ? m.replace(re, '').trim() : undefined; };
@@ -139,11 +139,11 @@ function renderTemplate(values) {
 }
 
 async function configureConfig(configFile, backupFile) {
-  // 仅「需求文档仓库主分支」（默认 main）与「启用 TAPD」（默认 true）有默认值，其余项不设默认值
+  // 「需求文档仓库主分支」（默认 main）、「启用 TAPD」（默认 true）与「文档语言」（默认 zh-CN）有默认值，其余项不设默认值
   const d = backupFile ? parseBackupDefaults(backupFile)
-    : { localPath: '', remote: '', baseBranch: 'main', root: '', author: '', tapd: 'true', lang: '', autoMemory: 'true' };
+    : { localPath: '', remote: '', baseBranch: 'main', root: '', author: '', tapd: 'true', lang: 'zh-CN', autoMemory: 'true' };
 
-  log('环境配置交互填入（仅主分支默认 main、启用 TAPD 默认 true，其余项回车将留空、需填写实际值；编码规范默认不配置，可稍后编辑配置文件的 spec.common，方法见文件内注释）');
+  log('环境配置交互填入（主分支默认 main、启用 TAPD 默认 true、文档语言默认 zh-CN，其余项回车将留空、需填写实际值；编码规范默认不配置，可稍后编辑配置文件的 spec.common，方法见文件内注释）');
   const localPath = (await ask('需求文档仓库本地路径', d.localPath)) || d.localPath;
   const remote = (await ask('需求文档仓库远程地址', d.remote)) || d.remote;
   const baseBranch = (await ask('需求文档仓库主分支', d.baseBranch)) || d.baseBranch;
