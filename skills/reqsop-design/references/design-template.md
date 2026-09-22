@@ -1,7 +1,7 @@
 # <需求名称> 设计文档
 
 > 本文档由 req-design skill 生成，是后续开发的事实来源。
-> tasks.md / 前端对接文档.md / 后端对接文档.md / README.md 均从本文档派生，修改本文档后需检查是否联动更新。
+> tasks.md / apidoc-frontend.md / apidoc-backend.md / README.md 均从本文档派生，修改本文档后需检查是否联动更新。
 
 ## 1. 项目背景
 
