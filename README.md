@@ -30,9 +30,6 @@ reqsop-skill/
 │   └── reqsop-diagnose/references/     # 缺陷诊断模板（bug-template.md）与 TAPD Bug API 参考（tapd-bug-api.md）
 ├── commands/                   # 斜杠命令别名（安装时拷贝到目标产品的 commands 目录）
 │   └── rpx/                    # /rpx:explore /rpx:design /rpx:apply /rpx:review /rpx:resume /rpx:recover /rpx:commit /rpx:diagnose
-├── install/
-│   ├── install.sh              # macOS / Linux 安装脚本
-│   └── uninstall.sh            # macOS / Linux 卸载脚本
 ├── bin/
 │   └── reqsop.js               # npm 安装器 CLI（reqsop init / uninstall，跨平台）
 ├── package.json                # npm 包定义（bin: reqsop）
@@ -69,13 +66,13 @@ npx -y git+https://git-vz.flycat.tech/skills/reqsop-skill.git init
 
 非交互场景同样支持环境变量 `REQSOP_TARGET`（`codebuddy` / `claude` / 自定义 skills 目录绝对路径）。
 
-### 方式二：clone 后本地执行脚本
+### 方式二：clone 后本地安装（需 Node 环境）
 
 ```bash
 git clone <仓库地址>
 cd reqsop-skill
-reqsop init                                    # 已 npm 全局安装过 CLI
-# 或：bash install/install.sh                  # macOS / Linux
+npm install -g .                               # 全局安装 CLI（也可 npm link）
+reqsop init
 ```
 
 ### 方式三：纯拷贝 + config 引导
@@ -106,11 +103,11 @@ reqsop init                                    # 已 npm 全局安装过 CLI
 ### 卸载
 
 ```bash
-# 本地仓库执行：
-bash install/uninstall.sh
+reqsop uninstall          # 仅移除 skills 与 /rpx 命令别名（保留配置）
+reqsop uninstall --purge  # 彻底卸载，连配置目录一起删除
 ```
 
-按仓库 skills/ 名单仅移除套件自带的 skill（不误删其他 skill），交互选择卸载目标产品（同样支持 `REQSOP_TARGET` 非交互）。默认保留配置目录（`~/.codebuddy/reqsop/`，含配置与映射数据）；如需彻底卸载：`bash install/uninstall.sh -purge` 或 `reqsop uninstall --purge` 连配置目录一起删除。Windows 推荐 `reqsop uninstall`；也可手动删除 skills 目录下的 reqsop-* 目录。
+通过 `reqsop uninstall` 卸载（按仓库 skills/ 名单仅移除套件自带的 skill，不误删其他 skill），交互选择卸载目标产品（同样支持 `REQSOP_TARGET` 非交互）。默认保留配置目录（`~/.codebuddy/reqsop/`，含配置与映射数据）；如需彻底卸载：`reqsop uninstall --purge` 连配置目录一起删除。也可手动删除 skills 目录下的 reqsop-* 目录。
 
 ## 环境配置（reqsop-config.yaml）
 

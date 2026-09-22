@@ -151,7 +151,7 @@ async function configureConfig(configFile, backupFile) {
   const author = (await ask('author（功能分支前缀与文档目录层级名）', d.author)) || d.author;
   const tapd = ((await ask('启用 TAPD（true/false）', d.tapd)) || d.tapd).toLowerCase() === 'true' ? 'true' : 'false';
   const lang = (await ask('文档语言', d.lang)) || d.lang;
-  // autoMemory 静默回填（与 install/install.sh 的 ${d_amem:-true} 行为一致），不新增交互提问
+  // autoMemory 静默回填（默认 true），不新增交互提问
   const autoMemory = d.autoMemory || 'true';
 
   const content = renderTemplate({ localPath, remote, baseBranch, root, author, tapd, lang, autoMemory });
