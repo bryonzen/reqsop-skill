@@ -1,6 +1,6 @@
 ---
 name: reqsop-diagnose
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程第六步——提测后缺陷诊断与定案：基于 TAPD 拉取需求关联的待解决/重新打开 Bug（支持需求链接、单个 Bug 链接或不带链接按需求 README 的 TAPD ID 拉取），以 reqsop 文档（design.md / tasks.md / 变更文件清单）为修复边界基准，把 Bug 三分类（✅范围内待修复 / ⚠️需业务确认 / ❌范围外），按三分类批量定案后回写 bug.md 与 tasks（插入【Bug修复】任务）再走 reqsop-apply 执行修复编码；修复完成后再次运行时先同步 TAPD（已修复 Bug 评论+流转已解决，处理人由 TAPD 工作流规则决定，不改动）、再增量拉取新报 Bug，支持多轮循环；范围外 Bug 只评论建议不修复不流转。本 skill 不修改业务代码。当用户说 rpx:diagnose、诊断 bug、分析 bug、TAPD bug 定案、修复需求下的 bug、拉取 bug 清单等时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程第六步——提测后缺陷诊断与定案：基于 TAPD 拉取需求关联的待解决/重新打开 Bug（支持需求链接、单个 Bug 链接或不带链接按需求 README 的 TAPD ID 拉取），以 reqsop 文档（design.md / tasks.md / 变更文件清单）为修复边界基准，把 Bug 三分类（✅范围内待修复 / ⚠️需业务确认 / ❌范围外），按三分类批量定案后回写 bug.md 与 tasks（插入【Bug修复】任务）再走 reqsop-apply 执行修复编码；修复完成后再次运行时先同步 TAPD（已修复 Bug 评论+流转已解决，处理人由 TAPD 工作流规则决定，不改动）、再增量拉取新报 Bug，支持多轮循环；范围外 Bug 只评论建议不修复不流转。本 skill 不修改业务代码。当用户说 rpx:diagnose、诊断 bug、分析 bug、TAPD bug 定案、修复需求下的 bug、拉取 bug 清单等时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,DeferExecuteTool
 ---
 

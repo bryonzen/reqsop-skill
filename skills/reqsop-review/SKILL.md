@@ -1,6 +1,6 @@
 ---
 name: reqsop-review
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:review / rpx:resume / rpx:recover / rpx:commit / rpx:diagnose等写法时即匹配对应 skill）。需求开发流程第四步——复查（编码之后、提交之前的质量关卡）：重新读取需求文档审查实际编码是否符合需求（design.md/PRD/tasks 勾选与实际代码三方对照）、重新读取规范文档审查 SQL 与代码是否符合规范，并审查代码隐患（正确性 bug、边界、并发、幂等、性能、安全、数据一致性、上线清单完备性、兼容与回滚），产出 review.md 审查报告到需求目录并索引进 README。问题分级（🔴阻断/🟡严重/🟢建议）、逐条采纳或忽略（忽略须留理由且跨轮粘性）、附修复方案并在 review.md 内多轮迭代定稿；定稿后回写 design.md 与 tasks（插入【复查修复】任务）再走 reqsop-apply 执行修复；复审为增量模式（只验证已修复项+扫描增量代码）。review.md 持久化于需求文档仓库，跨会话自动续审。当用户说 rpx:review、复查/审查代码、code review、检查编码是否符合需求、复审上次的审查报告时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:review / rpx:recover / rpx:commit / rpx:diagnose等写法时即匹配对应 skill）。需求开发流程第四步——复查（编码之后、提交之前的质量关卡）：重新读取需求文档审查实际编码是否符合需求（design.md/PRD/tasks 勾选与实际代码三方对照）、重新读取规范文档审查 SQL 与代码是否符合规范，并审查代码隐患（正确性 bug、边界、并发、幂等、性能、安全、数据一致性、上线清单完备性、兼容与回滚），产出 review.md 审查报告到需求目录并索引进 README。问题分级（🔴阻断/🟡严重/🟢建议）、逐条采纳或忽略（忽略须留理由且跨轮粘性）、附修复方案并在 review.md 内多轮迭代定稿；定稿后回写 design.md 与 tasks（插入【复查修复】任务）再走 reqsop-apply 执行修复；复审为增量模式（只验证已修复项+扫描增量代码）。review.md 持久化于需求文档仓库，跨会话自动续审。当用户说 rpx:review、复查/审查代码、code review、检查编码是否符合需求、复审上次的审查报告时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion
 ---
 

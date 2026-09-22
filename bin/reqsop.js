@@ -189,7 +189,8 @@ async function cmdInit() {
     fs.mkdirSync(commandsDir, { recursive: true });
     fs.rmSync(rpxTarget, { recursive: true, force: true });
     copyDir(COMMANDS_SRC, rpxTarget);
-    log('  已安装：/rpx:explore /rpx:design /rpx:apply /rpx:resume /rpx:recover /rpx:commit');
+    const cmdList = fs.readdirSync(COMMANDS_SRC).filter((f) => f.endsWith('.md')).map((f) => `/rpx:${path.basename(f, '.md')}`).join(' ');
+    log(`  已安装：${cmdList}`);
   }
 
   // 生成环境配置（仅模板变化时备份重置）

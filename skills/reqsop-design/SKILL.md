@@ -1,6 +1,6 @@
 ---
 name: reqsop-design
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit / rpx:diagnose等写法时即匹配对应 skill）。需求开发流程第二步——基于原始需求文档（PRD/用户描述）进行设计（可承接探索结论作决策参考），生成五份文档：design.md（设计文档）、tasks.md（任务分配看板）与 tasks/ 任务子文件、apidoc-frontend.md、apidoc-backend.md、README.md（上线清单+文档索引），输出到需求文档仓库 requirements-records 的 yyyyMM/{author}/需求名称/ 目录（author 取功能分支命名模板前缀，如 202609/zengbin/惠康-游戏迭代/）。支持多项目范围的需求设计，关键设计由用户决策。当用户要开始需求设计、生成设计文档/任务清单/前后端对接文档/上线清单，或要求调整这些文档时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose等写法时即匹配对应 skill）。需求开发流程第二步——基于原始需求文档（PRD/用户描述）进行设计（可承接探索结论作决策参考），生成五份文档：design.md（设计文档）、tasks.md（任务分配看板）与 tasks/ 任务子文件、apidoc-frontend.md、apidoc-backend.md、README.md（上线清单+文档索引），输出到需求文档仓库 requirements-records 的 yyyyMM/{author}/需求名称/ 目录（author 取功能分支命名模板前缀，如 202609/zengbin/惠康-游戏迭代/）。支持多项目范围的需求设计，关键设计由用户决策。当用户要开始需求设计、生成设计文档/任务清单/前后端对接文档/上线清单，或要求调整这些文档时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion
 ---
 
