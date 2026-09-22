@@ -48,8 +48,9 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
   2. **本地已存在目标分支**（`git branch --list <目标分支>` 非空）→ 直接 `git checkout <目标分支>` 切换。
   3. **本地不存在、远程存在**（`git ls-remote --heads origin <目标分支>` 非空）→ `git checkout <目标分支>`（自动建立跟踪）。
   4. **本地与远程都不存在（需新建）**：
-     - README「源分支」列有记录 → 直接从源分支创建：`git checkout -b <目标分支> <源分支>`；
-     - README「源分支」列为空或缺失 → **阻塞**：用 AskUserQuestion 向用户确认该项目的源分支（提示常见选项：环境分支或沿用其他功能分支），确认后创建分支，**并同步回填 README.md 发版项目表「源分支」列，commit + push 文档仓库**（规则同 reqsop-design 的提交纪律）。
+     - README「源分支」列有记录 → 直接从源分支创建：`git checkout -b <目标分支> <源分支> --no-track`；
+     - README「源分支」列为空或缺失 → **阻塞**：用 AskUserQuestion 向用户确认该项目的源分支（提示常见选项：环境分支或沿用其他功能分支），确认后按上一行同样的命令创建（**必须带 `--no-track`**），**并同步回填 README.md 发版项目表「源分支」列，commit + push 文档仓库**（规则同 reqsop-design 的提交纪律）。
+     - ⚠️ **`--no-track` 不可省略**：源分支通常是 `origin/*`，而 git 默认 `branch.autoSetupMerge=true` 会把「起点是 remote-tracking 分支」的新分支 upstream 自动设成该源分支；此后 `git push` 或 IDE 的 Push 会按 upstream 把功能代码推到源分支（**已发生过把功能分支直推 master 的事故**）。所以创建后必须立即校验 `git config --get branch.<目标分支>.merge`——结果非空且不等于 `refs/heads/<目标分支>` 时，先 `git branch --unset-upstream <目标分支>` 纠正，再继续。
   5. 多项目需求逐个执行上述检查，全部通过后才开始编码；源分支本身是另一条功能分支时同样按记录值拉取即可。新分支命名不符合 config `branch.namingTemplate` 时按模板纠正并同步 README。
 
 - 读取主索引 `tasks.md`（分配看板，索引表列：组 | 模块 | 所属项目 | 负责人 | 工时(人天) | 依赖 | 状态 | 子文件）确定执行范围；各组任务明细在其子文件 `tasks/<组号>-<模块名>.md` 中，任务序号为三段式 `<组号>.<层级号>.<序号>`（如 `2.1.1`）。
@@ -94,7 +95,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
    cd <config.docRepo.localPath>
    git add <需求目录>/tasks/<组号>-<模块名>.md
    git commit -m "docs: <需求名>-完成任务<组号.层级号.序号>"
-   git push
+   git push origin <config.docRepo.baseBranch>
    ```
    **状态回写**：**整组完成时**把主索引 `tasks.md` 中该组的状态列改为「已完成」（进行中→已完成）；该组状态还是「未开始」而本组产生了第一个勾选（开始执行该组）时，在完成该任务的那次 commit 中顺带把状态改为「进行中」（未开始→进行中），**同一次 commit 中若主索引该组负责人列为空，一并填为当前 config `branch.author`（认领回填，只填空值，不覆盖已有负责人）**——两次回写均与当次子文件勾选一并 commit + push（不额外增加提交次数）；其余**单个任务完成时不动主索引**，降低多人协作冲突。
 6. 每完成一个层级（或一批强相关任务）后，按下方「编译校验」小节运行编译命令验证，报错立即修复再继续。
@@ -148,7 +149,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
   cd <config.docRepo.localPath>
   git add <需求目录>/memory
   git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"
-  git push
+  git push origin <config.docRepo.baseBranch>
   ```
   push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
 

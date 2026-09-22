@@ -35,7 +35,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
   cd <config.docRepo.localPath>
   git add <需求目录路径>
   git commit -m "docs: <需求名>-<本次动作，如：生成设计文档/更新任务清单/补充前端对接文档>"
-  git push
+  git push origin <config.docRepo.baseBranch>
   ```
 - push 失败（远端有新提交）时 `git pull --rebase origin <config.docRepo.baseBranch>` 后重试 push。
 - 该仓库只存放需求文档，commit message 用 `docs: <需求名>-<动作>` 格式即可。
@@ -196,7 +196,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
   cd <config.docRepo.localPath>
   git add <需求目录>/memory
   git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"
-  git push
+  git push origin <config.docRepo.baseBranch>
   ```
   push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
 

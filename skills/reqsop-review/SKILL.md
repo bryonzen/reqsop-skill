@@ -84,7 +84,7 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
   cd <config.docRepo.localPath>
   git add <需求目录>/review.md <需求目录>/README.md
   git commit -m "docs: <需求名>-审查报告<（第 N 轮复审时注明）>"
-  git push
+  git push origin <config.docRepo.baseBranch>
   ```
   push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
 
@@ -146,7 +146,7 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
   cd <config.docRepo.localPath>
   git add <需求目录>/memory
   git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"
-  git push
+  git push origin <config.docRepo.baseBranch>
   ```
   push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
 

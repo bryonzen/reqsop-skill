@@ -91,7 +91,7 @@ git branch --show-current
        | 切换到功能分支后提交（推荐） | 见下方「切换规则」 |
        | 仍提交到当前分支 | 跳过切换，继续 Step 4 |
        | 取消本次提交 | 终止流程 |
-   - **切换规则**：`git checkout <功能分支>`——未提交的工作区变更会自动带到目标分支再提交；分支本地/远程都不存在时，从该行「源分支」列创建：`git checkout -b <功能分支> <源分支>`（「源分支」为「已存在」或缺失时，用 AskUserQuestion 向用户确认从哪个分支创建）；checkout 因冲突失败时如实报告原因，由用户决定如何处理。
+   - **切换规则**：`git checkout <功能分支>`——未提交的工作区变更会自动带到目标分支再提交；分支本地/远程都不存在时，从该行「源分支」列创建：`git checkout -b <功能分支> <源分支> --no-track`（「源分支」为「已存在」或缺失时，用 AskUserQuestion 向用户确认从哪个分支创建；**`--no-track` 必须带**，源分支是 `origin/*` 时 git 默认会把新分支 upstream 设成源分支，之后 push 会推到源分支，创建后按「注意事项」校验 upstream）；checkout 因冲突失败时如实报告原因，由用户决定如何处理。
 2. **无 README 匹配时**（用户未指定需求、仓库/历史/分支名均未匹配到）：无校验依据，跳过本步骤，正常提交（需求名称与 ID 按 Step 2 的推断结果处理）。
 
 ### Step 4: 确认 commit type
@@ -175,6 +175,8 @@ git commit -m "<生成的message>"
 - **分支校验只在有 README 匹配时执行**；无匹配时不阻塞提交，但汇报中注明「未对照文档校验分支」
 - **review.md 联动提醒**：提交前若匹配到需求目录下存在 review.md 且总览中仍有未修复的 🔴 阻断问题，提醒用户「复查报告存在阻断项未清零，建议先运行 rpx:review 处理」，由用户决定是否继续提交（只提醒，不阻塞）
 - 切换分支仅用 `git checkout`/`git checkout -b`（携带工作区变更）；**禁止用 stash + checkout 组合擅自处置用户变更**，checkout 失败时交由用户决定
+- **建分支必须带 `--no-track`**：起点是 `origin/*` 时，git 默认（`branch.autoSetupMerge=true`）会把新分支的 upstream 自动设成该源分支，此后 `git push` 或 IDE 的 Push 会按 upstream 把功能代码推到源分支。创建后立即 `git config --get branch.<分支>.merge` 校验——非空且不等于 `refs/heads/<分支>` 时，先 `git branch --unset-upstream <分支>` 纠正，再继续后续操作。
+- **禁止裸 `git push`**：必须显式写 refspec —— 业务仓库 `git push origin <当前分支名>`，文档仓库 `git push origin <config.docRepo.baseBranch>`。upstream 被误设时裸 push 会推到错误分支（**已发生过功能分支直推 master 的事故**）。
 
 ## 需求记忆（memory/）
 
@@ -201,6 +203,6 @@ git commit -m "<生成的message>"
   cd <config.docRepo.localPath>
   git add <需求目录>/memory
   git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"
-  git push
+  git push origin <config.docRepo.baseBranch>
   ```
   push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。

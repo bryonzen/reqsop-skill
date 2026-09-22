@@ -85,7 +85,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 cd <config.docRepo.localPath>
 git add <需求目录>/
 git commit -m "docs: <需求名>-<本次变更说明>"
-git push
+git push origin <config.docRepo.baseBranch>
 ```
 
 push 失败时 `git pull --rebase origin <config.docRepo.baseBranch>` 后重试。
