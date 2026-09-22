@@ -1,6 +1,6 @@
 ---
 name: reqsop-commit
-description: "reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit 等写法时即匹配对应 skill）。智能 Git 提交助手。根据分支名在需求文档仓库中搜索匹配需求（读 README 的 TAPD 需求 ID 与需求名称），生成符合规范的 commit message。格式为 feat/fix/docs/style/refactor/perf/test/chore/revert: 需求名称（如果有）#需求id（如果有）-描述。提交前先校验当前项目分支是否为需求文档 README 上线清单中记录的功能分支，不是则询问用户是否切换。当用户需要提交代码、做 git commit、生成 commit message 时使用此 skill。"
+description: "reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit 等写法时即匹配对应 skill）。智能 Git 提交助手。根据分支名在需求文档仓库中搜索匹配需求（读 README 的 TAPD 需求 ID 与需求名称），生成符合规范的 commit message。格式为 feat/fix/docs/style/refactor/perf/test/chore/revert: 需求名称（如果有）#需求id（如果有）-描述。提交前先校验当前项目分支是否为需求文档 README 上线清单中记录的功能分支，不是则询问用户是否切换。当用户需要提交代码、做 git commit、生成 commit message 时使用此 skill。"
 description_zh: "智能 Git 提交助手 - 根据分支匹配需求，校验功能分支，生成规范的 commit message"
 description_en: "Smart Git commit assistant - matches branch to requirement, verifies feature branch, generates standardized commit messages"
 version: 1.1.0
@@ -173,6 +173,7 @@ git commit -m "<生成的message>"
 - 不要将 `.DS_Store` 等无用文件加入暂存区
 - 需求文档仓库搜索前先 `git pull` 同步（或提示用户），避免匹配到过期的 README
 - **分支校验只在有 README 匹配时执行**；无匹配时不阻塞提交，但汇报中注明「未对照文档校验分支」
+- **review.md 联动提醒**：提交前若匹配到需求目录下存在 review.md 且总览中仍有未修复的 🔴 阻断问题，提醒用户「复查报告存在阻断项未清零，建议先运行 rpx:review 处理」，由用户决定是否继续提交（只提醒，不阻塞）
 - 切换分支仅用 `git checkout`/`git checkout -b`（携带工作区变更）；**禁止用 stash + checkout 组合擅自处置用户变更**，checkout 失败时交由用户决定
 
 ## 需求记忆（memory/）

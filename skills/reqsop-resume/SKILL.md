@@ -1,6 +1,6 @@
 ---
 name: reqsop-resume
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit等写法时即匹配对应 skill）。轻量级规范重申与上下文丢失自检——对话过长导致上下文被压缩/丢失时，重新强调 reqsop 流程中必须遵守的点（修改 design.md 或编码前必须重读规范文档、「用户补充」最高优先级、文档变更立即推送等），并反思当前会话是否已丢失关键需求文档（README.md、design.md、tasks.md、对接文档、规范文档），丢失则按需重新加载。可在会话任意时刻反复使用。当用户说 rpx:resume、「重申规范」「上下文丢了」「重新读一下规范/文档」等时使用此 skill。全新会话的完整上下文恢复用 reqsop-recover（rpx:recover）。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit等写法时即匹配对应 skill）。轻量级规范重申与上下文丢失自检——对话过长导致上下文被压缩/丢失时，重新强调 reqsop 流程中必须遵守的点（修改 design.md 或编码前必须重读规范文档、「用户补充」最高优先级、文档变更立即推送等），并反思当前会话是否已丢失关键需求文档（README.md、design.md、tasks.md、对接文档、规范文档），丢失则按需重新加载。可在会话任意时刻反复使用。当用户说 rpx:resume、「重申规范」「上下文丢了」「重新读一下规范/文档」等时使用此 skill。全新会话的完整上下文恢复用 reqsop-recover（rpx:recover）。
 allowed-tools: Read,Bash,Glob,Grep
 ---
 
@@ -34,6 +34,7 @@ reqsop 套件的**轻量级守卫命令**，可在会话任意时刻反复使用
 | README.md | 还能回忆起上线清单要点（发版项目/分支/DDL/Nacos/Kafka/Job） | 重读 README.md |
 | 前端/后端对接文档 | 仅当前任务涉及接口/对接时检查；能回忆起相关接口约定 | 重读对应对接文档 |
 | 需求记忆（memory/） | 能回忆起需求目录 `memory/` 下跨会话沉淀的关键决策/约束/待办（文件名 `YYYY-MM-DD-<作者>.md`；config `docRepo.autoMemory` 为 false 时跳过此项） | 重读 memory/ 下的记忆文件（`*.md` 全部，按日期倒序，含其他协作者的记忆） |
+| review.md（存在时） | 本需求进行过复查（rpx:review）时，能回忆起问题采纳状态与剩余阻断项 | 重读需求目录 review.md（问题状态与「用户补充」以文件为准） |
 | 规范文档 | 能回忆起通用规范与当前项目规范的关键条款 | 按「必须遵守的点」第 1 条重新解析并重读 |
 
 补载前先 `git pull --rebase origin <config.docRepo.baseBranch>`（文档可能已被其他会话更新），并注意文档可能与先前上下文中的版本不一致——**一律以本次重读的最新内容为准**，发现进度/设计与记忆冲突时明确告知用户差异。

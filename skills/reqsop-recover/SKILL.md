@@ -1,6 +1,6 @@
 ---
 name: reqsop-recover
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md、memory/ 下的跨会话记忆），把该需求从 reqsop-explore 到 reqsop-apply 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。会话内的轻量规范重申与上下文补载用 reqsop-resume（rpx:resume）。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md、review.md 审查报告、memory/ 下的跨会话记忆），把该需求从 reqsop-explore 到 reqsop-apply / reqsop-review 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。会话内的轻量规范重申与上下文补载用 reqsop-resume（rpx:resume）。
 allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 ---
 
@@ -29,7 +29,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 
 ### Step 2: 加载全部文档
 
-读取需求目录下的五份文档（存在哪份读哪份，缺失的注明）：
+读取需求目录下的全部文档（存在哪份读哪份，缺失的注明；review.md 为复查报告，进行过 rpx:review 的需求才有）：
 
 | 文档 | 加载重点 |
 |------|---------|
@@ -38,6 +38,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 | `tasks.md` + `tasks/` 子文件 | 先读主索引 `tasks.md` 分配看板，按索引表读全分配信息（组 \| 模块 \| 所属项目 \| 负责人 \| 工时 \| 依赖 \| 状态 \| 子文件），恢复任务分配（各组归属哪个项目/代码库）与各组状态全貌；再按需读各组的 `tasks/<组号>-<模块名>.md` 子文件，看具体任务勾选状态（哪些 `- [x]`、哪些待办） |
 | `前端对接文档.md` | 接口与交互约定 |
 | `后端对接文档.md` | 对外接口、Kafka 对接、外部依赖 |
+| `review.md`（存在时） | 审查报告：问题清单与各级别状态（采纳/忽略/已修复）、忽略理由、「用户补充」章节——进行复查支线（修复/复审）时的进度事实 |
 
 同时读取需求目录 `memory/` 下的跨会话记忆文件（读 `memory/*.md` **全部**，文件名格式 `YYYY-MM-DD-<作者>.md`，按日期倒序读，重点读最近几天的，**含其他协作者的记忆文件**；**先判断 config `docRepo.autoMemory`（默认 true，未配置即视为开启），为 false 时跳过读取**）。记忆内容是与五份文档互补的跨会话沉淀（关键决策理由、用户纠正/约束、踩坑结论、遗留待办等），**与 design.md「用户补充」同属最高优先级**，加载后必须纳入后续决策。
 
@@ -67,6 +68,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 根据用户意图给出行动指引：
 
 - **继续开发** → 运行 reqsop-apply（断点续做模式）。
+- **复查/继续复查支线** → 运行 reqsop-review（rpx:review，已有 review.md 时自动增量复审）；review.md 中有「采纳（待修复）」问题且已回写任务时，也可先运行 reqsop-apply 执行【复查修复】任务。
 - **需求变更 / 新增功能** → 按 reqsop-design 更新模式修改文档后编码，并同步联动：
   | 变更内容 | 必须同步更新的文档 |
   |---------|------------------|
