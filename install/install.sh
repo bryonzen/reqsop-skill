@@ -101,7 +101,7 @@ TEMPLATE_FILE="$REPO_ROOT/reqsop-config.template.yaml"
 HASH_FILE="${CONFIG_FILE}.hash"
 TEMPLATE_FINGERPRINT="$(cksum "${TEMPLATE_FILE}" | awk '{print $1"_"$2}')"
 
-# 交互填入环境配置：每项回车使用默认值；默认值优先取自备份配置，否则用内置默认（需先 exec 3</dev/tty）
+# 交互填入环境配置：仅「需求文档仓库主分支」有默认值（main），其余项不设默认值（升级时预填备份旧值供参考，回车保留）；（需先 exec 3</dev/tty）
 configure_config() {
   local backup="$1"
   if [ -n "${backup}" ] && [ -f "${backup}" ]; then
@@ -114,20 +114,18 @@ configure_config() {
     d_amem="$(grep -m1 'autoMemory:' "${backup}" | sed 's/^.*autoMemory:[[:space:]]*//' | sed 's/[[:space:]]*$//' || true)"
     if grep -q 'enabled: true' "${backup}"; then d_tapd="true"; fi
   fi
+  # 主分支唯一默认值；其余项兜底初始化为空（全新安装无内置默认，避免 set -u 下展开未绑定变量）
   d_branch=${d_branch:-main}
-  d_tapd=${d_tapd:-false}
-  d_lang=${d_lang:-zh-CN}
-  d_author="$(git config --get user.name 2>/dev/null || true)"
-  d_author=${d_author//[@&|]/}
-  # 全新安装（无备份）时这些默认值未被赋值，先兜底初始化，避免 set -u 下展开未绑定变量
   d_local=${d_local:-}; d_remote=${d_remote:-}; d_ws=${d_ws:-}
-  echo "[reqsop-skill] 环境配置交互填入（直接回车使用 [ ] 内默认值；编码规范默认不配置，可稍后编辑配置文件的 spec.common，方法见文件内注释）"
+  d_author=${d_author:-}; d_tapd=${d_tapd:-}; d_lang=${d_lang:-}
+  echo "[reqsop-skill] 环境配置交互填入（仅主分支有默认值 main，其余项回车将留空、需填写实际值；编码规范默认不配置，可稍后编辑配置文件的 spec.common，方法见文件内注释）"
   local v=""
   read -r -u 3 -p "需求文档仓库本地路径 [${d_local:-待填写}]：" v || v=""; d_local=${v:-${d_local}}
   read -r -u 3 -p "需求文档仓库远程地址 [${d_remote:-待填写}]：" v || v=""; d_remote=${v:-${d_remote}}
   read -r -u 3 -p "需求文档仓库主分支 [${d_branch}]：" v || v=""; d_branch=${v:-${d_branch}}
   read -r -u 3 -p "项目工作区根目录 [${d_ws:-待填写}]：" v || v=""; d_ws=${v:-${d_ws}}
   read -r -u 3 -p "author（功能分支前缀与文档目录层级名） [${d_author:-待填写}]：" v || v=""; d_author=${v:-${d_author}}
+  d_author=${d_author//[@&|]/}
   read -r -u 3 -p "启用 TAPD（true/false） [${d_tapd}]：" v || v=""; d_tapd=${v:-${d_tapd}}
   read -r -u 3 -p "文档语言 [${d_lang}]：" v || v=""; d_lang=${v:-${d_lang}}
   # 逐行匹配替换（bash 原生 case，避免 awk 对复杂 UTF-8 字符串的兼容问题）
