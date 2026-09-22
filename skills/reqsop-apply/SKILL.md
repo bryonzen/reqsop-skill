@@ -1,6 +1,6 @@
 ---
 name: reqsop-apply
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit等写法时即匹配对应 skill）。需求开发流程第三步——依据 reqsop-design 生成的设计文档（design.md + tasks.md 主索引 + tasks/ 组子文件，存于需求文档仓库 requirements-records）进行编码实现，编码须遵守用户指定的项目规范文档（若配置，必读），业务文档可选。默认只执行自己负责的模块（按 config branch.author 匹配主索引负责人列，未匹配到则交互询问执行范围），也支持全量（显式）/指定组或三段式序号/断点续做等执行方式，每完成一个任务立即勾选子文件并推送文档仓库。当用户要开始开发、实现设计文档、执行任务清单、继续未完成的编码，或指定只做某些组/序号任务时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit / rpx:diagnose等写法时即匹配对应 skill）。需求开发流程第三步——依据 reqsop-design 生成的设计文档（design.md + tasks.md 主索引 + tasks/ 组子文件，存于需求文档仓库 requirements-records）进行编码实现，编码须遵守用户指定的项目规范文档（若配置，必读），业务文档可选。默认只执行自己负责的模块（按 config branch.author 匹配主索引负责人列，未匹配到则交互询问执行范围），也支持全量（显式）/指定组或三段式序号/断点续做等执行方式，每完成一个任务立即勾选子文件并推送文档仓库。当用户要开始开发、实现设计文档、执行任务清单、继续未完成的编码，或指定只做某些组/序号任务时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,TaskCreate,TaskUpdate,TaskList
 ---
 
@@ -115,6 +115,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 6. **不执行联调/自测任务**：tasks 子文件中前端联调、接口自测类任务保持未勾选，在汇报中列出。
 7. **变更最小化**：只改指定任务涉及的代码；不顺手重构、不添加任务之外的功能、不给未改动的代码补注释。
 8. **【复查修复】任务完成后回写 review.md**：任务描述带 `【复查修复|R-xx】` 标记的任务来自 reqsop-review 的定稿回写，执行方式与普通任务完全一致（分支校验、规范重读、编译校验均照常）；区别仅在完成后——除正常勾选推送外，**同步把需求目录 review.md 中对应问题（按 R-xx 编号）的状态改为「已修复」并一并 commit + push 文档仓库**，形成复查支线闭环。全部范围内的【复查修复】任务完成后，提示用户运行 reqsop-review（rpx:review）做增量复审。
+9. **【Bug修复】任务完成后回写 bug.md**：任务描述带 `【Bug修复|D-xx】` 标记的任务来自 reqsop-diagnose 的定案回写，执行方式与普通任务完全一致（分支校验、规范重读、编译校验均照常）；区别仅在完成后——除正常勾选推送外，**同步把需求目录 bug.md 中对应条目（按 D-xx 编号）的状态改为「已修复」、TAPD 同步记「待同步」、并把实际变更文件清单写回该条目的「变更文件」项**，一并 commit + push 文档仓库（TAPD 的评论与状态流转由下次 rpx:diagnose 统一执行）。全部范围内的【Bug修复】任务完成后，提示用户运行 reqsop-diagnose（rpx:diagnose）做 TAPD 回写与增量诊断。
 
 ## 编译校验
 

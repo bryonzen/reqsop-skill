@@ -1,6 +1,6 @@
 ---
 name: reqsop-recover
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md、review.md 审查报告、memory/ 下的跨会话记忆），把该需求从 reqsop-explore 到 reqsop-apply / reqsop-review 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。会话内的轻量规范重申与上下文补载用 reqsop-resume（rpx:resume）。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit / rpx:diagnose等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md、review.md 审查报告、memory/ 下的跨会话记忆），把该需求从 reqsop-explore 到 reqsop-apply / reqsop-review 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。会话内的轻量规范重申与上下文补载用 reqsop-resume（rpx:resume）。
 allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 ---
 
@@ -39,6 +39,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 | `apidoc-frontend.md` | 接口与交互约定 |
 | `apidoc-backend.md` | 对外接口、Kafka 对接、外部依赖 |
 | `review.md`（存在时） | 审查报告：问题清单与各级别状态（采纳/忽略/已修复）、忽略理由、「用户补充」章节——进行复查支线（修复/复审）时的进度事实 |
+| `bug.md`（存在时） | 缺陷诊断定案：Bug 三分类与状态（待修复/需确认/范围外/已修复/已复现）、TAPD 同步状态、「用户补充」章节——进行缺陷支线（修复/TAPD 回写/续诊）时的进度事实 |
 
 > **旧文件名兼容**：历史需求目录中的对接文档可能仍用旧中文名 `前端对接文档.md` / `后端对接文档.md`——`apidoc-frontend.md` / `apidoc-backend.md` 不存在时按旧文件名读取（两者都存在时以新文件名为准）；文档更新/联动时统一写新文件名，不主动重命名旧文件。
 
@@ -78,7 +79,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
   | 新增/修改表、Nacos、Kafka、Job、发版项目 | design.md、README.md 上线清单 |
   | 新增开发任务 | tasks/ 组子文件（三段式序号，点号扩展） |
   | 业务规则/约束变化 | design.md（「用户补充」由用户手写，其余章节可更新） |
-- **修 bug** → 定位问题后：若是设计缺陷，先更新 design.md 相关章节再修复；修复涉及接口/行为变化时同步对应对接文档。
+- **修 bug** → 提测后的 TAPD 缺陷走 reqsop-diagnose（rpx:diagnose，已有 bug.md 时自动续轮）；零散修复（不走 TAPD）时定位问题后：若是设计缺陷，先更新 design.md 相关章节再修复；修复涉及接口/行为变化时同步对应对接文档。
 
 **任何文档更新后立即 commit + push（无需用户确认）**：
 

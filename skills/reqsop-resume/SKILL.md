@@ -1,6 +1,6 @@
 ---
 name: reqsop-resume
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit等写法时即匹配对应 skill）。轻量级规范重申与上下文丢失自检——对话过长导致上下文被压缩/丢失时，重新强调 reqsop 流程中必须遵守的点（修改 design.md 或编码前必须重读规范文档、「用户补充」最高优先级、文档变更立即推送等），并反思当前会话是否已丢失关键需求文档（README.md、design.md、tasks.md、对接文档、规范文档），丢失则按需重新加载。可在会话任意时刻反复使用。当用户说 rpx:resume、「重申规范」「上下文丢了」「重新读一下规范/文档」等时使用此 skill。全新会话的完整上下文恢复用 reqsop-recover（rpx:recover）。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit / rpx:diagnose等写法时即匹配对应 skill）。轻量级规范重申与上下文丢失自检——对话过长导致上下文被压缩/丢失时，重新强调 reqsop 流程中必须遵守的点（修改 design.md 或编码前必须重读规范文档、「用户补充」最高优先级、文档变更立即推送等），并反思当前会话是否已丢失关键需求文档（README.md、design.md、tasks.md、对接文档、规范文档），丢失则按需重新加载。可在会话任意时刻反复使用。当用户说 rpx:resume、「重申规范」「上下文丢了」「重新读一下规范/文档」等时使用此 skill。全新会话的完整上下文恢复用 reqsop-recover（rpx:recover）。
 allowed-tools: Read,Bash,Glob,Grep
 ---
 

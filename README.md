@@ -1,6 +1,6 @@
 # reqsop-skill 开发套件
 
-reqsop 需求流程套件（可通用分发）：以「探索 → 设计 → 编码 → 复查 → 提交」覆盖需求开发全流程，全程支持恢复上下文与会话内规范重申，需求记忆随需求跨会话沉淀，流程骨架通用。
+reqsop 需求流程套件（可通用分发）：以「探索 → 设计 → 编码 → 复查 → 提交 →（提测后）缺陷诊断」覆盖需求开发全流程，全程支持恢复上下文与会话内规范重申，需求记忆随需求跨会话沉淀，流程骨架通用。
 
 ## 包含的 skill
 
@@ -13,6 +13,7 @@ reqsop 需求流程套件（可通用分发）：以「探索 → 设计 → 编
 | reqsop-resume | `rpx:resume` | 轻量规范重申与上下文自检（含 memory/ 自检）：会话内可反复使用——重申 reqsop 必须遵守的点（编码/改设计前重读规范等），反思并补载因对话过长丢失的需求文档上下文 |
 | reqsop-recover | `rpx:recover` | 恢复需求上下文：新会话中全量加载某需求的设计/任务/对接约定及 memory/ 跨会话记忆，接续开发、变更与修 bug |
 | reqsop-commit | `rpx:commit` | 智能 Git 提交：在需求文档仓库中按分支搜索匹配需求，提交前校验功能分支（不一致时询问是否切换），生成规范 commit message，提交后沉淀需求记忆 |
+| reqsop-diagnose | `rpx:diagnose` | 缺陷诊断与定案（提测后的缺陷关卡）：基于 TAPD 拉取需求关联的待解决/重新打开 Bug（支持需求链接、单个 Bug 链接或按需求 README 的 TAPD ID 拉取），以 reqsop 文档（design.md / tasks.md / 变更文件清单）为修复边界基准三分类（✅范围内待修复 / ⚠️需业务确认 / ❌范围外），按三分类批量定案后回写 bug.md 与 tasks（插入【Bug修复】任务）再走 rpx:apply 执行修复；修复完成后再次运行时先同步 TAPD（评论+流转已解决，处理人由 TAPD 工作流规则决定，绝不改处理人）、核对已复现、增量拉取新报 Bug，支持多轮循环；范围外 Bug 只评论建议不修复不流转，bug.md 持久化支持跨会话续诊 |
 
 > skill 全名为 `reqsop-*`，对话中说 `rpx:design` 等缩写即可触发对应 skill（由 AI 语义识别）。
 >
@@ -23,11 +24,12 @@ reqsop 需求流程套件（可通用分发）：以「探索 → 设计 → 编
 ```
 reqsop-skill/
 ├── skills/                     # 各 skill（安装时拷贝到目标产品的 skills 目录）
-│   ├── reqsop-explore/  reqsop-design/  reqsop-apply/  reqsop-review/  reqsop-resume/  reqsop-recover/  reqsop-commit/
+│   ├── reqsop-explore/  reqsop-design/  reqsop-apply/  reqsop-review/  reqsop-resume/  reqsop-recover/  reqsop-commit/  reqsop-diagnose/
 │   ├── reqsop-design/references/       # 五份文档模板
-│   └── reqsop-review/references/       # 审查报告模板（review-template.md）
+│   ├── reqsop-review/references/       # 审查报告模板（review-template.md）
+│   └── reqsop-diagnose/references/     # 缺陷诊断模板（bug-template.md）与 TAPD Bug API 参考（tapd-bug-api.md）
 ├── commands/                   # 斜杠命令别名（安装时拷贝到目标产品的 commands 目录）
-│   └── rpx/                    # /rpx:explore /rpx:design /rpx:apply /rpx:review /rpx:resume /rpx:recover /rpx:commit
+│   └── rpx/                    # /rpx:explore /rpx:design /rpx:apply /rpx:review /rpx:resume /rpx:recover /rpx:commit /rpx:diagnose
 ├── install/
 │   ├── install.sh              # macOS / Linux 安装脚本
 │   └── uninstall.sh            # macOS / Linux 卸载脚本
@@ -135,7 +137,7 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
 | `branch.envBranches` | 环境分支清单：功能分支不得使用的分支名（如 master、pre、dev、test） | 按各 skill 默认清单 |
 | `commit.format` / `commit.types` | reqsop-commit 的 message 规范与 type 枚举（feat/fix/docs/style/refactor/perf/test/chore/revert） | 按各 skill 默认格式 |
 | `spec.common` | 见下「编码规范文档」子标题 | **默认不配置，不读规范直接编码**（配置方法见 config 内注释） |
-| `tapd.enabled` | enabled=true 时经 TAPD MCP 核实需求完整 ID、拉取 PRD（workspace 从用户提供的链接/ID 中解析，多空间场景不配置） | false/未配置时跳过 TAPD，需求 ID/PRD 由用户直接提供 |
+| `tapd.enabled` | enabled=true 时经 TAPD MCP 核实需求完整 ID、拉取 PRD（workspace 从用户提供的链接/ID 中解析，多空间场景不配置），并供 reqsop-diagnose 拉取 Bug 清单与回写评论/状态 | false/未配置时跳过 TAPD，需求 ID/PRD 由用户直接提供；reqsop-diagnose 无法工作 |
 | `lang` | 五份需求文档的输出语言 | 中文 |
 
 ### 编码规范文档
@@ -161,7 +163,7 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
 
 ## 使用说明（reqsop 套件）
 
-标准流程：**探索 → 设计 → 编码 → 复查 → 提交**；长对话可随时 `rpx:resume` 重申规范，跨会话用 `rpx:recover` 恢复上下文。
+标准流程：**探索 → 设计 → 编码 → 复查 → 提交**（提测后缺陷走 **rpx:diagnose** 诊断支线）；长对话可随时 `rpx:resume` 重申规范，跨会话用 `rpx:recover` 恢复上下文。
 
 全程按「需求记忆」沉淀跨会话上下文：`rpx:design` / `rpx:apply` / `rpx:review` / `rpx:commit` 收尾时，把会影响未来决策的信息（用户明确纠正/约束、实现取舍的理由、会复发的坑、文档未覆盖的待办、特殊环境约定）写入需求目录下的 `memory/YYYY-MM-DD-<作者>.md`（作者 = config `branch.author`，只写自己的记忆文件）并自动 commit + push 到需求文档仓库；`rpx:recover` / `rpx:resume` 会读取 `memory/*.md` 全部记忆（按日期倒序，含其他协作者的记忆；优先级与 design.md「用户补充」同级）。该机制由配置项 `docRepo.autoMemory` 控制，默认开启，置为 `false` 后各 skill 既不写入也不读取。
 
@@ -170,7 +172,8 @@ curl -fsSL https://git-vz.flycat.tech/skills/reqsop-skill/raw/branch/main/instal
 3. **`rpx:apply` 需求编码**：按 tasks.md 主索引与 tasks/ 组子文件逐任务实现——无参数时默认只执行自己负责的模块（按 config `branch.author` 匹配主索引负责人列，组内从第一个未完成任务继续；未匹配到时交互询问执行范围），也支持「执行组 2」（整组）、「只做 2.3.1」（三段式序号）等指定方式与显式全量（用户明确说「按 tasks.md 全部实现」）；自动检查/创建各项目功能分支（依据 README 的源分支）、读已配置的规范文档、完成一项勾选一项（整组完成时回写主索引状态列）并推送文档仓库；分支信息写入需求 README 供 reqsop-commit 提交时自动匹配；执行【复查修复】任务（来自 rpx:review 定稿回写）完成后同步把 review.md 对应问题状态改为「已修复」；收尾沉淀 memory/ 需求记忆。
 4. **`rpx:review` 需求复查**（编码后、提交前的质量关卡）：重新读取需求文档审查实际编码是否符合需求（design/PRD/tasks 勾选与实际代码三方对照）、重新读取规范文档审查 SQL 与代码是否符合规范，并审查代码隐患（正确性、边界、并发、幂等、性能、安全、数据一致性、上线清单完备性、兼容与回滚），产出 review.md 到需求目录并索引进 README；无参数默认只查自己负责的模块，支持「全量」「查组 N」「只查 2.3.1」；问题分级（🔴阻断/🟡严重/🟢建议）由你逐条采纳或忽略（忽略须留理由且跨轮粘性），每个问题附修复方案、在 review.md 内多轮迭代定稿，定稿后回写 design.md 与 tasks/（插入点号扩展序号的【复查修复】任务）再走 `rpx:apply` 执行修复；之后 `rpx:review` 自动进入增量复审（只验证已修复项 + 扫描增量代码），🔴 阻断清零才提示可提交；review.md 持久化在文档仓库，新会话继续 `rpx:review` 即无缝续审。
 5. **`rpx:commit` 智能提交**：提交代码时按当前分支在需求文档仓库中搜索匹配需求（搜不到再按历史提交推断），先校验当前分支是否为 README 上线清单记录的功能分支（不一致时询问是否切换），再生成 `<type>: <需求名> #<ID>-<描述>` 格式的 commit message（review.md 有未清零阻断项时提醒建议先复查，不阻塞）；提交后沉淀 memory/ 需求记忆。
-6. **`rpx:recover` 恢复上下文**：新会话说「恢复XX需求上下文」，全量加载该需求六份文档（含 review.md 审查报告）及 memory/ 跨会话记忆，继续开发/需求变更/修 bug/复查支线都不会丢失原有设计与文档联动关系。
+6. **`rpx:diagnose` 缺陷诊断与定案**（提测后的缺陷关卡）：基于 TAPD 拉取需求关联的待解决/重新打开 Bug（传 TAPD 需求链接按需求拉全量、传单个 Bug 链接反查需求目录、不传参数按当前分支匹配需求读 README 的 TAPD ID 拉取）；以 reqsop 文档为边界基准（design.md 详细设计 + tasks 勾选范围 + `git diff 源分支...HEAD` 变更文件清单）把 Bug 三分类——✅ 范围内待修复、⚠️ 需业务确认、❌ 范围外（误报/旧逻辑/他需求，只评论建议方向不修复不流转），按三分类批量定案后回写 bug.md（诊断进度的唯一事实，跨会话续诊）并在 tasks 子文件插入点号扩展序号的【Bug修复|D-xx】任务，再走 `rpx:apply` 执行修复编码；apply 完成后 bug.md 记「已修复 + TAPD 待同步」，下次 `rpx:diagnose` 自动先同步 TAPD（修复评论 + 流转已解决，**处理人由 TAPD 工作流规则决定，绝不改处理人**）、核对被测试打回的已复现 Bug、增量拉取新报 Bug，多轮循环直到待修复清零；单个 Bug 反查不到需求目录时询问用户拍板（仅评论分析 / 指定需求目录 / 跳过）。
+7. **`rpx:recover` 恢复上下文**：新会话说「恢复XX需求上下文」，全量加载该需求全部文档（含 review.md 审查报告与 bug.md 缺陷诊断）及 memory/ 跨会话记忆，继续开发/需求变更/修 bug/复查与缺陷支线都不会丢失原有设计与文档联动关系。
 7. **`rpx:resume` 规范重申（轻量）**：会话过长、担心 AI 上下文丢失时随时使用——重申必须遵守的点（编码/改设计前必须重读规范文档、「用户补充」最高优先级、文档变更立即推送等），并自检 memory/ 记忆与 review.md 状态、补载丢失的需求文档；可反复使用，会话内全程护航。
 
 典型对话示例：
@@ -182,6 +185,8 @@ rpx:apply                          # 默认只做我负责的模块（也可「�
 rpx:review                        # 复查：产出 review.md，逐条采纳/忽略，方案定稿回写后 rpx:apply 执行修复
 rpx:review                        # 修复完成后增量复审，阻断清零后再提交
 rpx:commit                        # 或直接说「提交代码，完成xx」
+rpx:diagnose                      # 提测后：拉取 TAPD bug 三分类定案，回写任务后 rpx:apply 修复
+rpx:diagnose                      # 修复完成后：自动同步 TAPD（评论+流转已解决），增量诊断新报 bug
 rpx:resume                        # 对话很长后重申规范 + 自检补载丢失的上下文
 rpx:recover 抽奖功能               # 新会话恢复上下文
 ```
@@ -194,8 +199,9 @@ rpx:recover 抽奖功能               # 新会话恢复上下文
 /rpx:apply                         # 默认只做我负责的模块
 /rpx:review                        # 复查（已有 review.md 时自动增量续审）
 /rpx:commit
+/rpx:diagnose                      # 缺陷诊断（已有 bug.md 时自动续轮：先同步 TAPD 再增量）
 /rpx:resume
 /rpx:recover 抽奖功能
 ```
 
-任务执行约定：tasks/ 组子文件中已完成的任务（`- [x]`）不会重做；联调/自测类任务不由 AI 执行，会在编码汇报中列出；编码中发现设计问题会先停下来同步设计文档再继续；复查支线循环为「采纳 → 定稿回写 → rpx:apply 修复 → rpx:review 增量复审」，🔴 阻断清零后才提交。
+任务执行约定：tasks/ 组子文件中已完成的任务（`- [x]`）不会重做；联调/自测类任务不由 AI 执行，会在编码汇报中列出；编码中发现设计问题会先停下来同步设计文档再继续；复查支线循环为「采纳 → 定稿回写 → rpx:apply 修复 → rpx:review 增量复审」，🔴 阻断清零后才提交；缺陷支线循环为「拉取 → 三分类定案 → 回写 tasks → rpx:apply 修复 → rpx:diagnose 同步 TAPD 与增量续诊」，✅ 待修复清零即闭环，全程不修改 TAPD 处理人。

@@ -1,6 +1,6 @@
 ---
 name: reqsop-commit
-description: "reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit 等写法时即匹配对应 skill）。智能 Git 提交助手。根据分支名在需求文档仓库中搜索匹配需求（读 README 的 TAPD 需求 ID 与需求名称），生成符合规范的 commit message。格式为 feat/fix/docs/style/refactor/perf/test/chore/revert: 需求名称（如果有）#需求id（如果有）-描述。提交前先校验当前项目分支是否为需求文档 README 上线清单中记录的功能分支，不是则询问用户是否切换。当用户需要提交代码、做 git commit、生成 commit message 时使用此 skill。"
+description: "reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:review / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。智能 Git 提交助手。根据分支名在需求文档仓库中搜索匹配需求（读 README 的 TAPD 需求 ID 与需求名称），生成符合规范的 commit message。格式为 feat/fix/docs/style/refactor/perf/test/chore/revert: 需求名称（如果有）#需求id（如果有）-描述。提交前先校验当前项目分支是否为需求文档 README 上线清单中记录的功能分支，不是则询问用户是否切换。当用户需要提交代码、做 git commit、生成 commit message 时使用此 skill。"
 description_zh: "智能 Git 提交助手 - 根据分支匹配需求，校验功能分支，生成规范的 commit message"
 description_en: "Smart Git commit assistant - matches branch to requirement, verifies feature branch, generates standardized commit messages"
 version: 1.1.0
