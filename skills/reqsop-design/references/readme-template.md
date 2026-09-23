@@ -94,8 +94,11 @@ xxx:
 
 ### 1. 生成文档
 
-- 前端对接文档：[前端对接文档.md](前端对接文档.md)
-- 后端对接文档：[后端对接文档.md](后端对接文档.md)
+<!-- 审查报告 review.md 由 reqsop-review（rpx:review）在编码复查后生成，
+     生成时由 reqsop-review 在此追加索引行，设计阶段无需预留 -->
+
+- 前端对接文档：[apidoc-frontend.md](apidoc-frontend.md)
+- 后端对接文档：[apidoc-backend.md](apidoc-backend.md)
 - 设计文档：[design.md](design.md)
 - 任务清单：[tasks.md](tasks.md)
 - 探索结论：[explore.md](explore.md)（若本需求经 reqsop-explore 落盘）

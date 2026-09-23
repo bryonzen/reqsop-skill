@@ -1,6 +1,6 @@
 ---
 name: reqsop-commit
-description: "reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:resume / rpx:recover / rpx:commit 等写法时即匹配对应 skill）。智能 Git 提交助手。根据分支名在需求文档仓库中搜索匹配需求（读 README 的 TAPD 需求 ID 与需求名称），生成符合规范的 commit message。格式为 feat/fix/docs/style/refactor/perf/test/chore/revert: 需求名称（如果有）#需求id（如果有）-描述。提交前先校验当前项目分支是否为需求文档 README 上线清单中记录的功能分支，不是则询问用户是否切换。当用户需要提交代码、做 git commit、生成 commit message 时使用此 skill。"
+description: "reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。智能 Git 提交助手。根据分支名在需求文档仓库中搜索匹配需求（读 README 的 TAPD 需求 ID 与需求名称），生成符合规范的 commit message。格式为 feat/fix/docs/style/refactor/perf/test/chore/revert: 需求名称（如果有）#需求id（如果有）-描述。提交前先校验当前项目分支是否为需求文档 README 上线清单中记录的功能分支，不是则询问用户是否切换。当用户需要提交代码、做 git commit、生成 commit message 时使用此 skill。"
 description_zh: "智能 Git 提交助手 - 根据分支匹配需求，校验功能分支，生成规范的 commit message"
 description_en: "Smart Git commit assistant - matches branch to requirement, verifies feature branch, generates standardized commit messages"
 version: 1.1.0
@@ -10,6 +10,8 @@ allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 # reqsop-commit（智能 Git 提交）
 
 智能生成符合团队规范的 commit message，自动根据当前分支在需求文档仓库中匹配对应的需求信息。**提交前先做功能分支校验**：确认当前项目分支是否为需求文档 README.md 上线清单中记录的功能分支，不是则询问用户是否切换，避免把需求代码提交到错误分支。
+
+> ⚠️ **铁律：提交任何业务代码之前，必须先 `git branch --show-current` 确认当前分支是需求的功能分支。** 无论提交是否由本 skill 命令触发，只要要 `git commit` 业务代码，动手前都必须先复核当前分支；发现不在功能分支（被切到 dev/master/test 等）时，**停下来向用户确认**（切回功能分支 / 仍提交当前分支 / 取消），不得静默提交。改代码前同样要检查分支——分支复核是改代码和提交共同的硬门槛，不因请求是普通对话消息而跳过。
 
 ## 环境配置（Step 0，最先执行）
 
@@ -89,7 +91,7 @@ git branch --show-current
        | 切换到功能分支后提交（推荐） | 见下方「切换规则」 |
        | 仍提交到当前分支 | 跳过切换，继续 Step 4 |
        | 取消本次提交 | 终止流程 |
-   - **切换规则**：`git checkout <功能分支>`——未提交的工作区变更会自动带到目标分支再提交；分支本地/远程都不存在时，从该行「源分支」列创建：`git checkout -b <功能分支> <源分支>`（「源分支」为「已存在」或缺失时，用 AskUserQuestion 向用户确认从哪个分支创建）；checkout 因冲突失败时如实报告原因，由用户决定如何处理。
+   - **切换规则**：`git checkout <功能分支>`——未提交的工作区变更会自动带到目标分支再提交；分支本地/远程都不存在时，从该行「源分支」列创建：`git checkout -b <功能分支> <源分支> --no-track`（「源分支」为「已存在」或缺失时，用 AskUserQuestion 向用户确认从哪个分支创建；**`--no-track` 必须带**，源分支是 `origin/*` 时 git 默认会把新分支 upstream 设成源分支，之后 push 会推到源分支，创建后按「注意事项」校验 upstream）；checkout 因冲突失败时如实报告原因，由用户决定如何处理。
 2. **无 README 匹配时**（用户未指定需求、仓库/历史/分支名均未匹配到）：无校验依据，跳过本步骤，正常提交（需求名称与 ID 按 Step 2 的推断结果处理）。
 
 ### Step 4: 确认 commit type
@@ -171,4 +173,36 @@ git commit -m "<生成的message>"
 - 不要将 `.DS_Store` 等无用文件加入暂存区
 - 需求文档仓库搜索前先 `git pull` 同步（或提示用户），避免匹配到过期的 README
 - **分支校验只在有 README 匹配时执行**；无匹配时不阻塞提交，但汇报中注明「未对照文档校验分支」
+- **review.md 联动提醒**：提交前若匹配到需求目录下存在 review.md 且总览中仍有未修复的 🔴 阻断问题，提醒用户「复查报告存在阻断项未清零，建议先运行 rpx:review 处理」，由用户决定是否继续提交（只提醒，不阻塞）
 - 切换分支仅用 `git checkout`/`git checkout -b`（携带工作区变更）；**禁止用 stash + checkout 组合擅自处置用户变更**，checkout 失败时交由用户决定
+- **建分支必须带 `--no-track`**：起点是 `origin/*` 时，git 默认（`branch.autoSetupMerge=true`）会把新分支的 upstream 自动设成该源分支，此后 `git push` 或 IDE 的 Push 会按 upstream 把功能代码推到源分支。创建后立即 `git config --get branch.<分支>.merge` 校验——非空且不等于 `refs/heads/<分支>` 时，先 `git branch --unset-upstream <分支>` 纠正，再继续后续操作。
+- **禁止裸 `git push`**：必须显式写 refspec —— 业务仓库 `git push origin <当前分支名>`，文档仓库 `git push origin <config.docRepo.baseBranch>`。upstream 被误设时裸 push 会推到错误分支（**已发生过功能分支直推 master 的事故**）。
+
+## 需求记忆（memory/）
+
+> **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
+
+本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`（如 `memory/2026-09-17-bryon.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`），不写其他协作者的记忆文件；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的记忆）。
+
+- **保存判断（AI 判断，宁缺毋滥）**：提交完成后，对候选信息逐条做「未来决策测试」——**未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？** 答不上「是」就不写。纯机械提交（无决策、无新约束、无踩坑）通常不写。
+- **明确不写（过程性噪音，对未来决策毫无帮助）**：
+  - 任务执行流水账：改了哪些文件、执行了哪些步骤（git log 与 tasks 已有）；
+  - 已修复且无复发意义的一次性错误：编译错误、语法笔误、多写/漏写括号分号等；
+  - 正常操作结果：git 自动合并无冲突、push 成功、编译通过、分支创建等；
+  - 与 design.md / tasks / 对接文档 / README 已记录内容重复的信息；
+  - 与本需求无关的对话：穿插的其他话题、无关答疑、闲聊等，一律不写入本需求记忆。
+- **值得写（会影响未来决策）**：
+  - 用户明确纠正/约束：会持续生效的偏好、红线、特殊要求（如分支/提交的特殊要求）；
+  - 决策的「理由」：文档与代码都看不出来的取舍原因；
+  - 会复发的坑与规避方式：依赖版本 bug、隐蔽的既有逻辑限制、环境陷阱——一次性笔误不算；
+  - 文档未覆盖的遗留问题、风险与待办；
+  - 与一般惯例不同的特殊环境/流程约定。
+- **写入**：追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<branch.author>.md`（不存在则创建），保留既有内容，按日期聚合；只写自己的文件，不碰其他协作者的记忆文件；只写要点，不整段复述已记录的内容。
+- **自动提交推送（用户无感知）**：
+  ```bash
+  cd <config.docRepo.localPath>
+  git add <需求目录>/memory
+  git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"
+  git push origin <config.docRepo.baseBranch>
+  ```
+  push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
