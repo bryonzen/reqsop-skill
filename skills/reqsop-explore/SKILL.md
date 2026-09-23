@@ -1,7 +1,7 @@
 ---
 name: reqsop-explore
 description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:commit / rpx:diagnose等写法时即匹配对应 skill）。需求开发流程第一步——纯探索阶段，不生成任何文件、不修改任何内容，仅通过对话与扫描项目来澄清需求、评估可行性与影响范围、识别需求盲区、比选方案（关键设计由用户决策）、确定需求涉及的项目范围。当用户要探讨一个新需求/新功能的可行性、想清楚方案再设计、确定改动范围，或明确说「探索一下」「先分析」时使用此 skill。
-allowed-tools: Read,Grep,Glob,Bash,Agent,AskUserQuestion,WebFetch
+allowed-tools: Read,Grep,Glob,Bash,Agent,AskUserQuestion,WebFetch,Skill
 ---
 
 # reqsop-explore（需求探索）
@@ -11,7 +11,23 @@ reqsop 套件的第一步：**只思考、只调查，不落盘**。本阶段不
 ## 环境配置（Step 0，最先执行）
 
 - 读取环境配置文件 `reqsop-config.yaml`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.yaml`；Claude Code：`~/.claude/reqsop/reqsop-config.yaml`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为该文件并填写，**未配置前不得继续**。
-- **TAPD 为可选依赖**：config 中 `tapd.enabled=true` 且 TAPD MCP 可用时，需求链接可通过 MCP 获取详情；未启用时由用户直接粘贴 PRD 内容/文本，或用 WebFetch 抓取可公开访问的链接。
+- **TAPD 为可选依赖**：config 中 `tapd.enabled=true` 且 TAPD MCP 可用时，需求链接可通过 MCP 获取详情；未启用时按下方「PRD/原型获取」读取用户提供的链接或粘贴内容。
+
+## PRD/原型获取（含墨刀等 JS 渲染站点）
+
+需求链接可能是静态文档（TAPD、在线文档），也可能是 JS 渲染的原型工具（墨刀，大牛等）。按顺序尝试，**不要拿到链接就断言「抓不到」并让用户手敲**：
+
+1. **WebFetch 直取**：可公开访问的静态页直接抓取阅读。
+2. **浏览器渲染抓取（WebFetch 拿不到内容时的必做动作）**：用 `Skill(playwright-cli)` 打开链接，渲染后取 DOM 文本：
+   - **在系统临时目录下操作**（避免 `.playwright-cli/` 污染项目）——macOS/Linux 用 `/tmp/pw-scratch`，Windows 用 `%TEMP%\pw-scratch`（PowerShell 中为 `$env:TEMP\pw-scratch`）；
+   - 打开：`playwright-cli open "<url>"`；随后读取 `.playwright-cli/` 下生成的 `page-*.yml` 快照（直接用文件读取方式，命令行为 `cat`、Windows 为 `Get-Content`，优先用平台无关的读取工具）；
+   - 取当前屏全部文字：`playwright-cli eval "document.body.innerText"`；
+   - 多屏/多画布原型（墨刀常见）：用 `playwright-cli run-code` 逐个点击侧边栏画布名后取 `document.body.innerText` 汇总；读完 `playwright-cli close`。
+
+   多数分享页的文字以 DOM 文本节点存在（非纯 canvas 图片），渲染后可完整读出批注文案。
+3. **仍失败才降级**：让用户粘贴原型/PRD 关键文案，并把「原型信息缺失」列入遗留问题。
+
+> 第 2 步由主流程亲自执行，**在此之前不要向用户索要原型文案**。`playwright-cli` 不在 PATH 时先按 playwright-cli skill 的说明定位或安装（`npm install -g @playwright/cli@latest`）；若环境始终不具备（安装失败、浏览器无法下载、网络不可达原型站点），跳到第 3 步并说明原因。
 
 ## 核心约束
 
@@ -33,7 +49,7 @@ reqsop 套件的第一步：**只思考、只调查，不落盘**。本阶段不
 按需覆盖以下维度（不是清单式问答，跟着对话自然展开）：
 
 1. **需求澄清**
-   - 用户描述的需求目标、业务背景、PRD/原型（有链接则抓取阅读）
+   - 用户描述的需求目标、业务背景、PRD/原型（有链接则按「PRD/原型获取」读取，JS 渲染站点走浏览器渲染兜底）
    - 边界条件、异常场景、遗留的模糊点——逐个澄清或标注为待确认
 
 2. **可行性调查**（用 Explore agent 或直接 Grep/Read 扫描项目）
