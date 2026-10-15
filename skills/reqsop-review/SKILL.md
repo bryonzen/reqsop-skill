@@ -16,7 +16,12 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config），位于安装目标工具配置目录的 `reqsop/` 子目录下（CodeBuddy：`~/.codebuddy/reqsop/reqsop-config.yaml`；Claude Code：`~/.claude/reqsop/reqsop-config.yaml`；自定义安装时为安装脚本输出的 reqsop/ 子目录）；不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为该文件并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**按以下固定顺序查找，命中即停**——只对下列固定路径直接读取，**禁止用 Glob / grep / find / 递归遍历等方式搜索配置文件**（「当前项目根」指当前正在操作的项目目录）：
+  1. 当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`（**项目级，优先**）；
+  2. 当前项目根 `reqsop/reqsop-config.yaml`；
+  3. `~/.codebuddy/reqsop/reqsop-config.yaml`（CodeBuddy 全局）；
+  4. `~/.claude/reqsop/reqsop-config.yaml`（Claude Code 全局）。
+  同一会话内已读取过 config 则**直接复用**，不重复读取。全部未命中时才提示用户按上述任一位置创建 `reqsop-config.yaml`（内容参考 skill 仓库根目录的 `reqsop-config.template.yaml`）并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：文档仓库路径/远程/主分支（`docRepo`）、工作区根目录（`workspace.root`）、author（`branch.author`）、编码规范配置（`spec.common`）、需求记忆开关（`docRepo.autoMemory`）。
 
 ## 输入与前置条件

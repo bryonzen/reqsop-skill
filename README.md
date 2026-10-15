@@ -88,6 +88,8 @@ reqsop init
 
 非交互场景可用环境变量 `REQSOP_TARGET` 指定（`codebuddy` / `claude` / 自定义目录绝对路径）。
 
+> 上表为 `reqsop init` 生成的**全局**配置目录；skill 运行时优先查找**项目级** `.codebuddy/reqsop/reqsop-config.yaml`（详见下「环境配置」的查找顺序）。
+
 **环境配置交互填入**：首次安装或配置模板更新时，脚本会逐项询问配置——**仅「需求文档仓库主分支」（默认 `main`）、「启用 TAPD」（默认 `true`）与「文档语言」（默认 `zh-CN`）有默认值，其余项不设默认值**（显示 `[待填写]`，直接回车将留空、需填写实际值，可装完随时编辑 config 补全）；配置模板更新触发的重新填入时，各项预填备份的旧配置供参考（回车保留）。编码规范默认不配置（不读规范直接编码），可稍后编辑 config 的 `spec.common`（配置方法见 config 内注释）。
 
 重装/更新安装时的配置保护策略（模板指纹存于 `reqsop-config.yaml.hash`）：
@@ -110,7 +112,18 @@ reqsop uninstall --purge  # 彻底卸载，连配置目录一起删除
 
 ## 环境配置（reqsop-config.yaml）
 
-安装后位于目标产品配置目录 `reqsop/` 子目录下的 `reqsop-config.yaml`（YAML 格式，从 `reqsop-config.template.yaml` 生成；重装时仅当模板内容变化才备份重置，否则保留你的实际配置），所有 reqsop-* skill 执行前都会先读取，**未配置前不执行**。全部配置项如下：
+`reqsop-config.yaml`（YAML 格式，从 `reqsop-config.template.yaml` 生成；重装时仅当模板内容变化才备份重置，否则保留你的实际配置）。所有 reqsop-* skill 执行前都会先读取，**未配置前不执行**。
+
+**查找顺序（skill 运行时，命中即停——只按下列固定路径直接读取，不做任何搜索）**：
+
+1. 当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`（**项目级，优先**）——适合各项目配置不同的场景（如不同 `workspace.root` / `spec.common`）；
+2. 当前项目根 `reqsop/reqsop-config.yaml`；
+3. `~/.codebuddy/reqsop/reqsop-config.yaml`（CodeBuddy 全局，`reqsop init` 默认位置）；
+4. `~/.claude/reqsop/reqsop-config.yaml`（Claude Code 全局）。
+
+同一会话内已读取过 config 则直接复用，不重复读取；「当前项目根」指当前正在操作的项目目录。**项目级配置建议加入项目 `.gitignore`**（可能含 `docRepo.remote`、`spec.common` 等内网地址）。
+
+全部配置项如下：
 
 | 配置项（YAML 键） | 说明 | 默认行为 |
 |------------------|------|---------|
