@@ -1,0 +1,72 @@
+# reqsop 套件环境配置（reqsop-config.yaml）
+# 仅存放配置值；各配置项的规则与默认行为见本仓库 README「环境配置」及各 skill（SKILL.md）说明。
+
+# 需求文档仓库（requirements-records）
+docRepo:
+  localPath: <如 /Users/xxx/my/requirements-records>
+  remote: <如 ssh://git@git.example.com:222/xxx/requirements-records.git>
+  baseBranch: <如 main>
+  # 需求记忆功能开关：true=开启（默认，未配置即视为 true），false=关闭（各 reqsop skill 不再保存/读取需求目录 memory/ 下的记忆）
+  autoMemory: true
+
+# 项目工作区（业务项目 clone 的父目录）
+workspace:
+  root: <如 /Users/xxx/Projects>
+
+# 分支与提交约定
+branch:
+  # author：用作功能分支前缀（namingTemplate 中 {author} 的替换值）与需求文档目录的 author 层（yyyyMM/{author}/需求名/）
+  author: <你的名字，如 yourname>
+  namingTemplate: "{author}/{feature|hotfix}_{yyyyMMdd}_{需求名}"
+  # 分支分级：test=测试分支，prod=线上分支（功能分支不得使用分级内的分支名）。
+  # 元素支持通配符 *（仅整串匹配，如 pre-* 命中 pre-abc；不含通配符则精确匹配）；两组清单可混写精确名与通配符。
+  # reqsop-merge 按分级决定冲突策略：test=测试分支（允许 AI 处理简单冲突），prod=线上分支（冲突一律挂起待人）；
+  # 目标分支两组都不命中时按线上分支保守处理并在报告标注「未分级」。
+  classification:
+    test: [dev, test, "dev-*", "test-*"]
+    prod: [pre, master, "pre-*", "master-*", "*-pre", "*-master"]
+
+commit:
+  format: "{type}: {需求名} #{短ID}-{描述}"
+  types: [feat, fix, docs, style, refactor, perf, test, chore, revert]
+
+# 编码规范文档
+spec:
+  # 工作区通用规范（可多条）：键=相对工作区根目录（workspace.root）的项目路径前缀，值=规范文档路径
+  # （相对工作区根目录的本地路径、绝对路径，或 http(s) 网络地址）。
+  # 未配置时保持 common 为空（common: 后不带值，仅保留注释）；配置方法：在 common 下新增一行「<路径前缀>: <规范文档路径>」，如：
+  #   mall-service: https://git.example.com/xxx/specification.md
+  # 特殊键 ./ 兜底匹配工作区根目录下所有项目（还原为绝对路径后即 workspace.root 本身，是其下所有项目路径的前缀）；
+  # 配合最长前缀优先，可先配 ./ 作全工作区默认规范，再用更具体的键覆盖个别项目，如：
+  #   ./: https://git.example.com/xxx/common-specification.md
+  #   mall-service: https://git.example.com/xxx/specification.md
+  common:
+    # <路径前缀>: <规范文档路径>
+
+# 多项目分支合并（reqsop-merge / rpx:merge）
+merge:
+  # 工作区级定制配置：键=相对工作区根目录（workspace.root）的项目路径前缀，值=结构体（最长前缀优先，同 spec.common 规则）。
+  # 每个字段逐字段两级解析：项目级（<项目>/reqsop/config.yaml 的 merge: 段）优先，未配置的回退到此处匹配的前缀条目，两级都无则跳过该环节。
+  #   preMerge  / postMerge：合并前置/后置检查清单（markdown playbook），值支持本地路径（相对/绝对）与 http(s) 网络地址；
+  #                         前置未过→跳过合并；后置未过→视同合并失败，均不推送
+  #   build：编译验证命令，在项目根目录执行；多命令用 && 串接（如 npm ci && npm run build），不配置数组
+  # 示例：
+  #   custom:
+  #     mall-service:
+  #       preMerge: https://git.example.com/xxx/merge-pre-check.md
+  #       postMerge: https://git.example.com/xxx/merge-post-check.md
+  #       build: mvn compile -q
+  #     mall-admin-web:
+  #       build: npm ci && npm run build
+  custom:
+    # <路径前缀>:
+    #   preMerge: <清单路径或URL>
+    #   postMerge: <清单路径或URL>
+    #   build: <编译命令>
+
+# TAPD
+tapd:
+  enabled: <true / false>
+
+# 其他
+lang: <如 zh-CN>

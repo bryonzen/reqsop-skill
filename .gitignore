@@ -1,0 +1,41 @@
+### Node / npm ###
+node_modules/
+*.log
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### VS Code ###
+.vscode/
+
+### STS / Spring ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+target/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+
+### 工具工作目录 ###
+.playwright-cli
+.playwright-cli/*
+.codebuddy
+.openspec
+openspec
+
+### macOS ###
+.DS_Store
+._*
