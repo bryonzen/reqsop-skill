@@ -1,6 +1,6 @@
 ---
 name: reqsop-explore
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:commit / rpx:diagnose等写法时即匹配对应 skill）。需求开发流程第一步——纯探索阶段，不生成任何文件、不修改任何内容，仅通过对话与扫描项目来澄清需求、评估可行性与影响范围、识别需求盲区、比选方案（关键设计由用户决策）、确定需求涉及的项目范围。当用户要探讨一个新需求/新功能的可行性、想清楚方案再设计、确定改动范围，或明确说「探索一下」「先分析」时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程第一步——纯探索阶段，不生成任何文件、不修改任何内容，仅通过对话与扫描项目来澄清需求、评估可行性与影响范围、识别需求盲区、比选方案（关键设计由用户决策）、确定需求涉及的项目范围。当用户要探讨一个新需求/新功能的可行性、想清楚方案再设计、确定改动范围，或明确说「探索一下」「先分析」时使用此 skill。
 allowed-tools: Read,Grep,Glob,Bash,Agent,AskUserQuestion,WebFetch,Skill
 ---
 
@@ -10,34 +10,45 @@ reqsop 套件的第一步：**只思考、只调查，不落盘**。本阶段不
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**按以下固定顺序查找，命中即停**——只对下列固定路径直接读取，**禁止用 Glob / grep / find / 递归遍历等方式搜索配置文件**（「当前项目根」指当前正在操作的项目目录）：
-  1. 当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`（**项目级，优先**）；
-  2. 当前项目根 `reqsop/reqsop-config.yaml`；
-  3. `~/.codebuddy/reqsop/reqsop-config.yaml`（CodeBuddy 全局）；
-  4. `~/.claude/reqsop/reqsop-config.yaml`（Claude Code 全局）。
-  同一会话内已读取过 config 则**直接复用**，不重复读取。
-- **配置降级读取**：本阶段不落盘，仅依赖 `workspace.root`（定位项目，可选）与 `tapd.enabled`（可选）；`docRepo` 不是本阶段的硬前置——config 不存在或 `docRepo` 未配置时**不阻塞探索**，仅提示用户，探索照常进行。
+- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
+  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
+  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
+  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
+     - bash/zsh：
+     ```bash
+     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+     ```
+     - Windows PowerShell：
+     ```powershell
+     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
+     ```
+  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
+ 5. **兼容旧路径**（仅当前 4 步均未命中时尝试）：当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`、`reqsop/reqsop-config.yaml`，以及全局 `~/.codebuddy/reqsop/reqsop-config.yaml`、`~/.claude/reqsop/reqsop-config.yaml`；命中即用，**禁止用 Glob / grep / find / 递归遍历搜索配置文件**。
+
+  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 - **TAPD 为可选依赖**：config 中 `tapd.enabled=true` 且 TAPD MCP 可用时，需求链接可通过 MCP 获取详情；未启用时按下方「PRD/原型获取」读取用户提供的链接或粘贴内容。
 
-## PRD/原型获取（含墨刀等 JS 渲染站点）
+## PRD/原型获取（含 JS 渲染站点）
 
-需求链接可能是静态文档（TAPD、在线文档），也可能是 JS 渲染的原型工具（墨刀，大牛等）。按顺序尝试，**不要拿到链接就断言「抓不到」并让用户手敲**：
+需求链接可能是静态文档（TAPD、在线文档），也可能是 JS 渲染的原型设计工具。按顺序尝试，**不要拿到链接就断言「抓不到」并让用户手敲**：
 
 1. **WebFetch 直取**：可公开访问的静态页直接抓取阅读。
-2. **浏览器渲染抓取（WebFetch 拿不到内容时的必做动作）**：用 `Skill(playwright-cli)` 打开链接，渲染后取 DOM 文本：
+2. **浏览器渲染抓取（WebFetch 拿不到内容时的必做动作）**：优先调用 `Skill(playwright-cli)`，本环境没有该 skill 时，在可用 skill 列表中查找同类的浏览器自动化 skill（如 agent-browser、playwright、browser 等关键词），用其打开链接渲染后取 DOM 文本；两者都不可用时才尝试直接调用 PATH 中的 `playwright-cli` 命令。抓取要点：
    - **在系统临时目录下操作**（避免 `.playwright-cli/` 污染项目）——macOS/Linux 用 `/tmp/pw-scratch`，Windows 用 `%TEMP%\pw-scratch`（PowerShell 中为 `$env:TEMP\pw-scratch`）；
    - 打开：`playwright-cli open "<url>"`；随后读取 `.playwright-cli/` 下生成的 `page-*.yml` 快照（直接用文件读取方式，命令行为 `cat`、Windows 为 `Get-Content`，优先用平台无关的读取工具）；
    - 取当前屏全部文字：`playwright-cli eval "document.body.innerText"`；
-   - 多屏/多画布原型（墨刀常见）：用 `playwright-cli run-code` 逐个点击侧边栏画布名后取 `document.body.innerText` 汇总；读完 `playwright-cli close`。
+   - 多屏/多画布原型（侧边栏切换画布的交互常见）：用 `playwright-cli run-code` 逐个点击侧边栏画布名后取 `document.body.innerText` 汇总；读完 `playwright-cli close`。
 
    多数分享页的文字以 DOM 文本节点存在（非纯 canvas 图片），渲染后可完整读出批注文案。
+   - **需登录的链接**：打开后是登录页/权限墙时，保持浏览器会话并提示用户「浏览器已打开该链接，请在窗口中完成登录，登录后告诉我继续」；用户登录完成后**沿用同一浏览器会话**继续自动化抓取（登录态已留存，后续打开/eval/run-code 不再重复登录）。
 3. **仍失败才降级**：让用户粘贴原型/PRD 关键文案，并把「原型信息缺失」列入遗留问题。
 
-> 第 2 步由主流程亲自执行，**在此之前不要向用户索要原型文案**。`playwright-cli` 不在 PATH 时先按 playwright-cli skill 的说明定位或安装（`npm install -g @playwright/cli@latest`）；若环境始终不具备（安装失败、浏览器无法下载、网络不可达原型站点），跳到第 3 步并说明原因。
+> 总原则：**能自动则自动**——凡用户可操作完成的环节（如登录），优先拉起浏览器让用户参与完成、自动化继续；仅在穷尽自动化手段后仍不可得时才降级为用户手敲文案。第 2 步由主流程亲自执行，**在此之前不要向用户索要原型文案**。`playwright-cli` 不在 PATH 时按所用 skill 的说明定位或安装（如 `npm install -g @playwright/cli@latest`）；若环境始终不具备（无任何浏览器自动化 skill、安装失败、浏览器无法下载、网络不可达原型站点），跳到第 3 步并说明原因。
 
 ## 核心约束
 
-- **只读调查、不落盘**：可以读代码、搜索、扫描项目结构、访问 PRD 链接，但只执行只读命令；不创建、不修改任何文件与代码配置。若用户要求直接开始设计，提示转入 reqsop-design。
+- **不写文件**：不创建、不修改任何项目文件与需求文档仓库文件。若用户要求直接开始设计，提示转入 reqsop-design。
+- **只读调查**：可以读代码、搜索、扫描项目结构、访问 PRD 链接，但只执行只读命令。
 - **关键设计由用户决策**：方案比选、技术选型、范围取舍等关键决策必须用 AskUserQuestion 让用户拍板，不要带着重大假设往下走。
 - **用图辅助思考**：涉及模块关系、调用链、数据流时，用 ASCII 图画出来（一张好图胜过大段文字），图与图中的结论同样纳入探索结论，供设计阶段与用户 review。
 
@@ -55,21 +66,12 @@ reqsop 套件的第一步：**只思考、只调查，不落盘**。本阶段不
 
 1. **需求澄清**
    - 用户描述的需求目标、业务背景、PRD/原型（有链接则按「PRD/原型获取」读取，JS 渲染站点走浏览器渲染兜底）
-   - **读需求时以原型文档为主、md 文档为辅**——优先读原型/设计稿（产品大牛、Figma、墨刀等），md 文档仅作辅助补充；**md 文档里的表设计、接口设计等仅为产品视角、不可直接采用**，需按项目规范（数据源、分表、命名、错误码等）在 design 阶段重新设计。**若未找到任何原型文档，须向用户确认「该需求是否不需要原型」，不要自作主张跳过原型**
    - 边界条件、异常场景、遗留的模糊点——逐个澄清或标注为待确认
 
-2. **可行性调查**（精准定位，默认不全局扫描）
+2. **可行性调查**（用 Explore agent 或直接 Grep/Read 扫描项目）
    - 现有架构是否支持、有哪些可复用的模块/接口/表
    - 改动侵入面：涉及哪些模块、风险点、隐藏复杂度
    - 技术约束：数据源、分表、事务限制、性能、兼容性
-   - **逐项目确认调查方式（先问用户，默认非全局扫描）**：对「涉及项目清单」中的每个项目，调查前**先向用户确认采用哪种方式**（每个项目独立选择，禁止自作主张）：
-     - **非全局扫描（默认，推荐）**：只扫项目骨架（根配置 pom.xml/package.json + 目录结构 `ls` 两层 + 关键文档），摸清模块与可复用点；**未确认的实现细节在对话中向用户提问补齐**，不深入读无关源码。
-     - **全局扫描**：用 Explore agent 或直接 Grep/Read 扫描整个项目（耗时，仅当用户明确选择「全局扫描」「扫全项目」时才采用）。
-   - **高效调查策略（避免全量扫描耗时）**：
-     1. **先看骨架，不遍历源码**：优先读项目根配置（pom.xml / package.json / vue.config.js 等）与目录结构（`ls` 一到两层），摸清项目是什么、有哪些模块，**不逐个读源文件**。
-     2. **按需精准搜索**：用 Grep / 语义导航（workspaceSymbol、documentSymbol、类名、方法名、表名、Topic、JobHandler 等符号）定位相关代码，而不是 read 全项目。
-     3. **只读相关模块**：锁定与需求相关的模块/包目录后才进入读关键文件（同类 Controller/Service/Mapper 写法、可复用枚举/工具）；无关目录（target/、node_modules/、历史遗留目录、与需求无关的业务模块）一律跳过。
-     4. **复用既有知识**：优先读项目已有文档（README、PROJECT_SPECIFICATION、各 .md）与已沉淀的选型清单（如 live-expand 的「提示词」references），避免从代码反推，更快更准。
 
 3. **影响范围与盲区分析**（基于维度 1 需求澄清与维度 2 可行性调查的结论，在方案比选之前完成）
    - 影响范围：从直接改动面向外推——上下游接口与调用方/被调用方、存量数据兼容、关联功能、前端展示、权限、性能、定时任务/MQ 消费方等，明确「改这里会影响哪里」
@@ -85,7 +87,6 @@ reqsop 套件的第一步：**只思考、只调查，不落盘**。本阶段不
 5. **项目范围确定**
    - 一般情况下当前对话所在的项目就是主要修改项目
    - 主动发现需求可能波及的其他项目/服务（前端、管理后台、上下游微服务），**逐一向用户确认**是否纳入本次范围
-   - **前端项目默认不纳入，纳入须明确指定具体项目**：本套件面向后端开发，前端是否覆盖由用户选择——用户明确要求覆盖前端时才纳入，否则不纳入、仅在后端/对接文档中说明前端需要的对接点。微赞前端分多个项目且 Vue 版本/目录结构各异（管理台 userlive、H5 直播 livepage、H5 移动端 vzanlivemobile / imliveweb 等），纳入时须**由用户明确指定具体前端项目**，并确认其技术栈与目录结构（供 design/tasks 对齐真实结构，禁止套用统一结构）
    - 输出明确的「涉及项目清单」：每个项目的本地路径、仓库、职责分工
 
 ## 入场示例

@@ -1,6 +1,6 @@
 ---
 name: reqsop-apply
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose等写法时即匹配对应 skill）。需求开发流程第三步——依据 reqsop-design 生成的设计文档（design.md + tasks.md 主索引 + tasks/ 组子文件，存于需求文档仓库 requirements-records）进行编码实现，编码须遵守用户指定的项目规范文档（若配置，必读），业务文档可选。默认只执行自己负责的模块（按 config branch.author 匹配主索引负责人列，未匹配到则交互询问执行范围），也支持全量（显式）/指定组或三段式序号/断点续做等执行方式，每完成一个任务立即勾选子文件并推送文档仓库。当用户要开始开发、实现设计文档、执行任务清单、继续未完成的编码，或指定只做某些组/序号任务时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程第三步——依据 reqsop-design 生成的设计文档（design.md + tasks.md 主索引 + tasks/ 组子文件，存于需求文档仓库 requirements-records）进行编码实现，编码须遵守用户指定的项目规范文档（若配置，必读），业务文档可选。默认只执行自己负责的模块（按 config branch.author 匹配主索引负责人列，未匹配到则交互询问执行范围），也支持全量（显式）/指定组或三段式序号/断点续做等执行方式，每完成一个任务立即勾选子文件并推送文档仓库。当用户要开始开发、实现设计文档、执行任务清单、继续未完成的编码，或指定只做某些组/序号任务时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,TaskCreate,TaskUpdate,TaskList
 ---
 
@@ -12,17 +12,27 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**按以下固定顺序查找，命中即停**——只对下列固定路径直接读取，**禁止用 Glob / grep / find / 递归遍历等方式搜索配置文件**（「当前项目根」指当前正在操作的项目目录）：
-  1. 当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`（**项目级，优先**）；
-  2. 当前项目根 `reqsop/reqsop-config.yaml`；
-  3. `~/.codebuddy/reqsop/reqsop-config.yaml`（CodeBuddy 全局）；
-  4. `~/.claude/reqsop/reqsop-config.yaml`（Claude Code 全局）。
-  同一会话内已读取过 config 则**直接复用**，不重复读取。全部未命中时才提示用户按上述任一位置创建 `reqsop-config.yaml`（内容参考 skill 仓库根目录的 `reqsop-config.template.yaml`）并填写，**未配置前不得继续**。
-- 本 skill 使用的 config 项：文档仓库路径/远程/主分支（`docRepo`）、工作区根目录（`workspace.root`）、author 与分支命名模板、环境分支清单（`branch.*`）、编码规范配置（`spec.common`）。
+- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
+  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
+  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
+  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
+     - bash/zsh：
+     ```bash
+     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+     ```
+     - Windows PowerShell：
+     ```powershell
+     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
+     ```
+  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
+  5. **兼容旧路径**（仅当前 4 步均未命中时尝试）：当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`、`reqsop/reqsop-config.yaml`，以及全局 `~/.codebuddy/reqsop/reqsop-config.yaml`、`~/.claude/reqsop/reqsop-config.yaml`；命中即用，**禁止用 Glob / grep / find / 递归遍历搜索配置文件**。
+
+  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml` 或兼容路径下的项目级配置）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
+- 本 skill 使用的 config 项：文档仓库路径/远程/主分支（`docRepo`）、工作区根目录（`workspace.root`）、author 与分支命名模板、分支分级（`branch.author` / `branch.namingTemplate` / `branch.classification`）、编码规范配置（`spec.common`）。
 
 ## 输入与前置条件
 
-- **需求文档仓库**：本地路径取 config `docRepo.localPath`，需求目录 `yyyyMM/{author}/<需求名>/`（author 取 config `branch.author`，与功能分支前缀同源；历史需求可能是不含 author 段的旧结构 `yyyyMM/<需求名>/`，两种结构都要兼容定位），必须存在 design.md 和 tasks.md；缺失则提示用户先运行 reqsop-design。路径不存在时提示用户按 config 远程地址 clone。
+- **需求文档仓库**：本地路径取 config `docRepo.localPath`，需求目录 `yyyyMM/{author}/<需求名>/`（author 取 config `branch.author`，与功能分支前缀同源），必须存在 design.md 和 tasks.md；缺失则提示用户先运行 reqsop-design。路径不存在时提示用户按 config 远程地址 clone。
 - **编码规范（用户指定则必读）**：见下方「规范文档解析」——未指定规范时不读，直接编码；**解析出规范文档的项目，每个开始编码前都必须完整读一遍**（多项目需求各读各的，即使之前读过也要重读，规范会更新）。
 - **业务文档（可选）**：仅当用户/项目配置了业务文档且涉及不熟悉的业务域时阅读对应章节。
 
@@ -37,7 +47,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
    ```
    字段不存在即视为该项目未指定对应文档；
    > 规范/业务文档路径支持**本地文件路径**与 **http(s) 网络地址**（如 GitHub raw 链接）——网络地址时直接抓取该 URL 内容阅读，不落盘；
-2. **工作区通用级**：config `spec.common`（YAML 映射，每条「键=工作区相对路径前缀，值=通用规范文档路径」；路径前缀相对 config `workspace.root`），还原为绝对路径后按项目绝对路径的**前缀匹配**（最长前缀优先）取对应通用规范文档；规范文档路径支持相对工作区根目录的本地路径、绝对路径或 http(s) 网络地址（网络地址时抓取阅读）；
+2. **工作区通用级**：config `spec.common`（YAML 映射，每条「键=工作区相对路径前缀，值=通用规范文档路径」；路径前缀相对 config `workspace.root`），还原为绝对路径后按项目绝对路径的**前缀匹配**（最长前缀优先）取对应通用规范文档；特殊键 `./` 还原为绝对路径后即 `workspace.root` 本身，是其下所有项目路径的前缀，因此兜底命中工作区根目录下所有项目（作全工作区默认规范，更具体的键仍优先命中）；规范文档路径支持相对工作区根目录的本地路径、绝对路径或 http(s) 网络地址（网络地址时抓取阅读）；
 3. **均未命中 → 不读任何规范文档，直接编码**（默认行为；仅提示用户该项目未配置规范）。
 
 > 默认不配置任何规范路径；规范文档由用户在 config 或项目 `reqsop/config.yaml` 中自行指定，文件名不限（推荐小写 `specification.md` / `business.md`）。
@@ -46,7 +56,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 ### Step 1: 确定需求与任务范围
 
-- 从用户输入、当前分支或需求名定位需求目录（当前功能分支名的用户名前缀（config `branch.author`）即文档路径的 author 层，可辅助定位；两种目录结构都检索）；开始前 `git pull --rebase origin <config.docRepo.baseBranch>` 同步文档仓库。
+- 从用户输入、当前分支或需求名定位需求目录（当前功能分支名的用户名前缀（config `branch.author`）即文档路径的 author 层，可辅助定位）；开始前 `git pull --rebase origin <config.docRepo.baseBranch>` 同步文档仓库。
 - **确认功能分支（每个涉及项目逐个执行）**：编码前先读取需求目录 README.md「上线清单 → 发版项目」表格，拿到该项目的**目标分支**（分支列）与**源分支**（源分支列）。然后按以下顺序检查当前项目（`git branch --show-current` 看当前分支）。**注意：这是编码的前置硬门槛——每个涉及项目在第一次动代码前、以及每次重新开始编码/改代码前，都要重新执行 `git branch --show-current` 复核，确认仍在功能分支上；中途被切换到其他分支（如用户手动 checkout 到 dev）时，未重新确认前不得继续改代码或提交。**
 
   1. **当前分支已是目标分支** → 通过，进入下一个项目。
@@ -81,7 +91,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 1. **design.md 的「用户补充」章节**——最高优先级需求约束，编码前必读，不得违背。
 2. **design.md 的「涉及项目清单」章节**——确认各项目本地路径与职责分工。
-3. **上下文裁剪规则（本流程的核心纪律）**：执行某组时，design.md 的**「详细设计」只读目标模块对应的小节**（按主索引表「模块」列匹配 `### 7.x` 小节），**tasks 只加载目标组的子文件** `tasks/<组号>-<模块名>.md`——**不加载全部子文件，也不重读索引全表**（索引只在 Step 1 解析执行范围时读一次）。动机：多组需求全量加载会把大量与当前任务无关的设计与任务明细塞进上下文，既撑爆上下文窗口又稀释注意力，裁剪到「当前组 + 当前模块小节」才能控制上下文大小、保障编码质量。
+3. **上下文裁剪规则（本流程的核心纪律）**：执行某组时，design.md 的**「详细设计」只读目标模块对应的小节**（按主索引表「模块」列匹配 `### 6.x` 小节），**tasks 只加载目标组的子文件** `tasks/<组号>-<模块名>.md`——**不加载全部子文件，也不重读索引全表**（索引只在 Step 1 解析执行范围时读一次）。动机：多组需求全量加载会把大量与当前任务无关的设计与任务明细塞进上下文，既撑爆上下文窗口又稀释注意力，裁剪到「当前组 + 当前模块小节」才能控制上下文大小、保障编码质量。
 4. **当前项目的规范文档**（按「规范文档解析」结果；解析出则必读，未配置则跳过）与业务文档（可选）。
 5. **相关模块现有代码**——用 Explore agent 或 Grep/Read 摸清同模块既有实现：同类 Controller/Service/Mapper 的写法、可复用的 DTO/VO/枚举/常量/工具类。**新代码风格必须与同模块现有代码一致**（规范文档 + 现有代码双重约束，冲突时以规范文档为准并向用户说明）。
 
@@ -93,7 +103,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 1. 按主索引 `tasks.md` 的「所属项目」列确认该任务所属项目与本地路径，切换到对应项目编码。
 2. 对照 design.md 详细设计确认实现方案（接口路径、字段、流程）。
-3. **优先查找编码提示词技能包（通用约定，有则优先、无则回退）**：编码前先判断当前项目 `.codebuddy/skills/` 下（或工作区 skills 目录）是否存在可用的「编码提示词技能包」，三层判断（缺一即回退到第 5 条，不阻塞）：
+3. **优先查找编码提示词技能包（通用约定，有则优先、无则回退）**：编码前先判断当前项目 `.codebuddy/skills/` 下（或工作区 skills 目录）是否存在可用的「编码提示词技能包」，三层判断（缺一即回退，不阻塞）：
    - **存在**：存在编码提示词技能包（含 `SKILL.md`，如 live-expand 生态的「提示词」）；
    - **启用**：其 frontmatter 无 `disable: true`；
    - **适用**：其面向的生态与当前项目匹配；
@@ -108,13 +118,13 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
    git commit -m "docs: <需求名>-完成任务<组号.层级号.序号>"
    git push origin <config.docRepo.baseBranch>
    ```
-   **状态回写**：**整组完成时**把主索引 `tasks.md` 中该组的状态列改为「已完成」（进行中→已完成）；该组状态还是「未开始」而本组产生了第一个勾选（开始执行该组）时，在完成该任务的那次 commit 中顺带把状态改为「进行中」（未开始→进行中），**同一次 commit 中若主索引该组负责人列为空，一并填为当前 config `branch.author`（认领回填，只填空值，不覆盖已有负责人）**——两次回写均与当次子文件勾选一并 commit + push（不额外增加提交次数）；其余**单个任务完成时不动主索引**，降低多人协作冲突。
+   **状态回写**：**整组完成时**把主索引 `tasks.md` 中该组的状态列改为「已完成」（进行中→已完成）；该组状态还是「未开始」而本组产生了第一个勾选（开始执行该组）时，在完成该任务的那次 commit 中顺带把状态改为「进行中」（未开始→进行中），**同一次 commit 中若主索引该组负责人列为空，一并填为当前 config `branch.author`（认领回填，只填空值，不覆盖已有负责人）**——两次回写均与当次子文件勾选一并 commit + push（不额外增加提交次数）；**涉及主索引回写的那次提交，`git add` 必须同时加入主索引 `tasks.md`**（即 `git add <需求目录>/tasks/<组号>-<模块名>.md <需求目录>/tasks.md`，只加子文件会遗漏主索引、导致状态回写滞留本地不推送）；其余**单个任务完成时不动主索引**，降低多人协作冲突。
 7. 每完成一个层级（或一批强相关任务）后，按下方「编译校验」小节运行编译命令验证，报错立即修复再继续。
 
 ### Step 4: 汇报
 
 - 本次完成的任务序号（三段式）清单 + 涉及的变更文件（按项目分组）。
-- 剩余未完成任务（按各组子文件勾选与主索引状态汇总；联调、自测类任务不由本 skill 执行，如实汇报留待用户/QA）。
+- 剩余未完成任务（按各组子文件勾选与主索引状态汇总；历史残留的联调/人工验证类任务在汇报中注明留待用户/QA，不阻塞组状态回写）。
 - 编码中发现的设计问题（见规则 1）及其处理结果。
 
 ## 执行规则（重要）
@@ -124,33 +134,22 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 3. **不重置完成状态**：已 `- [x]` 的任务保持原样；插入新任务写入所属组的子文件，用点号扩展序号（如 2.1.1 与 2.1.2 之间插入用 2.1.1.1），不打乱既有序号。
 4. **字段与设计对齐**：DTO/VO/枚举的字段名、code 值以 design.md 为准；design.md 与代码现状冲突时以代码现状为准并向用户确认是否改设计。
 5. **不擅自提交业务代码**：本 skill 只写代码和勾选任务，业务项目的 commit 由用户通过 reqsop-commit skill 单独触发；文档仓库的 commit + push 是本 skill 的职责。
-6. **不执行联调/自测任务**：tasks 子文件中前端联调、接口自测类任务保持未勾选，在汇报中列出。
+6. **任务清单不含人工验证类任务**：tasks 子文件不应包含联调/人工验证/自测类任务（由 reqsop-design 侧保证，任务范围仅限 AI 可独立完成的编码工作）；历史子文件若残留此类任务，**不阻塞组状态回写**——组内其余 AI 可执行任务全部完成后，照常把主索引状态回写为「已完成」，并在汇报中注明该类任务留待人工。
 7. **变更最小化**：只改指定任务涉及的代码；不顺手重构、不添加任务之外的功能、不给未改动的代码补注释。
 8. **【复查修复】任务完成后回写 review.md**：任务描述带 `【复查修复|R-xx】` 标记的任务来自 reqsop-review 的定稿回写，执行方式与普通任务完全一致（分支校验、规范重读、编译校验均照常）；区别仅在完成后——除正常勾选推送外，**同步把需求目录 review.md 中对应问题（按 R-xx 编号）的状态改为「已修复」并一并 commit + push 文档仓库**，形成复查支线闭环。全部范围内的【复查修复】任务完成后，提示用户运行 reqsop-review（rpx:review）做增量复审。
 9. **【Bug修复】任务完成后回写 bug.md**：任务描述带 `【Bug修复|D-xx】` 标记的任务来自 reqsop-diagnose 的定案回写，执行方式与普通任务完全一致（分支校验、规范重读、编译校验均照常）；区别仅在完成后——除正常勾选推送外，**同步把需求目录 bug.md 中对应条目（按 D-xx 编号）的状态改为「已修复」、TAPD 同步记「待同步」、并把实际变更文件清单写回该条目的「变更文件」项**，一并 commit + push 文档仓库（TAPD 的评论与状态流转由下次 rpx:diagnose 统一执行）。全部范围内的【Bug修复】任务完成后，提示用户运行 reqsop-diagnose（rpx:diagnose）做 TAPD 回写与增量诊断。
-
-## 编码红线速查
-
-> 以下仅是通用高频红线提醒；完整规范以「规范文档解析」读到的用户指定规范文档为准（未配置规范时仅以下述红线约束）。
-
-- 构造注入：`@RequiredArgsConstructor` + `final` 字段；循环依赖用 `@Lazy`
-- 分层依赖：Controller → Service → Mapper，禁止跨层；Controller 不写业务逻辑
-- 业务方法默认不加 `@Transactional`（多数据源下 `@DS` 失效）；批量写禁用 IService 自带 saveBatch 等，自建 `XxxNew` 方法 + `REQUIRES_NEW` + `@DS`
-- Redis Key / Kafka Topic / 错误码必须常量化，禁止硬编码
-- Controller 入参 `@Valid` + DTO 校验注解；接口加 Swagger 注解
-- 分表操作用现有分表工具，不要自行拼接表名
-- 日期统一 `yyyy-MM-dd HH:mm:ss` + `GMT+8`；比较枚举用 `Objects.equals`
-- private 方法：逻辑太简单（不超过 10 行）的不抽成独立方法，直接内联；仅逻辑复杂或复用多处才抽取
 
 ## 编译校验
 
 - **编译必须通过后才算任务完成**：每完成一个任务/层级后运行编译命令验证，报错立即修复再继续（**仅 Java Maven 项目使用 `mvn compile -DskipTests`；其他项目/框架按实际情况选用对应编译命令**）。
 
+> 具体编码规范（命名、分层、注入方式、异常与日志、事务与批量方法、常量化、校验注解等）由「规范文档解析」读到的用户指定规范文档约束；本 skill 是通用工具，不内置具体编码红线。
+
 ## 需求记忆（memory/）
 
 > **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
 
-本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`（如 `memory/2026-09-17-bryon.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`），不写其他协作者的记忆文件；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的记忆）。
+本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`（如 `memory/2026-09-17-yourname.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`），不写其他协作者的记忆文件；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的记忆）。
 
 - **保存判断（AI 判断，宁缺毋滥）**：本 skill 结束时，对候选信息逐条做「未来决策测试」——**未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？** 答不上「是」就不写。
 - **明确不写（过程性噪音，对未来决策毫无帮助）**：
@@ -178,6 +177,6 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 ## 完成后告知用户
 
 - 已完成任务的位置（对应组子文件中已勾选的三段式序号，整组完成已回写主索引状态列，已推送文档仓库）。
-- 剩余任务清单及归属（哪些需要前端联调、哪些需要自测）。
+- 剩余任务清单（历史残留的联调/人工验证类任务注明留待人工，不影响已回写的组完成状态）。
 - 是否有 design.md 层面的补充/修订（说明已同步推送还是待用户确认）。
 - 提醒：业务代码确认无误后可用 reqsop-commit skill 提交。

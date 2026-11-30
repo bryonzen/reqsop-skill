@@ -1,26 +1,25 @@
-HELP.md
-target/
-.flattened-pom.xml
-!.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
-
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.playwright-cli
-.settings
-.springBeans
-.sts4-cache
+### Node / npm ###
+node_modules/
+*.log
 
 ### IntelliJ IDEA ###
 .idea
 *.iws
 *.iml
 *.ipr
-*.log
+
+### VS Code ###
+.vscode/
+
+### STS / Spring ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+target/
 
 ### NetBeans ###
 /nbproject/private/
@@ -29,25 +28,14 @@ target/
 /nbdist/
 /.nb-gradle/
 build/
-!**/src/main/**/build/
-!**/src/test/**/build/
 
-### VS Code ###
-.vscode/
-logs
+### 工具工作目录 ###
+.playwright-cli
 .playwright-cli/*
+.codebuddy
+.openspec
+openspec
 
 ### macOS ###
 .DS_Store
 ._*
-
-### jrebel ###
-rebel.xml
-jrebel-classpath-15704.jar
-/live-expand-data/jrebel-classpath-47880.jar
-/src/main/java/com/vzan/integral/controller/TestController.java
-
-
-openspec
-.codebuddy
-.openspec

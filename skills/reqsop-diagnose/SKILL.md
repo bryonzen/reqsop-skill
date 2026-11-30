@@ -1,6 +1,6 @@
 ---
 name: reqsop-diagnose
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程第六步——提测后缺陷诊断与定案：基于 TAPD 拉取需求关联的待解决/重新打开 Bug（支持需求链接、单个 Bug 链接或不带链接按需求 README 的 TAPD ID 拉取），以 reqsop 文档（design.md / tasks.md / 变更文件清单）为修复边界基准，把 Bug 三分类（✅范围内待修复 / ⚠️需业务确认 / ❌范围外），按三分类批量定案后回写 bug.md 与 tasks（插入【Bug修复】任务）再走 reqsop-apply 执行修复编码；修复完成后再次运行时先同步 TAPD（已修复 Bug 评论+流转已解决，处理人由 TAPD 工作流规则决定，不改动）、再增量拉取新报 Bug，支持多轮循环；范围外 Bug 只评论建议不修复不流转。本 skill 不修改业务代码。当用户说 rpx:diagnose、诊断 bug、分析 bug、TAPD bug 定案、修复需求下的 bug、拉取 bug 清单等时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程第六步——提测后缺陷诊断与定案：基于 TAPD 拉取需求关联的待解决/重新打开 Bug（支持需求链接、单个 Bug 链接或不带链接按需求 README 的 TAPD ID 拉取），以 reqsop 文档（design.md / tasks.md / 变更文件清单）为修复边界基准，把 Bug 三分类（✅范围内待修复 / ⚠️需业务确认 / ❌范围外），定案前先推送 bug.md（确认弹窗只写简短描述，详细分析引导用户查看文档）、按三分类批量定案后回写 bug.md 与 tasks（插入【Bug修复】任务）再走 reqsop-apply 执行修复编码；修复完成后再次运行时先同步 TAPD（已修复 Bug 评论+流转已解决，处理人由 TAPD 工作流规则决定，不改动）、再增量拉取新报 Bug，支持多轮循环；范围外 Bug 只评论建议不修复不流转。本 skill 不修改业务代码。当用户说 rpx:diagnose、诊断 bug、分析 bug、TAPD bug 定案、修复需求下的 bug、拉取 bug 清单等时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,DeferExecuteTool
 ---
 
@@ -17,19 +17,29 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**按以下固定顺序查找，命中即停**——只对下列固定路径直接读取，**禁止用 Glob / grep / find / 递归遍历等方式搜索配置文件**（「当前项目根」指当前正在操作的项目目录）：
-  1. 当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`（**项目级，优先**）；
-  2. 当前项目根 `reqsop/reqsop-config.yaml`；
-  3. `~/.codebuddy/reqsop/reqsop-config.yaml`（CodeBuddy 全局）；
-  4. `~/.claude/reqsop/reqsop-config.yaml`（Claude Code 全局）。
-  同一会话内已读取过 config 则**直接复用**，不重复读取。全部未命中时才提示用户按上述任一位置创建 `reqsop-config.yaml`（内容参考 skill 仓库根目录的 `reqsop-config.template.yaml`）并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
+  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
+  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
+  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
+     - bash/zsh：
+     ```bash
+     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+     ```
+     - Windows PowerShell：
+     ```powershell
+     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
+     ```
+  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
+ 5. **兼容旧路径**（仅当前 4 步均未命中时尝试）：当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`、`reqsop/reqsop-config.yaml`，以及全局 `~/.codebuddy/reqsop/reqsop-config.yaml`、`~/.claude/reqsop/reqsop-config.yaml`；命中即用，**禁止用 Glob / grep / find / 递归遍历搜索配置文件**。
+
+  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：文档仓库路径/远程/主分支（`docRepo`）、工作区根目录（`workspace.root`）、author（`branch.author`）、编码规范配置（`spec.common`）、TAPD 开关（`tapd.enabled`）、需求记忆开关（`docRepo.autoMemory`）。
 - `tapd.enabled=false` 时**本 skill 无法工作**（拉取与回写 Bug 均依赖 TAPD MCP），提示用户在 config 开启后再运行。
 - TAPD 工具经 ToolSearch + DeferExecuteTool 加载使用（`get_stories_or_tasks`、`get_related_bugs`、`get_bug`、`create_comments`、`update_bug`、`get_entity_relations`、`get_entity_attachments`、`get_image`、`get_workflows_status_map`、`get_workflows_all_transitions`、`get_workitem_types`、`get_entity_custom_fields` 等）。开始前确认 TAPD 连接器已连接（未连接时提示用户在连接器管理页面连接 tapd 并 Trust）。
 
 ## 输入与前置条件
 
-- **需求文档仓库**：本地路径取 config `docRepo.localPath`，需求目录 `yyyyMM/{author}/<需求名>/`（author 取 config `branch.author`；兼容旧结构 `yyyyMM/<需求名>/`），必须存在 design.md 和 tasks.md。路径不存在时提示用户按 config 远程地址 clone。
+- **需求文档仓库**：本地路径取 config `docRepo.localPath`，需求目录 `yyyyMM/{author}/<需求名>/`（author 取 config `branch.author`），必须存在 design.md 和 tasks.md。路径不存在时提示用户按 config 远程地址 clone。
 - **输入方式（三选一，AI 自动识别）**：
 
   | 输入 | 示例 | 行为 |
@@ -67,13 +77,9 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 
 扫描 bug.md 中「状态 = 已修复」且「TAPD 同步 = 待同步」的条目，逐个执行回写（这两类写操作是本 skill 对 TAPD 的**全部**修复类动作）：
 
-1. **添加修复评论**：
+1. **添加修复评论**（TAPD 评论按富文本渲染，段落间用 `<br><br>`、段内逐条用 `<br>` 分隔，禁止整段一行）：
    ```
-   【已修复】
-   问题分析：<bug.md 中的分析>
-   修复方案：<bug.md 中的方案>
-   修改文件：<apply 回写的变更文件清单>
-   请验证修复效果。
+   【已修复】<br>问题分析：<bug.md 中的分析，多环节逐行><br><br>修复方案：<bug.md 中的方案，多步骤逐行><br><br>修改文件：<apply 回写的变更文件清单><br><br>请验证修复效果。
    ```
 2. **流转状态为「已解决」**：调用 `update_bug` 的状态流转（状态英文名先经 `get_workflows_status_map` 确认，流转失败按 `get_workflows_all_transitions` 找可达路径，仍失败则在评论中注明并保持原状态）。**不调用 update_bug 修改 current_owner 或其他任何字段**——流转后的处理人由 TAPD 工作流规则自动决定。
 3. 回写 bug.md：该条目「TAPD 同步」改为「已同步」。
@@ -101,17 +107,18 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 ### Step 6: 生成/更新 bug.md 与定案
 
 - **首轮**：按 `references/bug-template.md` 生成 `<需求目录>/bug.md`，并在 README.md「文档索引 → 生成文档」追加一行 `- 缺陷诊断：[bug.md](bug.md)`。
-- **续轮**：用 Edit 增量更新——新增 Bug 接续编号（D-00x）、更新状态、追加本轮记录；**「用户补充」章节与已忽略 Bug 的理由必须完整保留**。
-- **三分类批量定案**（不逐条询问）：汇总汇报分类结果后，用 AskUserQuestion 分批确认——✅ 清单一次确认（可剔除个别）、❌ 清单一次确认（可改判）、⚠️ 清单逐条确认；**用户也可直接手改 bug.md 后说「继续」**（手改结果视为最终决定，套件惯例）。
-- 忽略某 Bug 必须留理由；已忽略的 Bug 跨轮粘性——后续诊断不得重新提出（除非用户主动翻案）。
-- **立即 commit + push**（无需用户确认）：
+- **续轮**：用 Edit 增量更新——新增 Bug 接续编号（D-00x）、更新状态、本轮记录**插入「三、诊断轮次记录」节最前（倒序，最新一轮紧跟节标题）**；**「用户补充」章节与已忽略 Bug 的理由必须完整保留**。
+- **先推送再定案（顺序铁律）**：生成/更新 bug.md 后、**拉起定案确认弹窗之前**，立即 commit + push（无需用户确认）：
   ```bash
   cd <config.docRepo.localPath>
   git add <需求目录>/bug.md <需求目录>/README.md
-  git commit -m "docs: <需求名>-缺陷诊断定案（第 N 轮）"
+  git commit -m "docs: <需求名>-缺陷诊断分析（第 N 轮）"
   git push origin <config.docRepo.baseBranch>
   ```
-  push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
+  push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。这样做的目的：弹窗内对 Bug 的描述必然简短，用户确认时若没理解，可直接打开（远程或本地的）bug.md 对应条目查看完整描述、截图线索、判定依据与建议方案后再拍板。
+- **三分类批量定案**（不逐条询问）：汇总汇报分类结果后，用 AskUserQuestion 分批确认——✅ 清单一次确认（可剔除个别）、❌ 清单一次确认（可改判）、⚠️ 清单逐条确认；弹窗内条目只写「Bug 标题 + 一句话判定依据」，并在弹窗描述中提示「详细分析见 bug.md 对应 D-00x 条目」；**用户也可直接手改 bug.md 后说「继续」**（手改结果视为最终决定，套件惯例）。
+- 忽略某 Bug 必须留理由；已忽略的 Bug 跨轮粘性——后续诊断不得重新提出（除非用户主动翻案）。
+- **定案后回写并再次 commit + push**：用户确认完成后，把定案结果（改判、剔除、忽略理由）写回 bug.md，再按上方同样命令二次 commit + push（commit message 用 `docs: <需求名>-缺陷诊断定案（第 N 轮）`），然后才进入 Step 7 回写 tasks。
 
 ### Step 7: 定案回写与执行指引
 
@@ -129,6 +136,8 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 5. **范围克制**：只诊断与当前需求关联的 Bug；不在诊断中扩散审查范围（那是 rpx:review 的事）。
 6. **报告有据**：每个分类判定写明依据出处；无法给出依据的疑虑写入本轮记录备查。
 7. **范围外不动手也不强行闭环**：❌ Bug 评论建议后即完成，不等待、不追问、不改状态。
+8. **排版基线**：bug.md 排版遵循套件 README「文档排版基线」——定案依据/问题分析/修复方案/建议方向等长单元格用 `<br>` 分行、行首「<短语>：」引导语加粗、轮次记录倒序、bullet 一事一条；**续轮更新时必须保留既有排版，不得把既有分行内容合并成整段**。
+9. **敏感信息脱敏（强制）**：bug.md 与 TAPD 评论涉及秘钥、密码、token、手机号、身份证号、邮箱、内网 IP、账号等敏感信息时**必须先脱敏再写入**（秘钥/密码只写引用方式不写明文；个人标识打码如 `138****5678`；示例值用明显的假数据）。文档仓库会推送远端，明文敏感信息一旦入库即泄露。
 
 ## 需求记忆（memory/）
 

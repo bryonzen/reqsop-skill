@@ -1,6 +1,6 @@
 ---
 name: reqsop-recover
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md、review.md 审查报告、bug.md 缺陷诊断、memory/ 下的跨会话记忆），把该需求从 reqsop-explore 到 reqsop-apply / reqsop-review 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose / rpx:merge 等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md、review.md 审查报告、bug.md 缺陷诊断、memory/ 下的跨会话记忆；不读取 merge.md 合并记录），把该需求从 reqsop-explore 到 reqsop-apply / reqsop-review 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。
 allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 ---
 
@@ -10,12 +10,22 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**按以下固定顺序查找，命中即停**——只对下列固定路径直接读取，**禁止用 Glob / grep / find / 递归遍历等方式搜索配置文件**（「当前项目根」指当前正在操作的项目目录）：
-  1. 当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`（**项目级，优先**）；
-  2. 当前项目根 `reqsop/reqsop-config.yaml`；
-  3. `~/.codebuddy/reqsop/reqsop-config.yaml`（CodeBuddy 全局）；
-  4. `~/.claude/reqsop/reqsop-config.yaml`（Claude Code 全局）。
-  同一会话内已读取过 config 则**直接复用**，不重复读取。全部未命中时才提示用户按上述任一位置创建 `reqsop-config.yaml`（内容参考 skill 仓库根目录的 `reqsop-config.template.yaml`）并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
+  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
+  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
+  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
+     - bash/zsh：
+     ```bash
+     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+     ```
+     - Windows PowerShell：
+     ```powershell
+     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
+     ```
+  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
+ 5. **兼容旧路径**（仅当前 4 步均未命中时尝试）：当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`、`reqsop/reqsop-config.yaml`，以及全局 `~/.codebuddy/reqsop/reqsop-config.yaml`、`~/.claude/reqsop/reqsop-config.yaml`；命中即用，**禁止用 Glob / grep / find / 递归遍历搜索配置文件**。
+
+  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 - 本文档中的「文档仓库本地路径 / 远程地址 / 主分支」均取自 config `docRepo.localPath` / `docRepo.remote` / `docRepo.baseBranch`。
 
 ## 文档仓库
@@ -27,12 +37,14 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 ### Step 1: 定位需求目录
 
 - 开始前 `git pull --rebase origin <config.docRepo.baseBranch>` 同步最新。
-- 用户给的是完整目录（如 `202609/zengbin/惠康-游戏迭代`）则直接使用；只给需求名则在仓库中检索匹配的 `*/*/<需求名>` 与 `*/<需求名>` 目录（新结构为 `yyyyMM/{author}/需求名/`，author 取 config `branch.author`；旧结构无 author 段；可用 `ls` 或 Glob）；匹配到多个时列出让用户选择。
+- 用户给的是完整目录（如 `202609/yourname/会员积分商城`）则直接使用；只给需求名则在仓库中检索匹配的 `yyyyMM/{author}/<需求名>` 目录（author 取 config `branch.author`；可用 `ls` 或 Glob）；匹配到多个时列出让用户选择。
 - 未找到目录时告知用户，并提示：新需求请走 reqsop-explore / reqsop-design。
 
 ### Step 2: 加载全部文档
 
 读取需求目录下的全部文档（存在哪份读哪份，缺失的注明；review.md 为复查报告，进行过 rpx:review 的需求才有）：
+
+> **不读取 merge.md**：合并记录由 reqsop-merge（rpx:merge）自己按需续并加载，恢复会话不读取它，以减少会话内容；用户要做合并时直接运行 rpx:merge 即可。
 
 | 文档 | 加载重点 |
 |------|---------|
@@ -43,8 +55,6 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 | `apidoc-backend.md` | 对外接口、Kafka 对接、外部依赖 |
 | `review.md`（存在时） | 审查报告：问题清单与各级别状态（采纳/忽略/已修复）、忽略理由、「用户补充」章节——进行复查支线（修复/复审）时的进度事实 |
 | `bug.md`（存在时） | 缺陷诊断定案：Bug 三分类与状态（待修复/需确认/范围外/已修复/已复现）、TAPD 同步状态、「用户补充」章节——进行缺陷支线（修复/TAPD 回写/续诊）时的进度事实 |
-
-> **旧文件名兼容**：历史需求目录中的对接文档可能仍用旧中文名 `前端对接文档.md` / `后端对接文档.md`——`apidoc-frontend.md` / `apidoc-backend.md` 不存在时按旧文件名读取（两者都存在时以新文件名为准）；文档更新/联动时统一写新文件名，不主动重命名旧文件。
 
 同时读取需求目录 `memory/` 下的跨会话记忆文件（读 `memory/*.md` **全部**，文件名格式 `YYYY-MM-DD-<作者>.md`，按日期倒序读，重点读最近几天的，**含其他协作者的记忆文件**；**先判断 config `docRepo.autoMemory`（默认 true，未配置即视为开启），为 false 时跳过读取**）。记忆内容是与五份文档互补的跨会话沉淀（关键决策理由、用户纠正/约束、踩坑结论、遗留待办等），**与 design.md「用户补充」同属最高优先级**，加载后必须纳入后续决策。
 
@@ -63,7 +73,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 **设计方案要点**：<核心架构/关键决策，含「用户补充」中的约束>
 **任务进度**：
   - 已完成：<所属项目 | 组/模块及其三段式序号列表>
-  - 待办：<所属项目 | 组/模块及其三段式序号列表>（其中联调/自测类：<列表>）
+  - 待办：<所属项目 | 组/模块及其三段式序号列表>（历史残留的联调/人工验证类任务单列注明，不阻塞 rpx:apply 完成状态回写；无则不写）
 **上线清单要点**：<发版项目/DDL/配置的关键项>
 **对接约定要点**：<前后端对接的关键约定>
 **跨会话记忆要点**：<memory/ 中未反映在五份文档里的关键决策/约束/待办；无记忆文件或无可补充内容时写「无」>
@@ -83,6 +93,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
   | 新增开发任务 | tasks/ 组子文件（三段式序号，点号扩展） |
   | 业务规则/约束变化 | design.md（「用户补充」由用户手写，其余章节可更新） |
 - **修 bug** → 提测后的 TAPD 缺陷走 reqsop-diagnose（rpx:diagnose，已有 bug.md 时自动续轮）；零散修复（不走 TAPD）时定位问题后：若是设计缺陷，先更新 design.md 相关章节再修复；修复涉及接口/行为变化时同步对应对接文档。
+- **合并分支** → 运行 reqsop-merge（rpx:merge，如 `rpx:merge dev 推送`）；合并进度以需求目录 merge.md 为准（恢复会话不加载它，由 merge skill 自行续并）。
 
 **任何文档更新后立即 commit + push（无需用户确认）**：
 

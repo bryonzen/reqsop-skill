@@ -15,12 +15,22 @@ allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**按以下固定顺序查找，命中即停**——只对下列固定路径直接读取，**禁止用 Glob / grep / find / 递归遍历等方式搜索配置文件**（「当前项目根」指当前正在操作的项目目录）：
-  1. 当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`（**项目级，优先**）；
-  2. 当前项目根 `reqsop/reqsop-config.yaml`；
-  3. `~/.codebuddy/reqsop/reqsop-config.yaml`（CodeBuddy 全局）；
-  4. `~/.claude/reqsop/reqsop-config.yaml`（Claude Code 全局）。
-  同一会话内已读取过 config 则**直接复用**，不重复读取。全部未命中时才提示用户按上述任一位置创建 `reqsop-config.yaml`（内容参考 skill 仓库根目录的 `reqsop-config.template.yaml`）并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
+  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
+  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
+  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
+     - bash/zsh：
+     ```bash
+     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+     ```
+     - Windows PowerShell：
+     ```powershell
+     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
+     ```
+  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
+ 5. **兼容旧路径**（仅当前 4 步均未命中时尝试）：当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`、`reqsop/reqsop-config.yaml`，以及全局 `~/.codebuddy/reqsop/reqsop-config.yaml`、`~/.claude/reqsop/reqsop-config.yaml`；命中即用，**禁止用 Glob / grep / find / 递归遍历搜索配置文件**。
+
+  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：
   - **需求文档仓库本地路径**：config `docRepo.localPath`；
   - **分支命名模板**：config `branch.namingTemplate`（用于从分支名解析需求名片段）；
@@ -74,7 +84,7 @@ git branch --show-current
    - **分支名匹配**：当前分支名（去掉括号内备注后）出现在该 README「上线清单 → 发版项目」表格的「分支」列中，即视为匹配该需求；命中的 README.md 即对应需求；
    - **需求名片段匹配**：分支名中按 config `branch.namingTemplate` 解析出的需求名部分与需求目录名 / README 一级标题一致（或为其去掉类型前缀【】后的名称），也可匹配；
    - 匹配到需求目录后，从该 README 中提取：
-     - **需求名称**：取该 README 一级标题；**超过 20 个字符时提取概要**——先去掉【】等类型前缀与「+」连接的前缀段（如 `【小蛋+惠康】【游戏】`、`[微赞+星享]`），仍超长则截取前 20 个字符；
+     - **需求名称**：取该 README 一级标题；**超过 20 个字符时提取概要**——先去掉【】等类型前缀与「+」连接的前缀段（如 `【电商+会员】【游戏】`、`[商城+营销]`），仍超长则截取前 20 个字符；
      - **需求ID**（仅 TAPD enabled 且简介开头有 `TAPD 需求 ID：<完整ID>` 时）：使用 TAPD 短 ID——完整 ID 去掉前 11 位并去前导 0（如 `1001234567000123456` → `123456`，commit 中写 `#123456`；TAPD 全局 ID 结构统一，该规则通用）；无 TAPD ID 则只匹配名称；
    - 匹配多个需求目录时（同一分支出现在多个 README），以目录名/需求名与分支名最相近者为准，仍有歧义则向用户确认。
 3. **历史提交推断**：仓库搜索也未命中 → 从当前分支提交的历史信息进行推断，必须是在当前分支提交的 commit，而不是其他分支提交的。
@@ -152,10 +162,10 @@ git commit -m "<生成的message>"
 4. type 已指定为 `feat`
 5. 生成: `feat: 登录页重构 #12345-增加登录功能`
 
-用户说 "提交代码「惠康-游戏迭代」，修复了xx问题"，当前在 master 分支：
+用户说 "提交代码「会员积分商城」，修复了xx问题"，当前在 master 分支：
 1. 用户指定需求名称 → 匹配到该需求 README
-2. 分支校验 → 当前分支 master ≠ README 记录的功能分支 `zengbin/feature_20260901_惠康游戏迭代` → AskUserQuestion 询问
-3. 用户选择切换 → `git checkout zengbin/feature_20260901_惠康游戏迭代`（工作区变更自动带到目标分支），继续提交流程
+2. 分支校验 → 当前分支 master ≠ README 记录的功能分支 `yourname/feature_20260901_会员积分商城` → AskUserQuestion 询问
+3. 用户选择切换 → `git checkout yourname/feature_20260901_会员积分商城`（工作区变更自动带到目标分支），继续提交流程
 
 用户说 "提交代码 #1205723，修复了空指针异常"：
 1. 获取分支名 → `fix/nullpointer-fix`
@@ -187,7 +197,7 @@ git commit -m "<生成的message>"
 
 > **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
 
-本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`（如 `memory/2026-09-17-bryon.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`），不写其他协作者的记忆文件；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的记忆）。
+本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`（如 `memory/2026-09-17-yourname.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`），不写其他协作者的记忆文件；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的记忆）。
 
 - **保存判断（AI 判断，宁缺毋滥）**：提交完成后，对候选信息逐条做「未来决策测试」——**未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？** 答不上「是」就不写。纯机械提交（无决策、无新约束、无踩坑）通常不写。
 - **明确不写（过程性噪音，对未来决策毫无帮助）**：

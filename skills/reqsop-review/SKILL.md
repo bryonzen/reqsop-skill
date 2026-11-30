@@ -1,6 +1,6 @@
 ---
 name: reqsop-review
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:review / rpx:recover / rpx:commit / rpx:diagnose等写法时即匹配对应 skill）。需求开发流程第四步——复查（编码之后、提交之前的质量关卡）：重新读取需求文档审查实际编码是否符合需求（design.md/PRD/tasks 勾选与实际代码三方对照）、重新读取规范文档审查 SQL 与代码是否符合规范，并审查代码隐患（正确性 bug、边界、并发、幂等、性能、安全、数据一致性、上线清单完备性、兼容与回滚），产出 review.md 审查报告到需求目录并索引进 README。问题分级（🔴阻断/🟡严重/🟢建议）、逐条采纳或忽略（忽略须留理由且跨轮粘性）、附修复方案并在 review.md 内多轮迭代定稿；定稿后回写 design.md 与 tasks（插入【复查修复】任务）再走 reqsop-apply 执行修复；复审为增量模式（只验证已修复项+扫描增量代码）。review.md 持久化于需求文档仓库，跨会话自动续审。当用户说 rpx:review、复查/审查代码、code review、检查编码是否符合需求、复审上次的审查报告时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程第四步——复查（编码之后、提交之前的质量关卡）：重新读取需求文档审查实际编码是否符合需求（design.md/PRD/tasks 勾选与实际代码三方对照）、重新读取规范文档审查 SQL 与代码是否符合规范，并审查代码隐患（正确性 bug、边界、并发、幂等、性能、安全、数据一致性、上线清单完备性、兼容与回滚），产出 review.md 审查报告到需求目录并索引进 README。问题分级（🔴阻断/🟡严重/🟢建议）、逐条采纳或忽略（忽略须留理由且跨轮粘性）、附修复方案并在 review.md 内多轮迭代定稿；定稿后回写 design.md 与 tasks（插入【复查修复】任务）再走 reqsop-apply 执行修复；复审为增量模式（只验证已修复项+扫描增量代码）。review.md 持久化于需求文档仓库，跨会话自动续审。当用户说 rpx:review、复查/审查代码、code review、检查编码是否符合需求、复审上次的审查报告时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion
 ---
 
@@ -16,17 +16,27 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**按以下固定顺序查找，命中即停**——只对下列固定路径直接读取，**禁止用 Glob / grep / find / 递归遍历等方式搜索配置文件**（「当前项目根」指当前正在操作的项目目录）：
-  1. 当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`（**项目级，优先**）；
-  2. 当前项目根 `reqsop/reqsop-config.yaml`；
-  3. `~/.codebuddy/reqsop/reqsop-config.yaml`（CodeBuddy 全局）；
-  4. `~/.claude/reqsop/reqsop-config.yaml`（Claude Code 全局）。
-  同一会话内已读取过 config 则**直接复用**，不重复读取。全部未命中时才提示用户按上述任一位置创建 `reqsop-config.yaml`（内容参考 skill 仓库根目录的 `reqsop-config.template.yaml`）并填写，**未配置前不得继续**。
+- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
+  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
+  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
+  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
+     - bash/zsh：
+     ```bash
+     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+     ```
+     - Windows PowerShell：
+     ```powershell
+     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
+     ```
+  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
+ 5. **兼容旧路径**（仅当前 4 步均未命中时尝试）：当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`、`reqsop/reqsop-config.yaml`，以及全局 `~/.codebuddy/reqsop/reqsop-config.yaml`、`~/.claude/reqsop/reqsop-config.yaml`；命中即用，**禁止用 Glob / grep / find / 递归遍历搜索配置文件**。
+
+  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：文档仓库路径/远程/主分支（`docRepo`）、工作区根目录（`workspace.root`）、author（`branch.author`）、编码规范配置（`spec.common`）、需求记忆开关（`docRepo.autoMemory`）。
 
 ## 输入与前置条件
 
-- **需求文档仓库**：本地路径取 config `docRepo.localPath`，需求目录 `yyyyMM/{author}/<需求名>/`（author 取 config `branch.author`；兼容旧结构 `yyyyMM/<需求名>/`），必须存在 design.md 和 tasks.md；缺失则提示先运行 reqsop-design。路径不存在时提示用户按 config 远程地址 clone。
+- **需求文档仓库**：本地路径取 config `docRepo.localPath`，需求目录 `yyyyMM/{author}/<需求名>/`（author 取 config `branch.author`），必须存在 design.md 和 tasks.md；缺失则提示先运行 reqsop-design。路径不存在时提示用户按 config 远程地址 clone。
 - **编码规范（用户指定则必读）**：解析规则与 reqsop-apply 完全一致（项目级 `<项目>/reqsop/config.yaml` 的 `specification` → 工作区通用级 config `spec.common` 前缀匹配，命中即停；支持本地路径与 http(s) 网络地址；均未命中则不读，仅提示该项目未配置规范）。解析出规范文档的项目，**审查前必须完整读一遍**（多项目各读各的，即使之前读过也要重读）。
 - **业务文档（可选）**：涉及不熟悉的业务域时按需阅读。
 
@@ -83,7 +93,7 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
 ### Step 4: 生成/更新 review.md
 
 - **首审**：按 `references/review-template.md` 生成 `<需求目录>/review.md`（四章：审查结论总览 / 问题清单 / 复审记录 / 用户补充），**并同步在 README.md「文档索引 → 生成文档」追加一行** `- 审查报告：[review.md](review.md)`（用户已修订的 README 内容保留）。
-- **续审**：用 Edit 更新——追加本轮复审记录、更新问题状态、新增问题接续编号；**「用户补充」章节与已忽略问题的理由必须完整保留**；README 索引行已存在则不动。
+- **续审**：用 Edit 更新——本轮复审记录**插入「复审记录」节最前（倒序，最新一轮紧跟节标题）**、更新问题状态、新增问题接续编号；**「用户补充」章节与已忽略问题的理由必须完整保留**；README 索引行已存在则不动。
 - **立即 commit + push**（无需用户确认）：
   ```bash
   cd <config.docRepo.localPath>
@@ -131,6 +141,8 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
 5. **立即推送**：review.md 与回写文档的每次变更立即 commit + push 文档仓库，不攒批、不询问。
 6. **报告有据**：每个问题必须写明依据出处（design 章节/PRD/规范条款/文件行号）；无法给出依据的疑虑写进「复审记录」备查，不进问题清单。
 7. **范围克制**：默认只查自己负责的模块；🟢 建议只针对本次变更代码；不借审查扩散重构范围。
+8. **排版基线**：review.md 排版遵循套件 README「文档排版基线」——问题描述/修复方案/影响范围等长单元格用 `<br>` 分行、行首「<短语>：」引导语加粗、轮次记录倒序、bullet 一事一条；**续审更新时必须保留既有排版，不得把既有分行内容合并成整段**。
+9. **敏感信息脱敏（强制）**：review.md 涉及秘钥、密码、token、手机号、身份证号、邮箱、内网 IP、账号等敏感信息时**必须先脱敏再写入**（秘钥/密码只写引用方式不写明文；个人标识打码如 `138****5678`；示例值用明显的假数据）。文档仓库会推送远端，明文敏感信息一旦入库即泄露。
 
 ## 需求记忆（memory/）
 

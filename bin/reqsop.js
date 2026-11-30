@@ -4,13 +4,16 @@
  *
  * 用法：
  *   reqsop init                 安装 skills / 命令别名 / 生成环境配置（默认命令）
- *   reqsop uninstall [--purge]  卸载 reqsop-* skills 与 /rpx 命令别名（--purge 连配置目录一起删除）
+ *   reqsop config [dir] [--cat] 输出 dir（缺省当前目录）生效的配置文件路径；--cat 同时输出内容
+ *   reqsop uninstall            卸载 reqsop-* skills 与 /rpx 命令别名
  *
  * 可选环境变量：
- *   REQSOP_TARGET   安装目标：codebuddy / claude / 自定义 skills 目录绝对路径（缺省时交互选择）
+ *   REQSOP_TARGET   安装目标：codebuddy / claude / workbuddy / codex / dsh（或 deepseek）/ 自定义 skills 目录绝对路径（缺省时交互选择）
+ *   REQSOP_CONFIG   显式指定配置文件路径（各 skill 读取配置时优先使用，调试用）
  *
- * 安装方式（npm）：
- *   npm install -g git+https://git-vz.flycat.tech/skills/reqsop-skill.git
+ * 安装方式（npm，GitHub 主地址 / flycat 备用地址）：
+ *   npm install -g git+https://github.com/bryonzen/reqsop-skill.git
+ *   npm install -g git+https://git.flycat.tech/bryonz/reqsop-skill.git
  *   reqsop init
  */
 
@@ -25,6 +28,9 @@ const PKG_ROOT = path.resolve(__dirname, '..');
 const SKILLS_SRC = path.join(PKG_ROOT, 'skills');
 const COMMANDS_SRC = path.join(PKG_ROOT, 'commands', 'rpx');
 const TEMPLATE_FILE = path.join(PKG_ROOT, 'reqsop-config.template.yaml');
+// 公共配置目录（与 agent 产品无关，所有产品共用；Windows 下 os.homedir() 即用户目录）
+const CONFIG_DIR = path.join(os.homedir(), '.reqsop');
+const COMMON_CONFIG_FILE = path.join(CONFIG_DIR, 'reqsop-config.yaml');
 
 // ---------- 基础工具 ----------
 const C = { g: (s) => `\x1b[32m${s}\x1b[0m`, y: (s) => `\x1b[33m${s}\x1b[0m`, r: (s) => `\x1b[31m${s}\x1b[0m` };
@@ -78,6 +84,9 @@ function resolveTarget(explicit) {
     const t = explicit.toLowerCase();
     if (t === 'codebuddy') return path.join(os.homedir(), '.codebuddy', 'skills');
     if (t === 'claude') return path.join(os.homedir(), '.claude', 'skills');
+    if (t === 'workbuddy') return path.join(os.homedir(), '.workbuddy', 'skills');
+    if (t === 'codex') return path.join(os.homedir(), '.codex', 'skills');
+    if (t === 'dsh' || t === 'deepseek') return path.join(os.homedir(), '.dsh', 'skills');
     return path.resolve(explicit);
   }
   return null; // 待交互选择
@@ -87,10 +96,16 @@ async function chooseTarget() {
   log('请选择安装目标产品：');
   log('  1) CodeBuddy Code (~/.codebuddy/skills)');
   log('  2) Claude Code (~/.claude/skills)');
-  log('  3) 自定义目录');
+  log('  3) WorkBuddy (~/.workbuddy/skills)');
+  log('  4) Codex (~/.codex/skills)');
+  log('  5) DeepSeek Harness (~/.dsh/skills)');
+  log('  6) 自定义目录');
   const choice = (await ask('输入序号', '1')) || '1';
   if (choice === '2') return path.join(os.homedir(), '.claude', 'skills');
-  if (choice === '3') {
+  if (choice === '3') return path.join(os.homedir(), '.workbuddy', 'skills');
+  if (choice === '4') return path.join(os.homedir(), '.codex', 'skills');
+  if (choice === '5') return path.join(os.homedir(), '.dsh', 'skills');
+  if (choice === '6') {
     const dir = await ask('输入 skills 安装目录（绝对路径）');
     if (!dir) { log(C.r('错误：目录不能为空')); process.exit(1); }
     return path.resolve(dir);
@@ -159,6 +174,25 @@ async function configureConfig(configFile, backupFile) {
   fs.writeFileSync(`${configFile}.hash`, md5File(TEMPLATE_FILE), 'utf8');
 }
 
+// ---------- 配置查找（供 reqsop config 子命令使用） ----------
+// 从 startDir 逐级向上查找项目级配置 .reqsop/reqsop-config.yaml（越近优先级越高），查找到文件系统根为止；
+// 找不到返回 null（调用方回落公共配置 ~/.reqsop/reqsop-config.yaml）
+function findProjectConfig(startDir) {
+  let d = path.resolve(startDir);
+  const root = path.parse(d).root;
+  for (;;) {
+    const candidate = path.join(d, '.reqsop', 'reqsop-config.yaml');
+    if (fs.existsSync(candidate)) return candidate;
+    if (d === root) return null;
+    d = path.dirname(d);
+  }
+}
+
+function resolveConfigFile(startDir) {
+  if (process.env.REQSOP_CONFIG) return path.resolve(process.env.REQSOP_CONFIG);
+  return findProjectConfig(startDir) || COMMON_CONFIG_FILE;
+}
+
 // ---------- init ----------
 async function cmdInit() {
   if (!fs.existsSync(SKILLS_SRC) || !fs.existsSync(TEMPLATE_FILE)) {
@@ -193,9 +227,9 @@ async function cmdInit() {
     log(`  已安装：${cmdList}`);
   }
 
-  // 生成环境配置（仅模板变化时备份重置）
-  const configDir = path.join(path.dirname(target), 'reqsop');
-  const configFile = path.join(configDir, 'reqsop-config.yaml');
+  // 生成环境配置（仅模板变化时备份重置；配置与产品解耦，统一放公共目录 ~/.reqsop/）
+  const configDir = CONFIG_DIR;
+  const configFile = COMMON_CONFIG_FILE;
   const hashFile = `${configFile}.hash`;
   const fingerprint = md5File(TEMPLATE_FILE);
   fs.mkdirSync(configDir, { recursive: true });
@@ -214,10 +248,6 @@ async function cmdInit() {
       log(`已安装新配置并完成交互填入（原配置备份：${backup}，实际值可从备份参考）`);
     }
   } else {
-    const oldMd = path.join(configDir, 'reqsop-config.md');
-    if (fs.existsSync(oldMd)) {
-      log(C.y(`检测到旧版配置 ${oldMd}：配置格式已升级为 YAML（reqsop-config.yaml），旧文件保留原处，确认迁移完成后可手动删除。`));
-    }
     await configureConfig(configFile, null);
     log(`环境配置已生成：${configFile}（[待填写] 项可随时编辑补全）`);
   }
@@ -225,18 +255,57 @@ async function cmdInit() {
   log(C.g('安装完成。'));
 }
 
+// ---------- config ----------
+async function cmdConfig() {
+  const args = process.argv.slice(3);
+  const cat = args.includes('--cat');
+  const dirArg = args.find((a) => !a.startsWith('--'));
+  const startDir = dirArg ? path.resolve(dirArg) : process.cwd();
+
+  const projectConfig = findProjectConfig(startDir);
+  const effective = process.env.REQSOP_CONFIG
+    ? path.resolve(process.env.REQSOP_CONFIG)
+    : (projectConfig || COMMON_CONFIG_FILE);
+
+  if (projectConfig) log(`项目级配置（整体替代公共配置）：${projectConfig}`);
+  log(`生效配置文件：${effective}${process.env.REQSOP_CONFIG ? '（REQSOP_CONFIG 指定）' : ''}`);
+  if (cat) {
+    if (!fs.existsSync(effective)) {
+      log(C.r(`错误：配置文件不存在：${effective}（可运行 reqsop init 生成，或复制 reqsop-config.template.yaml）`));
+      process.exit(1);
+    }
+    process.stdout.write(fs.readFileSync(effective, 'utf8'));
+  }
+}
+
 // ---------- uninstall ----------
 async function cmdUninstall() {
-  const purge = process.argv.includes('--purge');
   let target = resolveTarget(process.env.REQSOP_TARGET);
   if (!target) {
     log('请选择卸载目标产品：');
     log('  1) CodeBuddy Code (~/.codebuddy/skills)');
     log('  2) Claude Code (~/.claude/skills)');
+    log('  3) WorkBuddy (~/.workbuddy/skills)');
+    log('  4) Codex (~/.codex/skills)');
+    log('  5) DeepSeek Harness (~/.dsh/skills)');
+    log('  6) 自定义目录');
     const choice = (await ask('输入序号', '1')) || '1';
-    target = choice === '2'
-      ? path.join(os.homedir(), '.claude', 'skills')
-      : path.join(os.homedir(), '.codebuddy', 'skills');
+    const targets = {
+      1: path.join(os.homedir(), '.codebuddy', 'skills'),
+      2: path.join(os.homedir(), '.claude', 'skills'),
+      3: path.join(os.homedir(), '.workbuddy', 'skills'),
+      4: path.join(os.homedir(), '.codex', 'skills'),
+      5: path.join(os.homedir(), '.dsh', 'skills'),
+    };
+    if (targets[choice]) {
+      target = targets[choice];
+    } else if (choice === '6') {
+      const dir = await ask('输入 skills 安装目录（绝对路径）');
+      if (!dir) { log(C.r('错误：目录不能为空')); process.exit(1); }
+      target = path.resolve(dir);
+    } else {
+      target = targets[1];
+    }
   }
 
   let removed = 0;
@@ -254,13 +323,7 @@ async function cmdUninstall() {
     fs.rmSync(rpx, { recursive: true, force: true });
     log('  已卸载：/rpx 命令别名');
   }
-  const configDir = path.join(path.dirname(target), 'reqsop');
-  if (purge && fs.existsSync(configDir)) {
-    fs.rmSync(configDir, { recursive: true, force: true });
-    log('  已删除配置目录（--purge）');
-  } else {
-    log(`  保留配置目录：${configDir}（如需彻底卸载使用 reqsop uninstall --purge）`);
-  }
+  log(`  保留公共配置目录：${CONFIG_DIR}（所有产品共用，如需彻底清理请手动删除）`);
   log(removed > 0 ? '卸载完成。' : '未发现 reqsop-* skills。');
 }
 
@@ -268,15 +331,18 @@ async function cmdUninstall() {
 async function main() {
   const cmd = (process.argv[2] || 'init').toLowerCase();
   if (cmd === 'uninstall') { await cmdUninstall(); return; }
+  if (cmd === 'config') { await cmdConfig(); return; }
   if (cmd === 'init' || cmd === 'update') { await cmdInit(); return; }
   if (cmd === '--help' || cmd === '-h' || cmd === 'help') {
-    console.log('用法：reqsop [init|uninstall] [--purge]');
+    console.log('用法：reqsop [init|config|uninstall]');
     console.log('  init                 安装 skills / /rpx 命令别名 / 生成环境配置（默认）');
-    console.log('  uninstall [--purge]  卸载（--purge 连配置目录一起删除）');
-    console.log('环境变量 REQSOP_TARGET=codebuddy|claude|<skills 目录绝对路径> 可跳过交互选择');
+    console.log('  config [dir] [--cat] 输出 dir（缺省当前目录）生效的配置文件路径；--cat 同时输出内容');
+    console.log('  uninstall            卸载 skills 与 /rpx 命令别名（保留公共配置 ~/.reqsop/）');
+    console.log('环境变量：REQSOP_TARGET=codebuddy|claude|workbuddy|codex|dsh|<skills 目录绝对路径> 跳过交互选择；');
+    console.log('          REQSOP_CONFIG=<配置文件路径> 显式指定配置（各 skill 读取时优先使用）');
     return;
   }
-  log(C.r(`未知命令：${cmd}（可用：init / uninstall / --help）`));
+  log(C.r(`未知命令：${cmd}（可用：init / config / uninstall / --help）`));
   process.exit(1);
 }
 
