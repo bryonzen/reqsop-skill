@@ -96,14 +96,85 @@ qa:
     folder: ""
 
 # 开发自测（reqsop-selftest / rpx:selftest）
+# 自测形态：① 本地接口自测（本地服务 + HTTP 脚本）；② dev 环境模拟点击浏览器自测（浏览器自动化）
 selftest:
   # 测试环境地址（可选；未配置时由 skill 在测试前向用户确认，不落盘明文账号密码/token）
   webBaseUrl: <如 https://live-dev.vzan.com>
   apiBaseUrl: <如 https://live-gw-dev.vzan.com>
+  # H5 测试环境域名与页面入口（可选；页面路径可从需求文档/前端项目路由获取，如 history 路由 /live/m/...）
+  h5BaseUrl: <如 https://wx-dev.vzan.com>
+  h5Entry: <如 /live/m/welfare/myCoinDetail?zbid=792271987，或留空>
+  # 本地接口自测端口：固定 8080（本地服务地址 http://127.0.0.1:8080）；未启动时提示对应应用或自动运行 @SpringBootApplication 启动类 main 方法
+  localApiPort: 8080
+  # 管理后台/测试入口路径（可选；与 webBaseUrl 拼接，供冒烟巡检/UI 用例使用）
+  adminEntry: <如 /admin/index.html?zbid=792271987，或留空>
+  # 测试直播间 ID（zbId / liveId / lid / zid 同值），默认 792271987
+  zbId: 792271987
   # 涉及写操作（新增/修改/删除/提交订单/兑换/退款等）前是否必须向用户确认：true=确认（默认），false=直接执行
   confirmWrite: true
-  # 浏览器自动化工具：playwright-mcp（默认）/ agent-browser / none（不启用 UI 自动化）
+  # 浏览器自动化工具：playwright-mcp（默认）/ agent-browser（支持 --headed 人工登录）/ ide-browser（IDE 内置浏览器）/ none（不启用 UI 自动化）
   browserTool: playwright-mcp
+  # 登录态 / token 获取（账号标识非密码；运行时换取的 token 只存内存/临时环境变量，禁止落盘/入库/写报告）
+  auth:
+    # 认证服务地址（dev）
+    baseUrl: https://liveauth-dev.vzan.com
+    # 管理后台 admin 接口（对应 userlive 项目）：POST {admin.tokenPath}，body {accountId, liveId}
+    admin:
+      tokenPath: /api/v1/login/get_token
+      accountId: "<本地配置填写 UserCookieNew，敏感，禁止提交仓库>"
+      # origin/referer 域名
+      origin: https://live-dev.vzan.com
+      # 浏览器打开 dev 环境自动登录 Cookie（敏感，仅本地配置，禁止提交仓库/写入报告）：
+      # 注入方式：document.cookie='liveticket='+accountId+';path=/;' 与 document.cookie='UserCookieNew='+userCookieNew+';path=/;'
+      userCookieNew: "<本地配置填写 UserCookieNew，敏感，禁止提交仓库>"
+    # H5 页面 / h5 接口（对应 livepage / imliveweb 项目）：POST {h5.tokenPath}，body {encryptUserId}
+    h5:
+      tokenPath: /api/v1/login/get_wx_token
+      origin: https://wx-dev.vzan.com
+      # pageurl 请求头使用的测试 H5 页面地址（按实际测试页面替换）
+      pageUrl: https://wx-dev.vzan.com/live/page/1275619184
+      # 默认测试用户 encryptUserId（伟军，超管 代理员）
+      encryptUserId: 252C330024B82A9629BC0A7B5D2A3ACC
+      # 可选测试账号（按角色/用户ID选择；token 获取传 encryptUserId）
+      accounts:
+        - name: 伟军
+          encryptUserId: 252C330024B82A9629BC0A7B5D2A3ACC
+          role: 超管 代理员
+          userId: 150307851
+        - name: 益强
+          encryptUserId: F5DCAFC7D19D97643B7CC003FD6C2F94
+          role: 超管 管理员
+          userId: 372838716
+        - name: 佳鑫
+          encryptUserId: CD92C4FC4AA3D3BC963FCBECEB59B54C
+          role: 普通用户
+          userId: 26793125
+        - name: 尹智
+          encryptUserId: 7AF115E7E5A31A8A1D28EB427448076E
+          role: 普通用户
+          userId: 373475595
+        - name: 丽兰
+          encryptUserId: 93D1EE0C9686BF2A84427598BA96F29E
+          role: 普通用户
+          userId: 349283250
+  # 登录态引用（可选；Cookie/手动登录场景用；只写获取方式与引用名，禁止明文账号密码/token）
+  login:
+    # 登录方式：manual（浏览器内手动登录）/ qr（扫码）/ cookie / token / sso
+    mode: manual
+    # 存 Cookie/Token 的环境变量名（如 SELFTEST_TOKEN；明文只存在于执行环境，不写入仓库/报告）
+    credentialEnv: ""
+    # 复用的登录态文件路径（如 Playwright storageState；建议加入 .gitignore）
+    storageState: ""
+    # 脱敏账号提示（如 管理员账号 / 138****5678）
+    accountHint: ""
+  # 只读查库验证（可选；仅允许 SELECT/SHOW/DESCRIBE/EXPLAIN）
+  db:
+    # 查询工具：mysql-mcp / mysql-cli / none（默认 none；使用前需用户确认）
+    tool: none
+    # 只读连接信息的环境变量名（如 SELFTEST_DB_READONLY_URL），禁止明文写密码
+    readonlyUrlEnv: ""
+    # 库/实例说明（备注用）
+    database: ""
 
 # TAPD
 tapd:

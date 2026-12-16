@@ -44,6 +44,21 @@ function md5File(file) {
   return crypto.createHash('md5').update(fs.readFileSync(file)).digest('hex').toUpperCase();
 }
 
+// 递归收集命令别名：commands/rpx/selftest.md → /rpx:selftest；子目录 commands/rpx/selftest/dev.md → /rpx:selftest:dev
+function collectCommandNames(dir, prefix = '') {
+  const names = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      names.push(...collectCommandNames(full, prefix ? `${prefix}:${entry.name}` : entry.name));
+    } else if (entry.name.endsWith('.md')) {
+      const name = entry.name.slice(0, -3);
+      names.push(`/rpx:${prefix ? `${prefix}:${name}` : name}`);
+    }
+  }
+  return names;
+}
+
 // 问答：交互终端用 readline 逐问；管道/非终端场景预读全部 stdin 行作为应答队列（空行或无输入时用默认值）
 let lineQueue = [];
 let queueLoaded = false;
@@ -223,7 +238,7 @@ async function cmdInit() {
     fs.mkdirSync(commandsDir, { recursive: true });
     fs.rmSync(rpxTarget, { recursive: true, force: true });
     copyDir(COMMANDS_SRC, rpxTarget);
-    const cmdList = fs.readdirSync(COMMANDS_SRC).filter((f) => f.endsWith('.md')).map((f) => `/rpx:${path.basename(f, '.md')}`).join(' ');
+    const cmdList = collectCommandNames(COMMANDS_SRC).join(' ');
     log(`  已安装：${cmdList}`);
   }
 

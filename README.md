@@ -43,7 +43,8 @@ rpx:explore rpx:design rpx:apply rpx:review rpx:selftest rpx:commit rpx:merge rp
 | 需求设计 | `rpx:design` | 生成 design.md / tasks.md / 前后端对接文档 / README 五份文档到需求文档仓库，并沉淀需求记忆 |
 | 需求编码 | `rpx:apply` | 按 tasks.md 主索引与 tasks/ 组子文件逐项实现，默认只执行自己负责的模块 |
 | 需求复查 | `rpx:review` | 编码后、提交前的质量关卡：三方对照审查，产出 review.md，🔴 阻断清零才可提交 |
-| 开发自测 | `rpx:selftest` | 从需求文档生成用例，接口 + Web UI 自动化执行，产出 test-report.md，失败项回写 tasks 走 apply 修复；通过后再提交/合并/提测 |
+| 开发自测（本地接口） | `rpx:selftest` | 本地接口自测：从需求文档生成用例并执行本地 8080 接口断言，产出 test-report.md，失败项回写 tasks 走 apply 修复；通过后再提交/合并/提测 |
+| 开发自测（dev 浏览器） | `rpx:selftest:dev` | 专用入口：仅执行 dev 环境模拟点击浏览器自测（跳过本地 8080 接口自测），同样产出/更新 test-report.md |
 | 智能提交 | `rpx:commit` | 按分支匹配需求、校验功能分支、生成规范 commit message 后提交 |
 | 分支合并 | `rpx:merge` | 多项目功能分支合并到环境分支，五段流程，冲突分级处理，全程禁止 force push |
 | 提测 | `rpx:qa-submit` | 按 17 行提测模板生成表格与邮件，默认写入阿里邮箱草稿箱，`/rpx:qa-submit:send` 才直接发送 |
@@ -153,6 +154,7 @@ rpx:apply                           # 默认只做我负责的模块（也可「
 rpx:review                          # 复查：产出 review.md，逐条采纳/忽略，定稿回写后 rpx:apply 修复
 rpx:review                          # 修复完成后增量复审，阻断清零后再提交
 rpx:selftest                            # 开发自测：生成用例 → 接口/UI 执行 → test-report.md（写操作前先确认）
+rpx:selftest <URL>                    # 冒烟巡检：只读打开页面检查可访问性/登录态，对话内出结论，不写需求文档仓库
 rpx:commit                          # 智能提交（自动匹配需求、校验功能分支）
 rpx:merge test                      # 合并各项目功能分支到 test（可指定推送）
 rpx:qa-submit                              # 提测：生成 17 行提测表格并写入邮箱草稿箱（/rpx:qa-submit:send 才直接发送）
@@ -192,7 +194,7 @@ reqsop uninstall          # 仅移除 skills 与 /rpx 命令别名（保留公�
 | `branch.classification` | 分支分级清单：`test`（测试分支）与 `prod`（线上分支）两组通配模式，两者并集即环境分支清单（功能分支不得使用）；支持通配符 `*`（整串匹配）；`reqsop-merge` 按分级定冲突策略 | 按各 skill 默认清单；详见「分支合并配置与说明」 |
 | `merge.custom` | `reqsop-merge` 的工作区级定制配置（前置/后置检查清单 + 编译命令） | 未配置则跳过对应环节；详见「分支合并配置与说明」 |
 | `qa`（tapdWorkspaceId / subjectTemplate / mailTo / mailCc / defaults / mail） | `reqsop-qa-submit` 的提测配置：TAPD 工作区、邮件主题模板、默认字段、收件人/抄送、阿里邮箱凭据 | 未配置时使用内置默认（工作区 `38260062`、主题 `{需求名称}提测`、收件人测试部/抄送技术部与产品部）；邮箱凭据缺失时只输出对话 Markdown 表格，不写草稿。**凭据禁止提交到仓库** |
-| `selftest`（webBaseUrl / apiBaseUrl / confirmWrite / browserTool） | `reqsop-selftest` 的测试环境地址、写操作确认开关、浏览器自动化工具 | 环境地址未配置时执行前询问用户；`confirmWrite` 默认 `true`（写操作前必须确认）；`browserTool` 默认 `playwright-mcp` |
+| `selftest`（webBaseUrl / apiBaseUrl / h5BaseUrl / h5Entry / localApiPort / adminEntry / zbId / confirmWrite / browserTool / auth / login / db） | `reqsop-selftest` 的测试环境地址与后台/H5 入口、本地接口端口（默认 `8080`）、测试直播间 ID（默认 `792271987`）、写操作确认开关、浏览器自动化工具、token 获取账号（admin `accountId` / H5 `encryptUserId` 与测试账号）、登录态引用、只读查库工具 | 环境地址未配置时执行前询问用户；`confirmWrite` 默认 `true`（写操作前必须确认）；`browserTool` 默认 `playwright-mcp`（可选 `agent-browser` / `ide-browser` / `none`）；`localApiPort` 默认 `8080`；`db.tool` 默认 `none`；token 运行时获取且不落盘；模板中 `accountId`/`userCookieNew` 等敏感值只写占位符，真实值仅存本地配置；登录态与查库连接均只写引用名/环境变量名，禁止明文密码与 token |
 | `commit.format` / `commit.types` | `reqsop-commit` 的 message 规范与 type 枚举 | 默认 `{type}: {需求名} #{短ID}-{描述}`，枚举 `feat/fix/docs/style/refactor/perf/test/chore/revert` |
 | `spec.common` | 工作区通用编码规范（键=项目路径前缀，值=规范文档路径） | **默认不配置，不读规范直接编码**；详见「编码规范文档说明」 |
 | `tapd.enabled` | `true` 时经 TAPD MCP 核实需求完整 ID、拉取 PRD，并供 `reqsop-diagnose` 拉取 Bug 清单与回写评论/状态 | false/未配置时跳过 TAPD，需求 ID/PRD 由用户直接提供；`reqsop-diagnose` 无法工作 |
@@ -341,25 +343,31 @@ rpx:review                        # 已有 review.md 时自动增量复审
 
 ### rpx:selftest 开发自测
 
-**作用**：需求开发流程的开发自测环节，编码之后、提交/合并/提测之前（通常位于 `rpx:review` 之后、`rpx:commit` 之前，也可编码后直接触发）。读取需求文档（design.md / 前后端对接文档 / tasks.md / README）自动提取验收点生成测试用例，后端接口用 curl/HTTP 脚本验证、Web 页面（管理后台/H5）用 Playwright MCP 浏览器自动化执行；涉及写操作前必须经你确认，测试后清理/恢复数据。产出 `test-report.md` 与 `test/` 证据目录（截图/脱敏响应）到需求目录并索引进 README；失败项分级定案后回写 design.md 与 tasks（插入【测试修复】任务），走 `rpx:apply` 修复后再 `rpx:selftest` 回归，🔴 阻断清零才提示可提交。**开发自测通过后再走提交/合并与提测（rpx:qa-submit）。**
+**作用**：需求开发流程的开发自测环节，编码之后、提交/合并/提测之前（通常位于 `rpx:review` 之后、`rpx:commit` 之前，也可编码后直接触发）。读取需求文档（design.md / 前后端对接文档 / tasks.md / README）自动提取验收点生成测试用例，后端接口用 curl/HTTP 脚本验证、Web 页面（管理后台/H5）用 Playwright MCP 浏览器自动化执行；涉及写操作前必须经你确认，测试后清理/恢复数据。产出 `test-report.md` 与 `test/` 证据目录（截图/脱敏响应）到需求目录并索引进 README；失败项分级定案后回写 design.md 与 tasks（插入【测试修复】任务），走 `rpx:apply` 修复后再 `rpx:selftest` 回归，🔴 阻断清零才提示可提交。**开发自测通过后再走提交/合并与提测（rpx:qa-submit）。** 另支持只给 URL/页面的只读「冒烟巡检」模式（对话内输出结论，不写需求文档仓库）。
+
+自测分两种形态：**本地接口自测**（本地启动后端服务 + HTTP 脚本断言接口，本地端口固定 `8080`：`http://127.0.0.1:8080`，未启动时定位对应后端项目/`@SpringBootApplication` 启动类并提示用户或自动运行其 `main` 方法，就绪后再测）与 **dev 环境模拟点击浏览器自测**（dev 页面浏览器自动化模拟点击）。命令入口：**`/rpx:selftest` 默认执行本地接口自测**（仅接口断言，不启动浏览器）；**`/rpx:selftest:dev` 执行 dev 环境模拟点击浏览器自测**（跳过本地 8080 接口自测）；需要两种形态一起执行时可用 `rpx:selftest 接口+UI` 或「全量」。测试直播间 ID 默认 `selftest.zbId=792271987`（`zbId`/`liveId`/`lid`/`zid` 同值）；admin 接口（`userlive` 项目）用 `selftest.auth.admin.accountId` 调 `get_token`，H5 页面/接口（`livepage`/`imliveweb` 项目）用 `selftest.auth.h5.encryptUserId` 调 `get_wx_token`，请求细节与 5 个 H5 测试账号（角色/用户ID）见 skill 的 `references/auth-and-token.md`（环境/页面入口/配置见 `references/test-env.md`）；token 运行时获取，不落盘、不入库。
+
+**用例资产与执行工具**：首测先按 `references/test-case-design.md` 产出需求目录 `test-cases.md`（验收点矩阵 `AC-xxx` + 用例清单 `TC-xxx`，含优先级/关联验收点/精确预期/测试数据**来龙去脉与造数计划**/写操作恢复；UI 用例必须写清**页面入口与具体点击路径**）；接口用例优先写 JSON（模板 `references/api-test-cases.template.json`）用 `scripts/api-test-runner.mjs` 批量执行，自动获取并复用 token、断言并脱敏存证；页面检查按 `references/ui-test-checklist.md` 逐项核对；回归复用 `test-cases.md` 并按 `--only <ids>` 定向重跑。
 
 **使用示例**：
 
 ```text
-rpx:selftest                          # 首测：生成用例并执行接口 + Web UI 测试
-rpx:selftest 只测接口                 # 只跑接口用例
-rpx:selftest 只测 UI                  # 只跑浏览器端到端用例
-rpx:selftest 只跑 TC-003              # 指定用例
-rpx:selftest 回归                     # 已有 test-report.md 时只回归已修复缺陷关联用例与受影响范围
+rpx:selftest                          # 本地接口自测（默认）：生成用例并执行本地 8080 接口断言
+rpx:selftest 只跑 TC-003              # 指定接口用例
+rpx:selftest 回归                     # 本地接口回归：已有结果时只回归已修复缺陷关联用例与受影响范围
+rpx:selftest 接口+UI                  # 显式要求：同时执行本地接口 + dev 浏览器（也可写「全量」）
+rpx:selftest:dev                       # dev 浏览器测试专用入口：dev 页面模拟点击，跳过本地 8080 接口
+rpx:selftest:dev 回归                  # dev 浏览器回归
+rpx:selftest https://live-dev.vzan.com/admin/index.html?zbid=792271987#/Index  # 冒烟巡检：只读打开检查，不改文档仓库
 ```
 
 **内部步骤**：
 
-1. 定位需求、确定模式（首测：无 test-report.md 全量生成并执行；回归：已有报告只回归已修复项与受影响/增量范围）与范围。
-2. 收集上下文：design.md「用户补充」→ design/apidoc/tasks → README 发版项目 → review.md → memory/ → 变更文件清单；确认测试环境、测试账号/登录态与写操作授权。
-3. 从需求文档自动提取验收点生成用例（TC-001…，覆盖正常流程、边界校验、异常权限、数据一致性、回归影响、幂等并发），写操作用例标记 `[写]` 并注明恢复方式。
-4. 执行：接口用 curl/脚本断言响应与数据；Web UI 用 Playwright MCP 先 snapshot 再交互，关键接口抓包、关键步骤截图，证据存入 `test/`；写操作前 `AskUserQuestion` 确认，测试后恢复数据。
-5. 生成/更新 `test-report.md` 并索引进 README，立即 commit + push 文档仓库；缺陷按 T-001… 编号分级。
+1. 定位需求、确定模式与范围：能定位到需求目录走需求自测（首测：当前入口形态无结果则生成并执行；回归：已有该形态结果只回归已修复项与受影响/增量范围；同一需求首测由 `/rpx:selftest` 与 `/rpx:selftest:dev` 分别补测时，缺的形态按补测生成用例、接续编号并更新同一份 test-report.md）；只给 URL/页面且无需求目录时走「冒烟巡检」模式（不要求 design.md、不自造需求目录）。
+2. 收集上下文：design.md「用户补充」→ design/apidoc/tasks → README 发版项目 → review.md → memory/ → 变更文件清单；确认测试环境、测试直播间 ID（`selftest.zbId`，默认 `792271987`）、测试账号/登录态（按 `references/auth-and-token.md` 用 `selftest.auth` 获取 admin/H5 token，或 `selftest.login` 引用）与写操作授权。
+3. 先按 `references/test-case-design.md` 提取验收点矩阵（`AC-001…`）并产出 `<需求目录>/test-cases.md`（用例 `TC-001…`，含优先级、关联验收点、精确预期、测试数据、写操作恢复与证据规划；覆盖正常流程、边界校验、异常权限、数据一致性、回归影响、幂等并发）。
+4. 执行：接口用例优先写成 JSON（模板 `references/api-test-cases.template.json`）并用 `scripts/api-test-runner.mjs` 批量执行（读取 config、复用 token、严格断言、脱敏保存证据；特殊场景再用 `references/api-test-script-template.md` 写脚本；只读查库按 config `selftest.db` 走 MySQL MCP 或环境变量只读连接）；Web UI 按 `references/ui-test-checklist.md` 用 Playwright MCP（延迟加载工具先 `ToolSearch` 再 `DeferExecuteTool`）先 snapshot 再交互，关键接口抓包、关键步骤截图，证据存入 `test/`；工具不可用/启动失败时按故障排查切换 `agent-browser`/IDE 内置浏览器，仍不可用则降级 HTTP 检查并如实标注「页面未验证」；写操作前 `AskUserQuestion` 确认，测试后恢复数据。
+5. 需求自测生成/更新 `test-cases.md`、`test-report.md`（含验收点覆盖与用例结果）并索引进 README，立即 commit + push 文档仓库；缺陷按 T-001… 编号分级。冒烟巡检只在对话内按 `references/smoke-test-template.md` 输出结论，不写文档仓库、不自动提交。
 6. 汇报结论并逐条定案（采纳/忽略/已失效）；采纳项回写 tasks（`- [ ] x.y.z.1 【测试修复|T-001】…`，设计级改动同步 design.md）后提示用 `rpx:apply` 修复；修复完成后再 `rpx:selftest` 回归。
 
 **注意事项**：
@@ -367,8 +375,15 @@ rpx:selftest 回归                     # 已有 test-report.md 时只回归已�
 - 测试不改业务代码；修复一律走「定案回写 → rpx:apply」。
 - 默认只测非生产环境；写操作前必须确认（`selftest.confirmWrite` 默认 `true`），测试后清理/恢复数据并记录遗留。
 - 断言依据来自需求文档或代码事实，不臆造预期；无证据不得标「通过」。
-- `test-report.md` 持久化在文档仓库，跨会话继续 `rpx:selftest` 即无缝回归。
-- 敏感信息（密码/token/手机号等）强制脱敏，不写入报告、证据与脚本。
+- `test-report.md` 持久化在文档仓库，跨会话继续 `rpx:selftest` 即无缝回归；冒烟巡检不落文档仓库。
+- 登录态优先由用户提供环境变量引用或手动在浏览器登录，不得伪造登录态、不得猜测或使用生产账号；HttpOnly Cookie 无法用 `document.cookie` 注入，需手动登录或用 storageState。token 接口返回 `dataObj.token`，业务接口请求头用 `Authorization: Bearer <token>`；token `nbf` 可能比本机时间晚数秒，首次调用报 400/验证失败可等 4~5s 重试一次。
+- `/rpx:selftest:dev` 打开 dev 页面后自动注入 config `selftest.auth.admin` 的登录 Cookie（`liveticket=accountId`、`UserCookieNew=userCookieNew`）实现自动登录；Cookie 值只写入浏览器，禁止写入报告/证据。
+- 本地启动 8080 服务时，Windows 下若 Nacos YAML 含中文解析失败（`MalformedInputException`）需加 `-Dfile.encoding=UTF-8`；启动日志可能含 Nacos 密码等敏感配置，禁止整段复制到报告/证据。
+- 断言注意：数值/默认值字段严格校验（文档要求 0 不得放过 `null`）；分页实际可能是 `PageVO{data,total}` 而非文档写的 `list`，文档与实现不一致需登记缺陷。
+- 浏览器截图：Playwright MCP 只能写当前工作区允许路径（如 `.playwright-mcp/`），需复制到需求目录 `test/` 后引用；关键接口需核对业务 code/data，控制台错误先区分第三方 SDK/资源与业务错误。
+- 前端若由独立子需求负责且不在本次发版范围/尚未上线，UI 缺口标「阻塞/待前端上线」并注明前端子需求 ID；收尾须写当天 `memory/` 并提交推送（只暂存当前需求目录，必要时 `git pull --rebase --autostash origin <baseBranch>`）。
+- 复测/重跑：已有 `test-report.md` 时若用户明确要求「再跑一下/复测/重跑」，即使缺陷为待确认/未修复也按 `test-cases.md` 复测并在回归记录插入新一轮（首测=第 1 轮，后续=第 2、3…轮倒序），同步更新测试概览为最新轮次；历史报告缺少 `test-cases.md` 时先按原 TC 编号补建（不重新编号）并补 README 文档索引；同一用例的「主断言失败 + 数据缺失未验证」在验收点覆盖中拆开标注。
+- 敏感信息（密码/token/手机号等）强制脱敏，不写入报告、证据与脚本；配置模板中登录凭据只放占位符，真实值仅本地配置。
 
 ### rpx:commit 智能提交
 

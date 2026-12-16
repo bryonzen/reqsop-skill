@@ -1,0 +1,74 @@
+{
+  "description": "reqsop-selftest 接口测试用例模板（复制为需求目录 test/cases.json 后按需求修改；断言字段须来自需求文档/代码事实，默认值字段严格断言）",
+  "cases": [
+    {
+      "id": "TC-API-001",
+      "name": "后台读取金币配置-默认永久有效",
+      "priority": "P0",
+      "type": "接口",
+      "auth": "admin",
+      "method": "POST",
+      "path": "/v1/admin/coin/basic/getGoldCoinConfig",
+      "query": {
+        "zbId": "{{zbId}}"
+      },
+      "expect": {
+        "httpStatus": 200,
+        "jsonPath": [
+          { "path": "code", "equals": 0 },
+          { "path": "isok", "equals": true },
+          { "path": "dataObj.validityType", "equals": 0 },
+          { "path": "dataObj.validityNum", "equals": 0 },
+          { "path": "dataObj.validityDesc", "equals": "永久有效" },
+          { "path": "dataObj.updateTime", "notNull": true }
+        ]
+      }
+    },
+    {
+      "id": "TC-API-002",
+      "name": "H5 用户金币汇总-expiredCoin 返回数字默认 0",
+      "priority": "P0",
+      "type": "接口",
+      "auth": "h5",
+      "account": "伟军",
+      "method": "POST",
+      "path": "/v1/h5/coin/getUserCoinInfo",
+      "query": {
+        "zbId": "{{zbId}}"
+      },
+      "expect": {
+        "httpStatus": 200,
+        "jsonPath": [
+          { "path": "code", "equals": 0 },
+          { "path": "dataObj.totalCoin", "type": "number" },
+          { "path": "dataObj.usedCoin", "type": "number" },
+          { "path": "dataObj.usableCoin", "type": "number" },
+          { "path": "dataObj.expiredCoin", "exists": true, "notNull": true, "type": "number", "equals": 0 }
+        ]
+      }
+    },
+    {
+      "id": "TC-API-003",
+      "name": "H5 金币明细分页结构",
+      "priority": "P1",
+      "type": "接口",
+      "auth": "h5",
+      "account": "伟军",
+      "method": "POST",
+      "path": "/v1/h5/coin/goldCoinDetail/list",
+      "body": {
+        "zbId": "{{zbId}}",
+        "pageIndex": 1,
+        "pageSize": 10
+      },
+      "expect": {
+        "httpStatus": 200,
+        "jsonPath": [
+          { "path": "code", "equals": 0 },
+          { "path": "dataObj.total", "type": "number", "gte": 0 },
+          { "path": "dataObj.data", "isArray": true }
+        ]
+      }
+    }
+  ]
+}
