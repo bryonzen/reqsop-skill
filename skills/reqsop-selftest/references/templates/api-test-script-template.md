@@ -2,8 +2,8 @@
 
 > 供 reqsop-selftest 的 Step 4A（接口测试）使用。脚本由 AI 按需生成到临时目录或 `test/` 下（禁止提交含真实凭证的脚本到文档仓库），只做只读断言与脱敏证据落盘。
 > 原则：**凭证只读环境变量、不写死；证据先脱敏再落盘；只读 SQL；不修改业务数据。**
-> Token 获取：按被测接口所属端从 config `selftest.auth` 运行时获取——admin 接口（`userlive` 项目）用 `accountId` 调 `get_token`，H5 接口（`livepage`/`imliveweb` 项目）用 `encryptUserId` 调 `get_wx_token`；接口地址/请求头体/测试账号与默认 `zbId=792271987` 见 `auth-and-token.md`（环境/8080 见 `test-env.md`）。token 只放内存/临时环境变量，不写入脚本、报告、证据。**已确认两个接口的 token 均在响应 `dataObj.token`**；调用业务接口时请求头为 `Authorization: Bearer <token>`（裸 token 会报「暂未登录~」，无效/时钟未生效 token 可能返回 `code=400 抱歉,验证失败！`；token `nbf` 可能比本机时间晚数秒，首次 400 等待 4~5s 重试一次再判失败）。
-> 本地接口自测：基地址固定 `http://127.0.0.1:8080`（config `selftest.localApiPort` 默认 `8080`）；执行前若 8080 未监听，按 `test-env.md` 的「本地接口自测：8080 端口检查与启动」提示对应应用或运行 `@SpringBootApplication` 启动类 `main` 方法后再测。
+> Token 获取：按被测接口所属端从 config `selftest.auth` 运行时获取——admin 接口（`userlive` 项目）用 `accountId` 调 `get_token`，H5 接口（`livepage`/`imliveweb` 项目）用 `encryptUserId` 调 `get_wx_token`；接口地址/请求头体/测试账号与默认 `zbId=792271987` 见 `references/env/auth-and-token.md`（环境/8080 见 `references/env/test-env.md`）。token 只放内存/临时环境变量，不写入脚本、报告、证据。**已确认两个接口的 token 均在响应 `dataObj.token`**；调用业务接口时请求头为 `Authorization: Bearer <token>`（裸 token 会报「暂未登录~」，无效/时钟未生效 token 可能返回 `code=400 抱歉,验证失败！`；token `nbf` 可能比本机时间晚数秒，首次 400 等待 4~5s 重试一次再判失败）。
+> 本地接口自测：基地址固定 `http://127.0.0.1:8080`（config `selftest.localApiPort` 默认 `8080`）；执行前若 8080 未监听，按 `references/env/test-env.md` 的「本地接口自测：8080 端口检查与启动」提示对应应用或运行 `@SpringBootApplication` 启动类 `main` 方法后再测。
 
 ## 1. 环境变量约定（按需取用，不落盘）
 

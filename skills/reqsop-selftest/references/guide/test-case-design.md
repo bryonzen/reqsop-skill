@@ -1,7 +1,7 @@
 # 测试用例设计规范与模板
 
 > 供 reqsop-selftest 使用：在**执行测试之前**先基于需求文档与设计文档/设计问题做验收点提取与用例设计，产出 `<需求目录>/test-cases.md`，避免边想边测；用例必须写清**测试数据来龙去脉与造数方法**、**UI 页面入口与具体点击目标**；回归复用同一份用例资产，只按缺陷/受影响范围筛选执行。
-> 配套：接口用例 JSON 可用 `scripts/api-test-runner.mjs` 批量执行（格式见 `api-test-cases.template.json`）；页面执行按 `ui-test-checklist.md`；报告模板见 `test-report-template.md`。
+> 配套：接口用例 JSON 可用 `scripts/api-test-runner.mjs` 批量执行（格式见 `references/templates/api-test-cases.template.json`）；页面执行按 `references/guide/ui-test-checklist.md`；报告模板见 `references/templates/test-report-template.md`。
 
 ## 一、设计顺序（先设计后执行）
 
@@ -65,19 +65,21 @@
 
 1. **从哪来**：存量数据 / 测试账号已有 / 配置项 / 接口或页面操作产生 / DB 只读查询确认；写清表名、接口或页面、账号角色、关键字段。
 2. **当前怎么确认**：只读接口、页面查看或只读 SQL（SELECT）确认现状（如某账号余额为 0、某直播间配置为「永久有效」）。
-3. **怎么造**：复用已有数据优先；需造数时写清具体操作步骤/接口路径/入参/页面点击路径与参数、所需账号与授权；写操作必须先用 `AskUserQuestion` 确认。
+3. **怎么造**：复用已有数据优先；需造数时写清具体操作步骤/接口路径/入参/页面点击路径与参数、所需账号与授权；写操作必须先用 `AskUserQuestion` 确认；测试数据标识用 `{{runId}}` 或唯一后缀避免冲突；写操作用例在 cases JSON 标 `write:true` 并配 `cleanup` 恢复用例（失败也执行）。
 4. **造完怎么校验**：调用哪个接口/页面/只读 SQL 核对关键字段达到预期，再执行用例。
-5. **用完怎么恢复**：恢复配置/删除或冲正测试数据/记录无法恢复的遗留；在 `test-report.md`「测试数据与恢复」写明结果。
+5. **用完怎么恢复**：恢复配置/删除或冲正测试数据/记录无法恢复的遗留，并校验原状态（如原配置值/余额恢复）；清理失败记录在报告但不掩盖主用例失败；在 `test-report.md`「测试数据与恢复」写明结果。
 
 > 禁止：使用生产账号/生产数据；未确认时执行写操作造数；破坏性 SQL（UPDATE/DELETE/DDL 均不允许，只允许 SELECT/SHOW/DESCRIBE/EXPLAIN）。敏感账号/凭据只写获取方式或引用 config 路径，不写明文。
 
 ## 五、UI 页面入口与点击路径要求（避免盲目点击）
 
 - 每条 UI 用例必须给出**页面入口**（完整 URL/路由，含 `zbId` 等 query）；管理台给 hash 路由，H5 给域名 + history 路由路径。
-- 每条步骤必须写到**可定位的点击目标**：菜单路径（如 营销 → 福利中心 → 金币商城）、Tab 文案、按钮文案、输入框标签/placeholder、弹窗标题、下拉选项文案；必要时附稳定 selector/class（如 `.tab-sidebar .tab-item`、`.el-dialog`、`.validity-tip`）。
+- 每条步骤必须写到**可定位的点击目标**：菜单路径（如 营销 → 福利中心 → 金币商城）、Tab 文案、按钮文案、输入框标签/placeholder、弹窗标题、下拉选项文案；必要时附稳定 selector/class（如 `.tab-sidebar .tab-item`、`.el-dialog`、`.validity-tip`），定位优先语义 role/label/文本/testid，避免长链 CSS/nth-child。
+- 固化模板见 `references/templates/ui-test-script-template.md`（探索用 MCP → 关键用例固化为 Playwright spec，role/label 定位 + web-first assertions + trace/screenshot；不把 `browser_evaluate` 点击与固定 sleep 当常规手段）。
 - 示例步骤：`打开管理台 https://.../admin/index.html?zbid=792271987#/Marketing/CoinMall/Index → 点击左侧 Tab「金币明细」(.tab-sidebar .tab-item) → 查看统计区文案 → 点击「变动事件」下拉框(placeholder=全部) → 读取选项列表`。
-- 未登录先按 `auth-and-token.md` 注入 Cookie 并重新导航目标 URL；无法自动登录写清需人工登录步骤。
+- 未登录先按 `references/env/auth-and-token.md` 注入 Cookie 并重新导航目标 URL；无法自动登录写清需人工登录步骤。
 - snapshot 过大或纯校验类检查可用 `browser_evaluate` 提取可见文本/表头/下拉选项，但步骤要写明读取目标与断言值。
+- 证据规划写到 `test/<runId>/TC-xxx-...`（或带 `-<runId>`/`-rN` 后缀），不得覆盖历史轮证据；**截图前确认状态稳定并单独截图，不与关闭弹窗/收起下拉/切换页面并行**；浏览器形态可按 `references/templates/ui-evidence.template.json` 生成 `test/<runId>/ui-evidence.json` 记录 DOM 断言/网络业务 code/截图路径。
 
 ## 六、`test-cases.md` 模板
 
@@ -124,8 +126,14 @@
 
 ## 七、接口用例 JSON（供 `scripts/api-test-runner.mjs`）
 
-- 模板见 `api-test-cases.template.json`；通常保存为 `<需求目录>/test/cases.json`（或临时路径）。
-- 支持的模板变量：`{{zbId}}`、`{{accountId}}`、`{{encryptUserId}}`、`{{h5PageUrl}}`；用例 `auth` 取 `admin` / `h5` / `none`，H5 可通过 `account` 指定配置中账号名或 `encryptUserId`。
-- 断言检查项（`expect`）：`httpStatus`、`jsonPath`（每项支持 `equals`、`notEquals`、`exists`、`notNull`、`type`、`isArray`、`gte`/`lte`/`gt`/`lt`、`in`）、`bodyContains`、`bodyNotContains`。
-- runner 自动读取 config（`--config`、`REQSOP_CONFIG`、向上 `.reqsop/reqsop-config.yaml`、`~/.reqsop/reqsop-config.yaml`），按需获取并复用 token、处理 `Authorization: Bearer` 与 `nbf` 延迟、脱敏证据后写入 `<证据目录>/<id>-response.json`。
-- runner 覆盖不了的场景（签名/复杂前置/上传等）再用 `api-test-script-template.md` 写临时脚本补测，并把结果回填同一份 `test-report.md`。
+- 模板见 `references/templates/api-test-cases.template.json`；通常保存为 `<需求目录>/test/cases.json`（或临时路径）。
+- 用例字段：`id`、`name`、`priority`（P0/P1/P2）、`tags`（如 `smoke`/`regression`）、`type`、`auth`、`account`、`method`、`path`、`query`、`headers`、`body`/`bodyType`、`expect`、`evidence`；H5 的 `account` 可填配置中账号名或 `encryptUserId`。
+- 支持的模板变量：`{{zbId}}`、`{{accountId}}`、`{{encryptUserId}}`、`{{h5PageUrl}}`、`{{runId}}` 以及前序用例 `extract` 保存的变量。
+- 运行：`node scripts/api-test-runner.mjs --cases test/cases.json --evidence-dir test --out test/api-summary.json --junit test/api-junit.xml`；可按 `--only TC-001,TC-002`、`--priority P0,P1`、`--tag smoke` 过滤；每次运行生成 `runId` 写入证据与 summary（模板可用 `{{runId}}` 生成唯一测试标识）；失败按 `failureType` 分类（assertion/contract/auth/network/runner）。
+- **写操作门禁**：写操作用例必须声明 `"write": true`，runner 仅在显式 `--allow-write`（或环境变量 `REQSOP_ALLOW_WRITE=1`）时才执行，否则退出码 3；写前需先获用户确认并记录原状态/参数用于恢复。用例可通过 `extract: {"createdId":"dataObj.id"}` 把响应字段存入运行上下文，供后续用例/cleanup 使用（如 `{{createdId}}`）。
+- **断言（`expect`）**：`httpStatus`、`jsonPath`、`schema`（JSON Schema 子集：`type`/`required`/`properties`/`items`/`enum`/`minimum`/`maximum`/`additionalProperties:false`）、`bodyContains`、`bodyNotContains`。
+- **安全护栏**：默认仅允许 `localhost/127.0.0.1` 及含 `dev/test/pre/uat/sit/staging/sandbox/qa/gray` 的主机，其它 host 拒绝执行；如为其它测试域名需显式 `--allow-host <host>`（额外允许）或 `--allow-non-test-host`（明确非生产），生产环境必须拒绝。
+- **清理（cleanup）**：需要造数/写配置的用例，在 cases JSON 顶层添加 `"cleanup": [ ...用例格式（token 可复用、可用 extract 变量）... ]`，主用例结束后无论成败都会执行，清理失败同样使退出码为 1 并写入 summary；清理结果记入报告「测试数据与恢复」。
+- **缺陷回归用例红→绿**：采纳缺陷对应的回归用例需在修复前实际执行并记录 FAIL（红）证据（断言/响应/截图），修复后记录 PASS（绿）；禁止在未验证失败前直接标通过或放宽断言。
+- runner 自动读取 config（`--config`、`REQSOP_CONFIG`、向上 `.reqsop/reqsop-config.yaml`、`~/.reqsop/reqsop-config.yaml`），按需获取并复用 token、处理 `Authorization: Bearer` 与 `nbf` 延迟、脱敏证据后写入 `<证据目录>/<id>-response.json`；JUnit XML 供 CI 展示；分层/CI/UI Playwright 接入见 `references/env/ci-integration.md`；证据核验与独立复核见 `references/guide/evidence-review.md`；flaky 台账见 `references/templates/flaky-ledger.template.json`。
+- 提交报告前运行 `node scripts/check-evidence.mjs --report <需求目录>/test-report.md --expect-run-id <runId>` 校验报告引用的 `test/...` 证据存在、非空、格式有效、不同文件哈希不同且包含 runId。

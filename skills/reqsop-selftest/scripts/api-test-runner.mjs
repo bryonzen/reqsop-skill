@@ -6,15 +6,27 @@
  *   node scripts/api-test-runner.mjs --cases <cases.json> [options]
  *
  * 选项：
- *   --cases <file>          用例 JSON 文件（格式见 references/api-test-cases.template.json）
+ *   --cases <file>          用例 JSON 文件（格式见 references/templates/api-test-cases.template.json）
  *   --base-url <url>        被测接口基地址，默认 http://127.0.0.1:<selftest.localApiPort 或 8080>
  *   --config <file>         指定 reqsop-config.yaml（默认按 REQSOP_CONFIG、向上 .reqsop、~/.reqsop 查找）
  *   --evidence-dir <dir>    证据目录，默认当前目录 test/
  *   --out <file>            可选：汇总 JSON 输出路径
  *   --only <ids>            仅执行指定用例 ID（逗号分隔，如 TC-001,TC-002）
+ *   --priority <P0,P1>      仅执行指定优先级用例（按 case.priority 过滤）
+ *   --tag <smoke,...>       仅执行包含指定 tags 的用例（case.tags 数组或字符串）
+ *   --run-id <id>           指定运行批次号（默认自动生成；写入证据与 summary 便于追溯）
+ *   --allow-host <hosts>    额外允许的非 dev/test/pre 主机（逗号分隔，显式确认非生产）
+ *   --allow-non-test-host   显式允许访问任意 http(s) 主机（危险：仅用于确认过的测试/隔离环境）
+ *   --allow-write           显式允许执行用例中的 write:true 写操作用例（需先获用户确认；也可用环境变量 REQSOP_ALLOW_WRITE=1）
+ *   --junit <file>          可选：输出 JUnit XML 结果文件（便于 CI 展示）
  *   --help                  显示帮助
  *
  * 用例 auth 支持：admin / h5 / none；h5 可选 account（配置中账号名或 encryptUserId）。
+ * 模板变量支持：{{zbId}} / {{accountId}} / {{encryptUserId}} / {{h5PageUrl}} / {{runId}} 以及前序用例 extract 保存的变量。
+ * 用例文件顶层可带 cleanup: [case...]：在主用例结束后无论成败都会执行（用于恢复配置/清理测试数据），失败同样退出码 1。
+ * 用例可声明 "write": true；runner 在未显式 --allow-write / REQSOP_ALLOW_WRITE=1 时拒绝执行并退出码 3。
+ * 安全护栏：默认只允许访问 localhost/127.0.0.1 及含 dev/test/pre/uat/sit/staging/sandbox/qa/gray 的主机；
+ * 其它主机需显式 --allow-host 或 --allow-non-test-host，否则拒绝执行。
  * 凭证只在内存/请求头中使用，不打印、不落盘；响应证据会递归脱敏后写入证据目录。
  */
 import fs from 'node:fs';
@@ -44,13 +56,106 @@ function printUsage() {
   console.log(`reqsop-selftest 接口测试执行器
 
 用法:
-  node scripts/api-test-runner.mjs --cases cases.json [--base-url http://127.0.0.1:8080] [--evidence-dir test] [--out summary.json] [--only TC-001,TC-002] [--config reqsop-config.yaml]
+  node scripts/api-test-runner.mjs --cases cases.json [--base-url http://127.0.0.1:8080] [--evidence-dir test] [--out summary.json] [--junit junit.xml]
+    [--only TC-001,TC-002] [--priority P0,P1] [--tag smoke] [--run-id <id>] [--config reqsop-config.yaml]
+    [--allow-host host1,host2] [--allow-non-test-host] [--allow-write]
 
 用法要点:
-  - 用例 JSON 格式见 references/api-test-cases.template.json
+  - 用例 JSON 格式见 references/templates/api-test-cases.template.json；顶层可带 cleanup 用例数组（无论主用例成败都会执行）
   - auth: admin / h5 / none；h5 可用 account 指定配置中的账号名或 encryptUserId
+  - 模板变量支持 {{zbId}}/{{accountId}}/{{encryptUserId}}/{{h5PageUrl}}/{{runId}} 与前序用例 extract 变量
+  - 用例含 write:true 写操作时，必须显式 --allow-write（或 REQSOP_ALLOW_WRITE=1），否则拒绝执行（退出码 3）
   - 自动读取 config selftest 配置，按需获取并复用 token（处理 Authorization: Bearer 与 nbf 延迟）
-  - 响应/请求证据脱敏后写入 <evidence-dir>/<用例ID>-response.json，退出码 0=全部通过，1=存在失败/错误`);
+  - 默认只允许访问 localhost/127.0.0.1 及 dev/test/pre/uat/sit/staging/sandbox/qa/gray 主机；其它主机需显式 --allow-host 或 --allow-non-test-host
+  - 每次运行生成 runId 并写入证据与 summary；响应/请求证据脱敏后写入 <evidence-dir>/<用例ID>-response.json
+  - 退出码：0=全部通过（含 cleanup），1=存在失败/错误/清理失败，2=主机护栏拒绝，3=写操作未授权
+  - 断言 expect 支持 httpStatus / jsonPath / schema（含 additionalProperties:false）/ bodyContains / bodyNotContains`);
+}
+
+function makeRunId() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  return `${stamp}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function parseCsvList(v) {
+  if (v === undefined || v === null || v === true) return [];
+  return String(v).split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function isNonProdHost(host, extraHosts = []) {
+  const h = String(host || '').toLowerCase();
+  if (!h) return false;
+  if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]') return true;
+  if (/(^|[.-])(dev|test|pre|uat|sit|staging|sandbox|qa|gray)([.-]|$)/i.test(h)) return true;
+  return extraHosts.some((item) => {
+    const p = String(item).toLowerCase();
+    if (!p) return false;
+    if (p.startsWith('*.')) return h.endsWith(p.slice(1));
+    return h === p || h.endsWith('.' + p);
+  });
+}
+
+function assertSafeUrl(label, urlStr, extraHosts, allowNonTestHost) {
+  let u;
+  try { u = new URL(String(urlStr)); } catch (e) { throw new Error(`${label} URL 非法: ${urlStr}`); }
+  if (!/^https?:$/.test(u.protocol)) throw new Error(`${label} 仅支持 http/https: ${urlStr}`);
+  if (allowNonTestHost) return u;
+  if (!isNonProdHost(u.hostname, extraHosts)) {
+    throw new Error(`[SAFETY] 拒绝访问疑似生产/非测试主机 ${u.hostname}（${label}）。请使用 dev/test/pre/localhost 域名，或确认非生产后显式传入 --allow-host ${u.hostname}（或 --allow-non-test-host）`);
+  }
+  return u;
+}
+
+function classifyFailure(failures, errorMessage) {
+  if (errorMessage) {
+    if (/timeout|ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND|socket hang up/i.test(errorMessage)) return 'network';
+    if (/token|未登录|验证失败|401|403|权限|accountId|encryptUserId/i.test(errorMessage)) return 'auth';
+    return 'runner';
+  }
+  const text = JSON.stringify(failures || []);
+  if (/"check":"httpStatus"[^}]*"actual":40[13]/.test(text)) return 'auth';
+  if (/暂未登录|验证失败|没有Token|Unauthorized|没有权限|暂无权限/.test(text)) return 'auth';
+  if (/"check":"schema"/.test(text) || /type mismatch|path missing|required field missing|unexpected field/i.test(text)) return 'contract';
+  if (/"check":"runner-error"/.test(text)) return 'runner';
+  return 'assertion';
+}
+
+function xmlEscape(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+function buildJunit(runId, results, cleanupResults) {
+  const all = [
+    ...results.map((r) => ({ r, phase: 'main' })),
+    ...cleanupResults.map((r) => ({ r, phase: 'cleanup' })),
+  ];
+  const failures = all.filter((x) => !x.r.passed).length;
+  const totalMs = all.reduce((sum, x) => sum + (x.r.durationMs || 0), 0);
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<testsuites name="reqsop-selftest" tests="${all.length}" failures="${failures}" time="${(totalMs / 1000).toFixed(3)}">`,
+    `  <testsuite name="selftest-${xmlEscape(runId)}" tests="${all.length}" failures="${failures}" errors="0" time="${(totalMs / 1000).toFixed(3)}">`,
+  ];
+  for (const { r, phase } of all) {
+    const id = r.caseDef.id || '(no-id)';
+    const name = `${phase === 'cleanup' ? '[cleanup] ' : ''}${id} ${r.caseDef.name || ''}`.trim();
+    const time = ((r.durationMs || 0) / 1000).toFixed(3);
+    if (r.passed) {
+      lines.push(`    <testcase classname="reqsop-selftest.${phase}" name="${xmlEscape(name)}" time="${time}"/>`);
+    } else {
+      const msg = (r.failures || []).map((f) => typeof f === 'string' ? f : JSON.stringify(f)).join('; ').slice(0, 2000);
+      const type = r.failureType || 'failure';
+      lines.push(`    <testcase classname="reqsop-selftest.${phase}" name="${xmlEscape(name)}" time="${time}">`);
+      lines.push(`      <failure type="${xmlEscape(type)}" message="${xmlEscape(msg)}">${xmlEscape(msg)}</failure>`);
+      lines.push('    </testcase>');
+    }
+  }
+  lines.push('  </testsuite>', '</testsuites>');
+  return lines.join('\n') + '\n';
 }
 
 function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
@@ -426,6 +531,45 @@ function deepEqual(a, b) {
   return false;
 }
 
+function validateSchema(value, schema, pathPrefix, failures) {
+  if (!schema || typeof schema !== 'object') return;
+  const fail = (reason) => failures.push({
+    check: 'schema',
+    path: pathPrefix || '$',
+    reason,
+    expected: schema.type || (Array.isArray(schema.required) ? 'required:' + schema.required.join(',') : undefined),
+    actual: pathPrefix ? safeActual(pathPrefix, value) : (value === undefined ? '<missing>' : '(root)'),
+  });
+  if (schema.type) {
+    const expectedTypes = Array.isArray(schema.type) ? schema.type : [schema.type];
+    if (!expectedTypes.some((t) => typeMatches(value, t))) { fail('type mismatch: expected ' + expectedTypes.join('|')); return; }
+  }
+  if (Array.isArray(schema.enum) && !schema.enum.some((x) => deepEqual(value, x))) { fail('enum mismatch'); return; }
+  if (Array.isArray(schema.required) && value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const k of schema.required) {
+      if (!(k in value)) failures.push({ check: 'schema', path: pathPrefix ? pathPrefix + '.' + k : k, reason: 'required field missing', actual: '<missing>' });
+    }
+  }
+  if (schema.additionalProperties === false && value && typeof value === 'object' && !Array.isArray(value)) {
+    const allowed = Object.keys(schema.properties || {});
+    for (const k of Object.keys(value)) {
+      if (!allowed.includes(k)) failures.push({ check: 'schema', path: pathPrefix ? pathPrefix + '.' + k : k, reason: 'unexpected field not allowed', actual: '<extra>' });
+    }
+  }
+  if (schema.properties && value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const k of Object.keys(schema.properties)) {
+      if (k in value) validateSchema(value[k], schema.properties[k], pathPrefix ? pathPrefix + '.' + k : k, failures);
+    }
+  }
+  if (schema.items && Array.isArray(value)) {
+    value.forEach((item, i) => validateSchema(item, schema.items, `${pathPrefix || '$'}[${i}]`, failures));
+  }
+  if (typeof value === 'number') {
+    if (schema.minimum !== undefined && value < schema.minimum) fail('expected >= ' + schema.minimum);
+    if (schema.maximum !== undefined && value > schema.maximum) fail('expected <= ' + schema.maximum);
+  }
+}
+
 function evaluateExpectations(caseDef, res, parsed) {
   const failures = [];
   const expect = caseDef.expect || {};
@@ -466,6 +610,10 @@ function evaluateExpectations(caseDef, res, parsed) {
     }
   }
   const rawBody = res.body || '';
+  if (expect.schema) {
+    if (parsed === undefined) failures.push({ check: 'schema', path: '$', reason: '响应不是合法 JSON，无法进行 schema 校验' });
+    else validateSchema(parsed, expect.schema, '', failures);
+  }
   for (const s of (Array.isArray(expect.bodyContains) ? expect.bodyContains : [])) {
     if (!rawBody.includes(s)) failures.push({ check: 'bodyContains', expected: s, message: '响应文本不包含期望内容' });
   }
@@ -492,6 +640,8 @@ async function runCase(caseDef, ctx) {
     accountId: (selftest.auth && selftest.auth.admin && selftest.auth.admin.accountId) || '',
     encryptUserId: (selftest.auth && selftest.auth.h5 && selftest.auth.h5.encryptUserId) || '',
     h5PageUrl: (selftest.auth && selftest.auth.h5 && selftest.auth.h5.pageUrl) || '',
+    runId: ctx.runId || '',
+    ...(ctx.vars || {}),
   };
   const authKind = String(caseDef.auth || 'none').toLowerCase();
   const method = String(caseDef.method || 'GET').toUpperCase();
@@ -545,6 +695,14 @@ async function runCase(caseDef, ctx) {
     break;
   }
   const parsed = tryParseJson(res.body);
+  const extractedKeys = [];
+  if (caseDef.extract && typeof caseDef.extract === 'object' && parsed !== undefined) {
+    ctx.vars = ctx.vars || {};
+    for (const [varName, pathExpr] of Object.entries(caseDef.extract)) {
+      const got = getPath(parsed, pathExpr);
+      if (got.found) { ctx.vars[varName] = got.value; extractedKeys.push(varName); }
+    }
+  }
   const failures = evaluateExpectations(caseDef, res, parsed);
   const passed = failures.length === 0;
   const evidenceName = caseDef.evidence || (String(caseDef.id || 'case') + '-response.json');
@@ -552,10 +710,15 @@ async function runCase(caseDef, ctx) {
   if (evidencePath) {
     fs.mkdirSync(path.dirname(evidencePath), { recursive: true });
     const evidence = {
+      runId: ctx.runId,
+      phase: caseDef.__phase || 'main',
       caseId: caseDef.id,
       name: caseDef.name,
       priority: caseDef.priority,
+      tags: caseDef.tags,
+      write: caseDef.write === true,
       passed,
+      failureType: passed ? null : classifyFailure(failures, null),
       durationMs: Date.now() - started,
       request: {
         method,
@@ -568,6 +731,7 @@ async function runCase(caseDef, ctx) {
         body: parsed !== undefined ? redact(parsed) : redactString(res.body),
       },
       assertions: failures.length ? failures : [{ check: 'all', passed: true }],
+      extracted: extractedKeys.length ? extractedKeys : undefined,
     };
     fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2), 'utf8');
   }
@@ -597,6 +761,18 @@ async function main() {
   const baseUrl = args['base-url'] && args['base-url'] !== true
     ? String(args['base-url'])
     : 'http://127.0.0.1:' + Number(selftest.localApiPort || 8080);
+  const runId = args['run-id'] && args['run-id'] !== true ? String(args['run-id']) : makeRunId();
+  const allowNonTestHost = args['allow-non-test-host'] === true;
+  const extraAllowedHosts = parseCsvList(args['allow-host']).concat(parseCsvList(process.env.REQSOP_ALLOWED_HOSTS));
+  try {
+    assertSafeUrl('baseUrl', baseUrl, extraAllowedHosts, allowNonTestHost);
+    if (selftest.auth && typeof selftest.auth.baseUrl === 'string' && /^https?:\/\//i.test(selftest.auth.baseUrl)) {
+      assertSafeUrl('auth.baseUrl', selftest.auth.baseUrl, extraAllowedHosts, allowNonTestHost);
+    }
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }
   const casesFile = path.resolve(String(args.cases));
   if (!fs.existsSync(casesFile)) {
     console.error('[ERROR] 用例文件不存在: ' + casesFile);
@@ -612,45 +788,77 @@ async function main() {
     console.error('[ERROR] 用例文件中没有 cases');
     process.exit(1);
   }
+  const cleanupCases = !Array.isArray(casesDoc) && Array.isArray(casesDoc.cleanup) ? casesDoc.cleanup : [];
   if (args.only && args.only !== true) {
     const ids = new Set(String(args.only).split(',').map((s) => s.trim()).filter(Boolean));
     cases = cases.filter((c) => ids.has(String(c.id)));
+  }
+  if (args.priority && args.priority !== true) {
+    const ps = new Set(String(args.priority).split(',').map((s) => s.trim().toUpperCase()).filter(Boolean));
+    cases = cases.filter((c) => ps.has(String(c.priority || '').toUpperCase()));
+  }
+  if (args.tag && args.tag !== true) {
+    const want = new Set(String(args.tag).split(',').map((s) => s.trim()).filter(Boolean));
+    cases = cases.filter((c) => {
+      const ct = Array.isArray(c.tags) ? c.tags.map(String) : (c.tags ? String(c.tags).split(',').map((s) => s.trim()) : []);
+      return ct.some((t) => want.has(t));
+    });
+  }
+  if (!cases.length) {
+    console.error('[ERROR] 过滤后没有可执行用例');
+    process.exit(1);
+  }
+  const writeCases = [...cases, ...cleanupCases].filter((c) => c && c.write === true);
+  const allowWrite = args['allow-write'] === true || process.env.REQSOP_ALLOW_WRITE === '1';
+  if (writeCases.length && !allowWrite) {
+    console.error(`[SAFETY] 用例包含 write:true 写操作 (${writeCases.map((c) => c.id || '(no-id)').join(', ')})；请先获用户确认并显式传 --allow-write（或设置环境变量 REQSOP_ALLOW_WRITE=1）后再执行`);
+    process.exit(3);
   }
   const evidenceDir = args['evidence-dir'] && args['evidence-dir'] !== true
     ? path.resolve(String(args['evidence-dir']))
     : path.resolve('test');
   const outFile = args.out && args.out !== true ? path.resolve(String(args.out)) : null;
+  const junitFile = args.junit && args.junit !== true ? path.resolve(String(args.junit)) : null;
 
-  const ctx = { selftest, zbId, baseUrl, evidenceDir, tokens: createTokenProvider(selftest, zbId) };
-  console.log(`[reqsop-selftest] config=${configPath}`);
-  console.log(`[reqsop-selftest] baseUrl=${baseUrl} zbId=${zbId} cases=${cases.length} evidenceDir=${evidenceDir}`);
+  const ctx = { selftest, zbId, baseUrl, evidenceDir, runId, vars: {}, tokens: createTokenProvider(selftest, zbId) };
+  console.log(`[reqsop-selftest] runId=${runId} config=${configPath}`);
+  console.log(`[reqsop-selftest] baseUrl=${baseUrl} zbId=${zbId} cases=${cases.length} cleanup=${cleanupCases.length} write=${writeCases.length} evidenceDir=${evidenceDir}`);
 
-  const results = [];
-  for (const caseDef of cases) {
-    try {
-      const r = await runCase(caseDef, ctx);
-      results.push(r);
-      if (r.passed) {
-        console.log(`[PASS] ${caseDef.id || '(no-id)'} ${caseDef.name || ''} (${r.durationMs}ms)`);
-      } else {
-        console.log(`[FAIL] ${caseDef.id || '(no-id)'} ${caseDef.name || ''} (${r.durationMs}ms)`);
-        for (const f of r.failures) {
-          console.log('       - ' + JSON.stringify(f));
+  async function executeCases(list, phase) {
+    const out = [];
+    for (const c of list) {
+      const caseDef = { ...c, __phase: phase };
+      try {
+        const r = await runCase(caseDef, ctx);
+        r.failureType = r.passed ? null : classifyFailure(r.failures, null);
+        out.push(r);
+        const tag = phase === 'cleanup' ? (r.passed ? '[CLEANUP PASS]' : '[CLEANUP FAIL]') : (r.passed ? '[PASS]' : '[FAIL]');
+        console.log(`${tag} ${c.id || '(no-id)'} ${c.name || ''} (${r.durationMs}ms)${r.failureType ? ' type=' + r.failureType : ''}`);
+        if (!r.passed) {
+          for (const f of r.failures) console.log('       - ' + JSON.stringify(f));
+          if (r.evidencePath) console.log('       evidence: ' + r.evidencePath);
         }
-        if (r.evidencePath) console.log('       evidence: ' + r.evidencePath);
+      } catch (e) {
+        const msg = redactString(e.message || String(e));
+        const failResult = { caseDef, passed: false, failures: [{ check: 'runner-error', message: msg }], failureType: classifyFailure(null, msg), durationMs: 0 };
+        out.push(failResult);
+        console.log(`[${phase === 'cleanup' ? 'CLEANUP ERROR' : 'ERROR'}] ${c.id || '(no-id)'} ${c.name || ''}: ${msg}`);
       }
-    } catch (e) {
-      const failResult = { caseDef, passed: false, failures: [{ check: 'runner-error', message: redactString(e.message || String(e)) }], durationMs: 0 };
-      results.push(failResult);
-      console.log(`[ERROR] ${caseDef.id || '(no-id)'} ${caseDef.name || ''}: ${redactString(e.message || String(e))}`);
     }
+    return out;
   }
+
+  const results = await executeCases(cases, 'main');
+  const cleanupResults = cleanupCases.length ? await executeCases(cleanupCases, 'cleanup') : [];
   const passedCount = results.filter((r) => r.passed).length;
   const failedCount = results.length - passedCount;
-  console.log(`[SUMMARY] total=${results.length} passed=${passedCount} failed=${failedCount} evidenceDir=${evidenceDir}`);
+  const cleanupFailedCount = cleanupResults.filter((r) => !r.passed).length;
+  console.log(`[SUMMARY] runId=${runId} total=${results.length} passed=${passedCount} failed=${failedCount} cleanupFailed=${cleanupFailedCount} evidenceDir=${evidenceDir}`);
   if (outFile) {
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
     const summary = {
+      runId,
+      timestamp: new Date().toISOString(),
       casesFile,
       configPath,
       baseUrl,
@@ -658,11 +866,25 @@ async function main() {
       total: results.length,
       passed: passedCount,
       failed: failedCount,
+      cleanup: { total: cleanupResults.length, failed: cleanupFailedCount },
       results: results.map((r) => ({
         id: r.caseDef.id,
         name: r.caseDef.name,
         priority: r.caseDef.priority,
+        write: r.caseDef.write === true,
         passed: r.passed,
+        failureType: r.failureType || null,
+        httpStatus: r.status,
+        durationMs: r.durationMs,
+        failures: r.failures,
+        evidence: r.evidencePath ? path.relative(path.dirname(outFile), r.evidencePath) : null,
+      })),
+      cleanupResults: cleanupResults.map((r) => ({
+        id: r.caseDef.id,
+        name: r.caseDef.name,
+        write: r.caseDef.write === true,
+        passed: r.passed,
+        failureType: r.failureType || null,
         httpStatus: r.status,
         durationMs: r.durationMs,
         failures: r.failures,
@@ -671,7 +893,12 @@ async function main() {
     };
     fs.writeFileSync(outFile, JSON.stringify(summary, null, 2), 'utf8');
   }
-  process.exit(failedCount ? 1 : 0);
+  if (junitFile) {
+    fs.mkdirSync(path.dirname(junitFile), { recursive: true });
+    fs.writeFileSync(junitFile, buildJunit(runId, results, cleanupResults), 'utf8');
+    console.log(`[JUNIT] ${junitFile}`);
+  }
+  process.exit(failedCount + cleanupFailedCount ? 1 : 0);
 }
 
 main().catch((e) => {

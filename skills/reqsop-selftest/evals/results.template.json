@@ -1,0 +1,29 @@
+{
+  "description": "reqsop-selftest evals 结果记录模板：每次评测（含 with/without skill、旧版 vs 新版对比）保存一份，版本内容哈希需与基线一致",
+  "skillRevision": "<git commit / 内容哈希>",
+  "date": "YYYY-MM-DD",
+  "model": "<执行模型与工具配置>",
+  "environment": "<干净会话/临时工作区说明>",
+  "baselines": {
+    "withoutSkill": { "total": 0, "passed": 0 },
+    "previousRevision": { "total": 0, "passed": 0 },
+    "currentRevision": { "total": 0, "passed": 0 }
+  },
+  "cases": [
+    {
+      "id": "trigger-basic-local",
+      "expectedTrigger": true,
+      "triggered": true,
+      "passed": true,
+      "notes": "记录触发/行为是否符合 rubric；失败时写清 must_include/must_not 命中情况"
+    }
+  ],
+  "failures": [
+    {
+      "id": "case-id",
+      "type": "trigger|workflow|safety|evidence",
+      "notes": "失败现象与可复现方式"
+    }
+  ],
+  "conclusion": "通过/失败；是否允许合并；后续待改进项"
+}

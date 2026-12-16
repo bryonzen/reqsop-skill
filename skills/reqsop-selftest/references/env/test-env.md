@@ -1,14 +1,14 @@
 # 自测环境与页面入口
 
 > 供 reqsop-selftest 使用：两种自测形态、本地接口 8080 启动、测试直播间 ID、`selftest` 配置项、页面入口与证据路径、前端子需求归属。
-> 登录账号、Token 接口与浏览器自动登录 Cookie 见 `auth-and-token.md`；接口测试脚本模板见 `api-test-script-template.md`。
+> 登录账号、Token 接口与浏览器自动登录 Cookie 见 `references/env/auth-and-token.md`；接口测试脚本模板见 `references/templates/api-test-script-template.md`。
 
 ## 一、两种自测形态
 
 | 形态 | 测试对象 | 主要工具 | 说明 |
 |------|----------|----------|------|
-| 本地接口自测 | 本地启动的后端服务接口（workspace 内项目，如 `userlive`、`livepage`、`imliveweb` 等，本机端口**固定 8080**：`http://127.0.0.1:8080`） | `curl` / HTTP 脚本（模板见 `api-test-script-template.md`） | 不依赖浏览器；按被测接口所属端获取 token，断言 HTTP/业务码/关键字段/只读副作用；8080 未启动时按下方「本地接口自测：8080 端口检查与启动」处理 |
-| dev 环境模拟点击浏览器自测 | dev 环境页面（管理后台 / H5） | Playwright MCP / `agent-browser` 等模拟点击 | 打开 dev 页面 → snapshot → 点击/填表/切页 → 截图与抓包断言；登录态按 `auth-and-token.md` 自动注入 Cookie 或人工登录 |
+| 本地接口自测 | 本地启动的后端服务接口（workspace 内项目，如 `userlive`、`livepage`、`imliveweb` 等，本机端口**固定 8080**：`http://127.0.0.1:8080`） | `curl` / HTTP 脚本（模板见 `references/templates/api-test-script-template.md`） | 不依赖浏览器；按被测接口所属端获取 token，断言 HTTP/业务码/关键字段/只读副作用；8080 未启动时按下方「本地接口自测：8080 端口检查与启动」处理 |
+| dev 环境模拟点击浏览器自测 | dev 环境页面（管理后台 / H5） | Playwright MCP / `agent-browser` 等模拟点击 | 打开 dev 页面 → snapshot → 点击/填表/切页 → 截图与抓包断言；登录态按 `references/env/auth-and-token.md` 自动注入 Cookie 或人工登录 |
 
 两种形态都适用于「需求自测」与「冒烟巡检」；用户可指定只跑其中一种：
 - `/rpx:selftest` 默认执行本地接口自测。
@@ -44,22 +44,22 @@ selftest:
     baseUrl: https://liveauth-dev.vzan.com
     admin:
       tokenPath: /api/v1/login/get_token
-      accountId: "q0fa9aivT14aoZg2uV9V1KRigjuUzifrAcxVeafFnvEgihNvM++XEPd+RVXo55xMoXy0pFW8/Raf0TS1MtOY1w=="
+      accountId: "<本地配置填写 accountId，敏感，禁止提交仓库>"
       origin: https://live-dev.vzan.com
       # dev 页面自动登录 Cookie（敏感，仅本地配置，禁止提交仓库/写报告）：
       # liveticket=accountId；UserCookieNew=userCookieNew
-      userCookieNew: "<本地配置填写 UserCookieNew，敏感，禁止提交仓库>"
+      userCookieNew: "<本地配置填写，敏感，禁止提交仓库>"
     h5:
       tokenPath: /api/v1/login/get_wx_token
       origin: https://wx-dev.vzan.com
       pageUrl: https://wx-dev.vzan.com/live/page/1275619184   # 按实际测试 H5 页面替换
-      encryptUserId: 252C330024B82A9629BC0A7B5D2A3ACC
+      encryptUserId: <本地配置 encryptUserId>
       accounts:                                 # 可选测试账号（按角色/用户ID选择）
-        - { name: 伟军, encryptUserId: 252C330024B82A9629BC0A7B5D2A3ACC, role: 超管 代理员, userId: 150307851 }
-        - { name: 益强, encryptUserId: F5DCAFC7D19D97643B7CC003FD6C2F94, role: 超管 管理员, userId: 372838716 }
-        - { name: 佳鑫, encryptUserId: CD92C4FC4AA3D3BC963FCBECEB59B54C, role: 普通用户, userId: 26793125 }
-        - { name: 尹智, encryptUserId: 7AF115E7E5A31A8A1D28EB427448076E, role: 普通用户, userId: 373475595 }
-        - { name: 丽兰, encryptUserId: 93D1EE0C9686BF2A84427598BA96F29E, role: 普通用户, userId: 349283250 }
+        - { name: 伟军, encryptUserId: <本地配置 encryptUserId>, role: 超管 代理员, userId: 150307851 }
+        - { name: 益强, encryptUserId: <本地配置 encryptUserId>, role: 超管 管理员, userId: 372838716 }
+        - { name: 佳鑫, encryptUserId: <本地配置 encryptUserId>, role: 普通用户, userId: 26793125 }
+        - { name: 尹智, encryptUserId: <本地配置 encryptUserId>, role: 普通用户, userId: 373475595 }
+        - { name: 丽兰, encryptUserId: <本地配置 encryptUserId>, role: 普通用户, userId: 349283250 }
   login:
     mode: manual
     credentialEnv: ""

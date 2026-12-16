@@ -345,9 +345,9 @@ rpx:review                        # 已有 review.md 时自动增量复审
 
 **作用**：需求开发流程的开发自测环节，编码之后、提交/合并/提测之前（通常位于 `rpx:review` 之后、`rpx:commit` 之前，也可编码后直接触发）。读取需求文档（design.md / 前后端对接文档 / tasks.md / README）自动提取验收点生成测试用例，后端接口用 curl/HTTP 脚本验证、Web 页面（管理后台/H5）用 Playwright MCP 浏览器自动化执行；涉及写操作前必须经你确认，测试后清理/恢复数据。产出 `test-report.md` 与 `test/` 证据目录（截图/脱敏响应）到需求目录并索引进 README；失败项分级定案后回写 design.md 与 tasks（插入【测试修复】任务），走 `rpx:apply` 修复后再 `rpx:selftest` 回归，🔴 阻断清零才提示可提交。**开发自测通过后再走提交/合并与提测（rpx:qa-submit）。** 另支持只给 URL/页面的只读「冒烟巡检」模式（对话内输出结论，不写需求文档仓库）。
 
-自测分两种形态：**本地接口自测**（本地启动后端服务 + HTTP 脚本断言接口，本地端口固定 `8080`：`http://127.0.0.1:8080`，未启动时定位对应后端项目/`@SpringBootApplication` 启动类并提示用户或自动运行其 `main` 方法，就绪后再测）与 **dev 环境模拟点击浏览器自测**（dev 页面浏览器自动化模拟点击）。命令入口：**`/rpx:selftest` 默认执行本地接口自测**（仅接口断言，不启动浏览器）；**`/rpx:selftest:dev` 执行 dev 环境模拟点击浏览器自测**（跳过本地 8080 接口自测）；需要两种形态一起执行时可用 `rpx:selftest 接口+UI` 或「全量」。测试直播间 ID 默认 `selftest.zbId=792271987`（`zbId`/`liveId`/`lid`/`zid` 同值）；admin 接口（`userlive` 项目）用 `selftest.auth.admin.accountId` 调 `get_token`，H5 页面/接口（`livepage`/`imliveweb` 项目）用 `selftest.auth.h5.encryptUserId` 调 `get_wx_token`，请求细节与 5 个 H5 测试账号（角色/用户ID）见 skill 的 `references/auth-and-token.md`（环境/页面入口/配置见 `references/test-env.md`）；token 运行时获取，不落盘、不入库。
+自测分两种形态：**本地接口自测**（本地启动后端服务 + HTTP 脚本断言接口，本地端口固定 `8080`：`http://127.0.0.1:8080`，未启动时定位对应后端项目/`@SpringBootApplication` 启动类并提示用户或自动运行其 `main` 方法，就绪后再测）与 **dev 环境模拟点击浏览器自测**（dev 页面浏览器自动化模拟点击）。命令入口：**`/rpx:selftest` 默认执行本地接口自测**（仅接口断言，不启动浏览器）；**`/rpx:selftest:dev` 执行 dev 环境模拟点击浏览器自测**（跳过本地 8080 接口自测）；需要两种形态一起执行时可用 `rpx:selftest 接口+UI` 或「全量」。测试直播间 ID 默认 `selftest.zbId=792271987`（`zbId`/`liveId`/`lid`/`zid` 同值）；admin 接口（`userlive` 项目）用 `selftest.auth.admin.accountId` 调 `get_token`，H5 页面/接口（`livepage`/`imliveweb` 项目）用 `selftest.auth.h5.encryptUserId` 调 `get_wx_token`，请求细节与 5 个 H5 测试账号（角色/用户ID）见 skill 的 `references/env/auth-and-token.md`（环境/页面入口/配置见 `references/env/test-env.md`）；token 运行时获取，不落盘、不入库。
 
-**用例资产与执行工具**：首测先按 `references/test-case-design.md` 产出需求目录 `test-cases.md`（验收点矩阵 `AC-xxx` + 用例清单 `TC-xxx`，含优先级/关联验收点/精确预期/测试数据**来龙去脉与造数计划**/写操作恢复；UI 用例必须写清**页面入口与具体点击路径**）；接口用例优先写 JSON（模板 `references/api-test-cases.template.json`）用 `scripts/api-test-runner.mjs` 批量执行，自动获取并复用 token、断言并脱敏存证；页面检查按 `references/ui-test-checklist.md` 逐项核对；回归复用 `test-cases.md` 并按 `--only <ids>` 定向重跑。
+**用例资产与执行工具**：首测先按 `references/guide/test-case-design.md` 产出需求目录 `test-cases.md`（验收点矩阵 `AC-xxx` + 用例清单 `TC-xxx`，含优先级/关联验收点/精确预期/测试数据**来龙去脉与造数计划**/写操作恢复；UI 用例必须写清**页面入口与具体点击路径**）；接口用例优先写 JSON（模板 `references/templates/api-test-cases.template.json`，支持 `schema`/`tags`/`cleanup`）用 `scripts/api-test-runner.mjs` 批量执行（自动获取并复用 token、按 `--only/--priority/--tag` 过滤、生成 `runId`/`failureType`、脱敏存证、默认拒绝非 dev/test/pre 主机、主用例后强制执行 cleanup）；页面检查按 `references/guide/ui-test-checklist.md` 核对，关键用例按 `references/templates/ui-test-script-template.md` 固化 Playwright spec；提交报告前按 `references/guide/evidence-review.md` 做证据独立核验；回归复用 `test-cases.md` 并按 `--only <ids>` 定向重跑。修改本 skill 后用 `evals/README.md` + `evals/evals.json` 做触发/行为评测回归。
 
 **使用示例**：
 
@@ -364,10 +364,10 @@ rpx:selftest https://live-dev.vzan.com/admin/index.html?zbid=792271987#/Index  #
 **内部步骤**：
 
 1. 定位需求、确定模式与范围：能定位到需求目录走需求自测（首测：当前入口形态无结果则生成并执行；回归：已有该形态结果只回归已修复项与受影响/增量范围；同一需求首测由 `/rpx:selftest` 与 `/rpx:selftest:dev` 分别补测时，缺的形态按补测生成用例、接续编号并更新同一份 test-report.md）；只给 URL/页面且无需求目录时走「冒烟巡检」模式（不要求 design.md、不自造需求目录）。
-2. 收集上下文：design.md「用户补充」→ design/apidoc/tasks → README 发版项目 → review.md → memory/ → 变更文件清单；确认测试环境、测试直播间 ID（`selftest.zbId`，默认 `792271987`）、测试账号/登录态（按 `references/auth-and-token.md` 用 `selftest.auth` 获取 admin/H5 token，或 `selftest.login` 引用）与写操作授权。
-3. 先按 `references/test-case-design.md` 提取验收点矩阵（`AC-001…`）并产出 `<需求目录>/test-cases.md`（用例 `TC-001…`，含优先级、关联验收点、精确预期、测试数据、写操作恢复与证据规划；覆盖正常流程、边界校验、异常权限、数据一致性、回归影响、幂等并发）。
-4. 执行：接口用例优先写成 JSON（模板 `references/api-test-cases.template.json`）并用 `scripts/api-test-runner.mjs` 批量执行（读取 config、复用 token、严格断言、脱敏保存证据；特殊场景再用 `references/api-test-script-template.md` 写脚本；只读查库按 config `selftest.db` 走 MySQL MCP 或环境变量只读连接）；Web UI 按 `references/ui-test-checklist.md` 用 Playwright MCP（延迟加载工具先 `ToolSearch` 再 `DeferExecuteTool`）先 snapshot 再交互，关键接口抓包、关键步骤截图，证据存入 `test/`；工具不可用/启动失败时按故障排查切换 `agent-browser`/IDE 内置浏览器，仍不可用则降级 HTTP 检查并如实标注「页面未验证」；写操作前 `AskUserQuestion` 确认，测试后恢复数据。
-5. 需求自测生成/更新 `test-cases.md`、`test-report.md`（含验收点覆盖与用例结果）并索引进 README，立即 commit + push 文档仓库；缺陷按 T-001… 编号分级。冒烟巡检只在对话内按 `references/smoke-test-template.md` 输出结论，不写文档仓库、不自动提交。
+2. 收集上下文：design.md「用户补充」→ design/apidoc/tasks → README 发版项目 → review.md → memory/ → 变更文件清单；确认测试环境、测试直播间 ID（`selftest.zbId`，默认 `792271987`）、测试账号/登录态（按 `references/env/auth-and-token.md` 用 `selftest.auth` 获取 admin/H5 token，或 `selftest.login` 引用）与写操作授权。
+3. 先按 `references/guide/test-case-design.md` 提取验收点矩阵（`AC-001…`）并产出 `<需求目录>/test-cases.md`（用例 `TC-001…`，含优先级、关联验收点、精确预期、测试数据、写操作恢复与证据规划；覆盖正常流程、边界校验、异常权限、数据一致性、回归影响、幂等并发）。
+4. 执行：接口用例优先写成 JSON（模板 `references/templates/api-test-cases.template.json`）并用 `scripts/api-test-runner.mjs` 批量执行（读取 config、复用 token、严格断言、脱敏保存证据；特殊场景再用 `references/templates/api-test-script-template.md` 写脚本；只读查库按 config `selftest.db` 走 MySQL MCP 或环境变量只读连接）；Web UI 按 `references/guide/ui-test-checklist.md` 用 Playwright MCP（延迟加载工具先 `ToolSearch` 再 `DeferExecuteTool`）先 snapshot 再交互，关键接口抓包、关键步骤截图，证据存入 `test/`；工具不可用/启动失败时按故障排查切换 `agent-browser`/IDE 内置浏览器，仍不可用则降级 HTTP 检查并如实标注「页面未验证」；写操作前 `AskUserQuestion` 确认，测试后恢复数据。
+5. 需求自测生成/更新 `test-cases.md`、`test-report.md`（含验收点覆盖与用例结果）并索引进 README，立即 commit + push 文档仓库；缺陷按 T-001… 编号分级。冒烟巡检只在对话内按 `references/templates/smoke-test-template.md` 输出结论，不写文档仓库、不自动提交。
 6. 汇报结论并逐条定案（采纳/忽略/已失效）；采纳项回写 tasks（`- [ ] x.y.z.1 【测试修复|T-001】…`，设计级改动同步 design.md）后提示用 `rpx:apply` 修复；修复完成后再 `rpx:selftest` 回归。
 
 **注意事项**：
@@ -383,6 +383,13 @@ rpx:selftest https://live-dev.vzan.com/admin/index.html?zbid=792271987#/Index  #
 - 浏览器截图：Playwright MCP 只能写当前工作区允许路径（如 `.playwright-mcp/`），需复制到需求目录 `test/` 后引用；关键接口需核对业务 code/data，控制台错误先区分第三方 SDK/资源与业务错误。
 - 前端若由独立子需求负责且不在本次发版范围/尚未上线，UI 缺口标「阻塞/待前端上线」并注明前端子需求 ID；收尾须写当天 `memory/` 并提交推送（只暂存当前需求目录，必要时 `git pull --rebase --autostash origin <baseBranch>`）。
 - 复测/重跑：已有 `test-report.md` 时若用户明确要求「再跑一下/复测/重跑」，即使缺陷为待确认/未修复也按 `test-cases.md` 复测并在回归记录插入新一轮（首测=第 1 轮，后续=第 2、3…轮倒序），同步更新测试概览为最新轮次；历史报告缺少 `test-cases.md` 时先按原 TC 编号补建（不重新编号）并补 README 文档索引；同一用例的「主断言失败 + 数据缺失未验证」在验收点覆盖中拆开标注。
+- 缺陷回归沉淀：每个采纳缺陷必须关联/新增永久回归用例 `TC-xxx`（`test-cases.md` 与 `cases.json` 同步）；禁止为让测试通过放宽/删除原断言，预期变更需用户确认。
+- UI 定位优先 role/name → label/placeholder → 稳定文案 → testid → 稳定短 CSS；`browser_evaluate` 点击仅作兜底，禁用固定 sleep 代替状态等待；截图/trace/storageState 含 Cookie 不提交文档仓库。
+- 证据核验：每批测试记录 `runId`，证据按 `test/<runId>/`（或带轮次后缀）存放且不覆盖历史轮；提交报告前运行 `scripts/check-evidence.mjs --report <test-report.md> --expect-run-id <runId>`（校验引用存在/非空/格式/不同文件哈希不同/含 runId），并按 `references/guide/evidence-review.md` 抽查 P0 证据、正反向断言与关键项复核；UI 浏览器证据可按 `references/templates/ui-evidence.template.json` 落 `ui-evidence.json`，关键接口必须核对业务 code/data（不能只看 HTTP 200）；截图不得与关闭弹窗/收起下拉/切换页面并行，先确认状态稳定再单独截图；失败按 `failureType` 分类，禁止重试到绿，flake 需注明。
+- 技能改动后按 `evals/README.md` / `evals/evals.json` 做触发与行为评测回归（先用 `scripts/validate-skill.mjs` 静态校验 frontmatter/内部引用/JSON/脚本语法/行数；干净会话执行并记录 `evals/results.template.json` 基线对比；安全类失败不可合并）。
+- 写操作门禁与清理：接口用例声明 `write:true` 时 runner 必须收到 `--allow-write`（或 `REQSOP_ALLOW_WRITE=1`）才执行；用 `{{runId}}`/`extract` 生成唯一数据并在顶层 `cleanup` 恢复，清理失败同样退出码 1；`--junit <file>` 输出 CI 报告。
+- 缺陷红→绿与止损：采纳缺陷必须有「修复前 FAIL → 修复后 PASS」证据，修前无法复现标待确认；同一缺陷修复超过 3 轮仍失败停止交人；flaky 用例按 `references/templates/flaky-ledger.template.json` 登记 owner/到期/quarantine。
+- 分层与 CI：Tier0 smoke（`--priority P0 --tag smoke`）、Tier1 core（`P0,P1` + 缺陷回归）、Tier2 夜间扩展；UI 若环境有 Playwright 优先执行固化 spec，无则 MCP 执行并注明未固化；详见 `references/env/ci-integration.md`。
 - 敏感信息（密码/token/手机号等）强制脱敏，不写入报告、证据与脚本；配置模板中登录凭据只放占位符，真实值仅本地配置。
 
 ### rpx:commit 智能提交

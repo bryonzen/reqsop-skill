@@ -15,19 +15,29 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 - **设计文档是预期结果的依据**：design.md / apidoc-frontend.md / apidoc-backend.md / tasks.md 是断言基准；文档未写清的预期必须先向用户确认，不得自行臆断通过或失败。
 - **安全红线**：默认只测 dev/test 等非生产环境；不执行破坏性 SQL；不在报告/脚本/日志中落明文密码、token、手机号等敏感信息；任何写操作前先确认。
 
-## 参考文件（references/）
+## 参考文件与目录索引
 
-| 文件 | 用途 |
-|------|------|
-| `references/test-env.md` | 两种自测形态、本地 8080 启动、测试直播间 ID、`selftest` 配置项、页面入口与证据路径、前端子需求归属 |
-| `references/auth-and-token.md` | 被测端与项目、H5 测试账号、token 获取示例与解析、浏览器自动登录 Cookie、错误识别与凭据脱敏 |
-| `references/test-report-template.md` | 需求自测 `test-report.md` 模板 |
-| `references/smoke-test-template.md` | 无需求「冒烟巡检」结论模板 |
-| `references/api-test-script-template.md` | 接口测试脚本骨架、环境变量、脱敏与断言模板 |
-| `references/test-case-design.md` | 验收点提取、用例设计与 `test-cases.md` 模板、覆盖检查清单、接口用例 JSON 说明 |
-| `references/ui-test-checklist.md` | dev 浏览器页面通用检查清单与高效执行顺序 |
-| `references/api-test-cases.template.json` | `scripts/api-test-runner.mjs` 用例 JSON 模板 |
-| `scripts/api-test-runner.mjs` | 接口测试通用执行器（Node 16+，读取 config、自动复用 token、断言与脱敏存证） |
+> `references/` 分为 `env/`（环境/登录/CI）、`guide/`（用例设计/页面检查/证据核验）、`templates/`（报告/脚本/JSON 模板），完整说明见 `references/README.md`。
+
+| 分类 | 文件 | 用途 |
+|------|------|------|
+| env | `references/env/test-env.md` | 两种自测形态、本地 8080 启动、测试直播间 ID、`selftest` 配置项、页面入口与证据路径、前端子需求归属 |
+| env | `references/env/auth-and-token.md` | 被测端与项目、H5 测试账号、token 获取示例与解析、浏览器自动登录 Cookie、错误识别与凭据脱敏 |
+| env | `references/env/ci-integration.md` | 分层套件（Tier0/1/2）、CI 命令、JUnit/artifact、UI Playwright 接入与隔离规范 |
+| guide | `references/guide/test-case-design.md` | 验收点提取、用例设计、`test-cases.md` 模板、覆盖清单、数据造数与接口 JSON 说明 |
+| guide | `references/guide/ui-test-checklist.md` | dev 浏览器页面检查清单、定位优先级、截图顺序与证据规范 |
+| guide | `references/guide/evidence-review.md` | runId 证据包规范、独立复核/审阅流程、失败分类与 flaky 处理 |
+| templates | `references/templates/test-report-template.md` | 需求自测 `test-report.md` 模板 |
+| templates | `references/templates/smoke-test-template.md` | 无需求「冒烟巡检」结论模板 |
+| templates | `references/templates/api-test-cases.template.json` | 接口用例 JSON 模板（schema/tags/extract/write/cleanup） |
+| templates | `references/templates/api-test-script-template.md` | 复杂接口测试脚本骨架、脱敏与断言模板 |
+| templates | `references/templates/ui-test-script-template.md` | UI 用例固化 Playwright spec 模板与定位/自动等待规范 |
+| templates | `references/templates/ui-evidence.template.json` | UI 浏览器形态结构化证据汇总模板 |
+| templates | `references/templates/flaky-ledger.template.json` | Flaky 台账模板（owner/quarantine/到期/恢复记录） |
+| scripts | `scripts/api-test-runner.mjs` | 接口测试通用执行器（token 复用、schema/字段断言、runId/脱敏证据、cleanup、write 门禁、环境护栏、JUnit） |
+| scripts | `scripts/validate-skill.mjs` | Skill 静态校验：frontmatter/内部引用/JSON 结构/脚本语法/行数 |
+| scripts | `scripts/check-evidence.mjs` | 报告证据完整性校验：引用存在/非空/格式/重复哈希（防误截）/runId/证据核验 |
+| evals | `evals/evals.json` + `evals/README.md` + `evals/results.template.json` | 技能触发/行为评测集、评测方法、基线结果记录模板 |
 
 ## 模式判定（先定模式）
 
@@ -36,7 +46,7 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 | 模式 | 触发条件 | 输入 | 产出 |
 |------|----------|------|------|
 | 需求自测（首测/回归） | 能定位到需求目录（`yyyyMM/{author}/<需求名>/` 且有 design.md / test-report.md），或用户明确说某需求名/自测/回归 | 需求文档 + 环境/账号 | `<需求目录>/test-report.md` + `test/` 证据，走 Step 1~7 |
-| 冒烟巡检（无需求） | 用户只给 URL/页面/接口，或说「打开看看/检查可访问性/登录态/环境冒烟」且定位不到需求目录 | 目标 URL + 登录态 | 对话内简版报告（格式见 `references/smoke-test-template.md`），走「冒烟巡检流程」 |
+| 冒烟巡检（无需求） | 用户只给 URL/页面/接口，或说「打开看看/检查可访问性/登录态/环境冒烟」且定位不到需求目录 | 目标 URL + 登录态 | 对话内简版报告（格式见 `references/templates/smoke-test-template.md`），走「冒烟巡检流程」 |
 
 - **不得为了套用需求自测流程而自造需求目录或 design.md**；找不到需求目录时按冒烟巡检处理（或先问用户需求名）。
 - 冒烟巡检仍须执行 Step 0 配置解析与安全红线（只测非生产环境、登录态不伪造、敏感信息脱敏、写操作先确认），但不写文档仓库、不自动 commit/push。
@@ -48,12 +58,12 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 
 | 形态 | 目标 | 工具 | 登录态 / Token |
 |------|------|------|----------------|
-| 本地接口自测 | 本地启动的后端服务接口（如 `userlive`、`livepage`、`imliveweb` 等项目的本机接口；端口**固定 `8080`**，`http://127.0.0.1:8080`，config `selftest.localApiPort` 默认 `8080`） | `curl` / HTTP 脚本（`references/api-test-script-template.md`） | 按接口所属端获取 token：admin 接口（`userlive` 项目）用 `selftest.auth.admin` 的 `accountId` 调 `get_token`；H5 接口（`livepage`/`imliveweb` 项目）用 `selftest.auth.h5` 的 `encryptUserId` 调 `get_wx_token` |
+| 本地接口自测 | 本地启动的后端服务接口（如 `userlive`、`livepage`、`imliveweb` 等项目的本机接口；端口**固定 `8080`**，`http://127.0.0.1:8080`，config `selftest.localApiPort` 默认 `8080`） | `curl` / HTTP 脚本（`references/templates/api-test-script-template.md`） | 按接口所属端获取 token：admin 接口（`userlive` 项目）用 `selftest.auth.admin` 的 `accountId` 调 `get_token`；H5 接口（`livepage`/`imliveweb` 项目）用 `selftest.auth.h5` 的 `encryptUserId` 调 `get_wx_token` |
 | dev 环境模拟点击浏览器自测 | dev 环境页面（管理后台 / H5） | Playwright MCP / `agent-browser` 等模拟点击 | 打开页面自动注入 config `selftest.auth.admin` Cookie（`liveticket=accountId`、`UserCookieNew=userCookieNew`）自动登录；失败再 token 注入或人工扫码 |
 
 - **测试直播间 ID**：`selftest.zbId`（`zbId` / `liveId` / `lid` / `zid` 同值，默认 `792271987`）。
 - **命令入口**：**`/rpx:selftest` 默认执行「本地接口自测」**（固定 8080，仅接口用例/接口验收点，不启动浏览器）；**`/rpx:selftest:dev` 执行「dev 环境模拟点击浏览器自测」**（跳过本地接口自测：不检查/启动 8080、不跑接口脚本，仅生成并执行 UI 类型用例或页面交互验收点）。用户显式要求「接口+UI / 全量」时 `/rpx:selftest` 可同时执行两种形态；仅执行一种形态时，另一种形态的验收点/用例在报告中标注「未执行（由另一入口执行）」。若 `/rpx:selftest:dev` 参数是 URL/页面，则按冒烟巡检流程仅做只读浏览器检查。
-- **Token 获取细节**（接口地址、请求头/请求体、5 个 H5 测试账号与角色/用户ID）见 `references/auth-and-token.md`；环境/页面入口/配置见 `references/test-env.md`；token 仅存内存/临时环境变量，禁止落盘、提交或写入报告；获取失败时按 `auth-and-token.md`「失败处理」询问用户或请用户手动登录，不得伪造登录态。
+- **Token 获取细节**（接口地址、请求头/请求体、5 个 H5 测试账号与角色/用户ID）见 `references/env/auth-and-token.md`；环境/页面入口/配置见 `references/env/test-env.md`；token 仅存内存/临时环境变量，禁止落盘、提交或写入报告；获取失败时按 `references/env/auth-and-token.md`「失败处理」询问用户或请用户手动登录，不得伪造登录态。
 - 用户可通过入口或参数指定形态：`/rpx:selftest` 默认本地接口自测、`/rpx:selftest:dev` 默认 dev 浏览器自测；参数「接口+UI / 全量」同时执行两种形态，也可显式说「本地接口自测」「dev 浏览器自测」「只测接口」「只测 UI」覆盖默认。
 
 **本地接口自测：8080 端口检查与启动**
@@ -121,7 +131,7 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 5. **memory/**（config `docRepo.autoMemory` 为 false 时跳过）：历史踩坑、测试账号/环境约定、易错点。
 6. **代码与变更范围**：按需阅读接口 Controller/DTO/VO/Service 实现、前端页面代码，确认接口路径/字段/文案；用 `git diff --name-only <源分支>...HEAD` 了解本次改动范围以评估影响面。
 
-**环境信息收集**：整理测试所需的环境地址（接口基地址、管理后台/H5 入口）、测试直播间 ID（`selftest.zbId`，默认 `792271987`）、测试账号/登录态、测试数据（租户 ID、商品/活动 ID、测试用户等）。缺失项集中用 `AskUserQuestion` 向用户确认（可一次多问），拿到后再执行；**登录态优先按 `references/auth-and-token.md` 用 `selftest.auth` 运行时获取 token（admin 接口/userlive 用 `get_token`，H5 接口/livepage/imliveweb 用 `get_wx_token`；token 仅存内存/临时环境变量，不写入报告），或由用户提供 Cookie/Token/手动登录，不得在报告中记录明文凭证**。
+**环境信息收集**：整理测试所需的环境地址（接口基地址、管理后台/H5 入口）、测试直播间 ID（`selftest.zbId`，默认 `792271987`）、测试账号/登录态、测试数据（租户 ID、商品/活动 ID、测试用户等）。缺失项集中用 `AskUserQuestion` 向用户确认（可一次多问），拿到后再执行；**登录态优先按 `references/env/auth-and-token.md` 用 `selftest.auth` 运行时获取 token（admin 接口/userlive 用 `get_token`，H5 接口/livepage/imliveweb 用 `get_wx_token`；token 仅存内存/临时环境变量，不写入报告），或由用户提供 Cookie/Token/手动登录，不得在报告中记录明文凭证**。
 
 **页面入口与前端范围识别**：管理台入口取 `selftest.webBaseUrl` + `adminEntry`；H5 入口取 `selftest.h5BaseUrl`（与管理台域名可能不同），具体路径从需求文档/前端项目路由补齐（注意 history 路由 base 如 `/live/m/...` 与查询参数如 `zbid`）。同时按 README「发版项目」/design「涉及项目」确认前端子需求是否在本次发版范围、是否已在 dev 部署：若前端由独立子需求负责且未上线，UI 缺口/失败要在报告与缺陷中注明前端子需求 ID 与归属（可按「阻塞/待前端上线」处理），避免误判为本次后端代码缺陷。
 
@@ -147,28 +157,30 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 - **分页出参按文档断言并核对实际包装**：项目统一分页可能为 `PageVO{data,total}` 而非文档写的 `list,total`；按文档预期判定，若实际字段名/结构不一致则登记为「文档与实现不一致」缺陷并请用户确认改文档还是改代码；
 - **数据前置核查**：列表/详情页面用例需先确认测试账号是否有数据；无数据时优先换有数据测试账号，需造数必须先获写操作授权；仍无法准备数据的条目断言标「阻塞/未执行」并单独说明，不能把「页面级失败」与「数据缺失未验证」混为一谈；
 - 写操作用例单独标记 `[写]`，并注明数据恢复方式；
-- **先设计、后执行**：首测按 `references/test-case-design.md` 先产出 `<需求目录>/test-cases.md`（验收点矩阵 `AC-001…` + 用例清单 `TC-001…`，含优先级 `P0/P1/P2`、关联验收点、精确预期、写操作恢复与证据规划），再开始执行；**验收点必须同时来自需求文档与设计问题**（design 的关键设计决策/非目标/边界/异常回滚/兼容、review.md 已采纳问题需防复发、已忽略写原因、待确认先问用户）；**必须写清测试数据来龙去脉与造数计划**（来源/现状确认方式/造数操作或复用已有/造后校验/恢复清理，写操作造数前先确认授权）；**UI 用例必须写清页面入口 URL/路由与具体点击路径**（菜单/Tab/按钮/输入框/弹窗标题/选项文案，必要时附 selector），不得只写「打开页面/点击筛选」；执行时先 P0 主链路，再 P1 边界/异常/兼容，最后 P2 建议；
-- **报告回填**：执行结果按 `references/test-report-template.md` 写入 `<需求目录>/test-report.md`（含验收点覆盖与用例结果）；回归复用 `test-cases.md`，按缺陷/受影响范围筛选执行并接续编号，不重新全盘设计。
+- **先设计、后执行**：首测按 `references/guide/test-case-design.md` 先产出 `<需求目录>/test-cases.md`（验收点矩阵 `AC-001…` + 用例清单 `TC-001…`，含优先级 `P0/P1/P2`、关联验收点、精确预期、写操作恢复与证据规划），再开始执行；**验收点必须同时来自需求文档与设计问题**（design 的关键设计决策/非目标/边界/异常回滚/兼容、review.md 已采纳问题需防复发、已忽略写原因、待确认先问用户）；**必须写清测试数据来龙去脉与造数计划**（来源/现状确认方式/造数操作或复用已有/造后校验/恢复清理，写操作造数前先确认授权）；**UI 用例必须写清页面入口 URL/路由与具体点击路径**（菜单/Tab/按钮/输入框/弹窗标题/选项文案，必要时附 selector），不得只写「打开页面/点击筛选」；执行时先 P0 主链路，再 P1 边界/异常/兼容，最后 P2 建议；
+- **报告回填**：执行结果按 `references/templates/test-report-template.md` 写入 `<需求目录>/test-report.md`（含验收点覆盖与用例结果）；回归复用 `test-cases.md`，按缺陷/受影响范围筛选执行并接续编号，不重新全盘设计。
 
 ### Step 4: 执行测试
 
 **A. 接口测试**
 
-- **优先使用通用执行器**：把接口用例写成 JSON（模板 `references/api-test-cases.template.json`，建议保存为 `<需求目录>/test/cases.json`），运行：
+- **优先使用通用执行器**：把接口用例写成 JSON（模板 `references/templates/api-test-cases.template.json`，建议保存为 `<需求目录>/test/cases.json`），运行：
   `node <skill目录>/scripts/api-test-runner.mjs --cases <cases.json> --base-url http://127.0.0.1:<localApiPort> --evidence-dir <需求目录>/test --out <需求目录>/test/api-summary.json`
-  执行器自动读取 config `selftest`、按需获取并复用 admin/H5 token（处理 `Authorization: Bearer` 与 `nbf` 延迟重试）、按 `expect` 严格断言并脱敏生成 `<TC-id>-response.json` 证据与汇总（退出码 1 表示存在失败）；执行器不支持的复杂场景再用下方临时脚本补测。
-- **特殊/复杂接口用例**：使用 `curl` / 脚本（Python/Node/Shell 均可）调用测试环境接口；认证方式按接口要求（Header token / Cookie / 签名 / 开放平台签名等），脚本中凭证从环境变量或临时变量读取，**不写死、不入库**；本地接口自测基地址为 `http://127.0.0.1:8080`，调用前先按「本地接口自测：8080 端口检查与启动」确认 8080 已就绪；本地接口自测或 dev 接口调用前按被测端从 `selftest.auth` 获取 token（admin 接口/userlive → `POST {auth.baseUrl}{auth.admin.tokenPath}`；H5 接口/livepage/imliveweb → `POST {auth.baseUrl}{auth.h5.tokenPath}`，请求头/体与测试账号见 `references/auth-and-token.md`），token 仅存内存/临时环境变量，从响应 **`dataObj.token`** 解析且不打印全文；请求头通常为 **`Authorization: Bearer <token>`**（裸 token 或缺前缀会报「暂未登录~」，无效 token 可能返回 `code=400/抱歉,验证失败！`；token `nbf` 可能比本机时间晚数秒，首次 400 可等 4~5s 重试一次再判失败）；脚本结构、脱敏与断言写法参考 `references/api-test-script-template.md`。
+  执行器自动读取 config `selftest`、按需获取并复用 admin/H5 token（处理 `Authorization: Bearer` 与 `nbf` 延迟重试）、按 `expect` 严格断言（`httpStatus`/`jsonPath`/`schema`（支持 `additionalProperties:false` 严格字段）/`bodyContains`）并脱敏生成 `<TC-id>-response.json` 证据与含 `runId`/`failureType` 的 summary；支持 `--only <ids>`、`--priority P0,P1`、`--tag smoke`、`--junit <file>`；模板变量支持 `{{runId}}`，用例可用 `extract: {"变量名":"响应路径"}` 把响应字段存入运行上下文供后续/cleanup 用（如 `{{createdId}}`）；用例可声明 `"write": true`，runner 在未显式 `--allow-write`（或 `REQSOP_ALLOW_WRITE=1`）时会拒绝执行并退出码 3；用例文件顶层可写 `cleanup` 用例数组，无论主用例成败都会执行（清理失败同样退出码 1）；默认仅允许 localhost/dev/test/pre/uat/sit/staging 等非生产主机，其他 host 需显式 `--allow-host <host>` 或确认后用 `--allow-non-test-host`。执行器不支持的复杂场景再用下方临时脚本补测。详见 `references/env/ci-integration.md`。
+- **测试数据写操作清理**：凡造数/改配置的用例，必须在 cases JSON 的 `cleanup` 中写恢复用例（或等价 teardown）并保证失败也会执行；清理结果记入 `test-report.md`「测试数据与恢复」，清理失败不得掩盖主用例原始结果。
+- **特殊/复杂接口用例**：使用 `curl` / 脚本（Python/Node/Shell 均可）调用测试环境接口；认证方式按接口要求（Header token / Cookie / 签名 / 开放平台签名等），脚本中凭证从环境变量或临时变量读取，**不写死、不入库**；本地接口自测基地址为 `http://127.0.0.1:8080`，调用前先按「本地接口自测：8080 端口检查与启动」确认 8080 已就绪；本地接口自测或 dev 接口调用前按被测端从 `selftest.auth` 获取 token（admin 接口/userlive → `POST {auth.baseUrl}{auth.admin.tokenPath}`；H5 接口/livepage/imliveweb → `POST {auth.baseUrl}{auth.h5.tokenPath}`，请求头/体与测试账号见 `references/env/auth-and-token.md`），token 仅存内存/临时环境变量，从响应 **`dataObj.token`** 解析且不打印全文；请求头通常为 **`Authorization: Bearer <token>`**（裸 token 或缺前缀会报「暂未登录~」，无效 token 可能返回 `code=400/抱歉,验证失败！`；token `nbf` 可能比本机时间晚数秒，首次 400 可等 4~5s 重试一次再判失败）；脚本结构、脱敏与断言写法参考 `references/templates/api-test-script-template.md`。
 - 断言：HTTP 状态码、业务 `code`/`isok`/`msg`（注意成功可能为 `isok=true, code=0, dataObj`，失败可能为 `code=1 + msg/Msg` 或 `code=400`）、关键 `dataObj` 字段、列表/分页结构（核对 `PageVO` 的 `data`+`total`，与文档不一致按缺陷记录）、副作用（订单/流水/库存/配置等，只读查询验证）；**数值/默认值字段严格校验 `null/0/缺省`**，不能把 `null` 当作默认值 0 放过。
 - 保存关键请求/响应证据（脱敏后）到 `test/` 目录，文件名体现用例编号（如 `test/TC-003-response.json`）。
 - 需要查库验证时仅执行只读 SQL（SELECT/SHOW/DESCRIBE/EXPLAIN），禁止 UPDATE/DELETE/DDL。查库工具优先读 config `selftest.db`：`tool=mysql-mcp` 时经 `ToolSearch` + `DeferExecuteTool` 调用 MySQL MCP（仅查询类工具）；`mysql-cli` 时从环境变量取只读连接串；**未配置或连接不可用时向用户确认，不自行猜测连接信息/找库**；查询结果脱敏后存入证据。
 
 **B. Web UI 测试（Playwright MCP / 浏览器工具）**
 
-- 页面用例设计与执行先按 `references/test-case-design.md` 与 `references/ui-test-checklist.md` 逐项检查（入口/登录、首屏、列头/筛选、弹窗/回显、空态、控制台），避免无目的点击；执行前确认 `test-cases.md` 已写清页面入口与具体点击目标（菜单/Tab/按钮/输入框/弹窗标题/selector）以及数据前置/造数步骤。
-- 打开目标页面 → 先 `browser_snapshot` 分析页面结构与 refs → 再交互（`browser_click`/`browser_evaluate` 等）；snapshot 过大时改用 `browser_evaluate` 提取可见文本/表头/下拉选项等只读断言依据；关键步骤截图。**Playwright MCP 的 `browser_take_screenshot` 只能写当前工作区允许路径（如 `.playwright-mcp/` 或工作区内相对路径），直接把文档仓库绝对路径传入会被拒绝（`File access denied: outside allowed roots`）**：先保存到工作区临时路径，再用 Bash 复制到 `<需求目录>/test/`（文件名含用例编号），报告中用 `test/xxx.png` 相对路径引用，并清理临时文件（可选）。
-- 页面跳转/弹窗/接口调用通过 `browser_network_requests` 与 `browser_network_request` 核对实际请求参数与返回；**关键接口（如详情、拦截判定、提交订单、配置读取/统计）必须核对业务 `code`/`isok`/关键 `dataObj`，不能只看 HTTP 200 或页面文案**。
+- 页面用例设计与执行先按 `references/guide/test-case-design.md` 与 `references/guide/ui-test-checklist.md` 逐项检查（入口/登录、首屏、列头/筛选、弹窗/回显、空态、控制台），避免无目的点击；执行前确认 `test-cases.md` 已写清页面入口与具体点击目标（菜单/Tab/按钮/输入框/弹窗标题/selector）以及数据前置/造数步骤。
+- 打开目标页面 → 先 `browser_snapshot` 分析页面结构与 refs → 再交互（`browser_click`/`browser_fill`，大页面用 `browser_find` 缩小范围，等待状态用 `browser_wait_for`/状态断言，不用固定 sleep）；snapshot 过大时改用 `browser_evaluate` 提取可见文本/表头/下拉选项等只读断言依据；**截图不得与关闭弹窗/收起下拉/切换页面等改变状态的操作并行执行**：先断言目标状态已稳定 → 单独执行截图 → 再执行后续点击；每轮证据放入 `test/<runId>/`（或文件名带 `-<runId>`/`-rN` 后缀），不得覆盖历史轮证据。**Playwright MCP 的 `browser_take_screenshot` 只能写当前工作区允许路径（如 `.playwright-mcp/` 或工作区内相对路径），直接把文档仓库绝对路径传入会被拒绝（`File access denied: outside allowed roots`）**：先保存到工作区临时路径，再用 Bash 复制到 `<需求目录>/test/<runId>/`（文件名含用例编号），报告中用相对路径引用。
+- 页面跳转/弹窗/接口调用通过 `browser_network_requests` 与 `browser_network_request` 核对实际请求参数与返回；**关键接口（如详情、拦截判定、提交订单、配置读取/统计）必须用 `browser_network_request`/本地数据核对业务 `code`/`isok`/关键 `dataObj`，不能只看 HTTP 200 或页面文案**；浏览器形态建议按 `references/templates/ui-evidence.template.json` 写 `test/<runId>/ui-evidence.json`（记录断言/网络业务 code/截图路径）。
 - **控制台错误甄别**：读取 `browser_console_messages` 的 error 时先分辨业务错误与第三方 SDK/资源/CSP 错误（记录来源域名/文件）；第三方错误不直接登记为缺陷，业务错误须附证据并记入报告。
-- 元素点击不稳定（被弹窗/浮层/链接干扰）时，先检查 `browser_snapshot` 与 DOM，再使用稳定定位或 `browser_evaluate` 触发目标元素点击；操作后必须校验页面实际状态（URL/文案/弹窗/接口响应），防止误点跳转。
+- 元素点击不稳定（被弹窗/浮层/链接干扰）时，先检查 `browser_snapshot` 或 `browser_find` 缩小范围，再使用稳定定位（role/name → label → placeholder → text → testid → 稳定短 CSS）；`browser_evaluate` 点击仅作最后兜底并记录原因，不用固定 `waitForTimeout/sleep`；操作后必须校验页面实际状态（URL/文案/弹窗/接口响应），防止误点跳转。
+- **UI 固化与 runId**：首测确认过的关键 UI 用例按 `references/templates/ui-test-script-template.md` 固化到 `<需求目录>/test/ui/*.spec.ts`；若项目/环境具备 Playwright（`npx playwright --version` 可用），回归优先执行固化脚本并按 `references/env/ci-integration.md` 合并 JSON/JUnit 结果，无 Playwright 时再用 MCP 执行并注明「未固化脚本」；无依赖时先固化点击路径到 `test-cases.md`。同一批次浏览器/接口证据记录统一 `runId`（报告回归记录/证据摘要注明），写操作用例的造数/恢复要在失败时也执行清理；Playwright MCP 用于自动化/CI 时必须使用隔离 profile 或 `--isolated`，不复用个人浏览器 profile。
 - **浏览器工具与登录态**：
   - **工具加载**：MCP 工具在部分客户端是延迟加载工具，先用 `ToolSearch` 查找（如 `browser_navigate`），再用 `DeferExecuteTool` 调用；实际工具名可能带前缀（如 `mcp__Playwright__browser_navigate`），以当前会话加载到的 schema 为准，不要假设裸名可直接调用。Playwright MCP 不可用时回退 `agent-browser`（需人工登录时用 `--headed`）或客户端提供的 IDE 内置浏览器（`BrowserNavigate`/`BrowserSnapshot`/`BrowserTakeScreenshot`/`BrowserConsole`/`BrowserNetwork`）。
   - **启动失败排查**：报 `Browser is already in use for ...profile, use --isolated to run multiple instances` 等 profile 占用错误时，先确认是否有残留浏览器/MCP 实例占用该 profile，让用户关闭或改用 `--isolated`/独立 profile，或切换 `agent-browser`/IDE 内置浏览器；**不要强行结束用户正在使用的普通 Chrome**。所有浏览器工具均不可用时，按「工具不可用」降级为 HTTP/接口只读检查，并在报告/结论中明确标注「页面未验证、仅 HTTP/接口响应」，不得把 UI 用例记为通过。
@@ -185,11 +197,13 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 - 遇到环境不可用、登录缺失、预期与文档冲突、需要写操作授权等阻塞点，立即用 `AskUserQuestion` 向用户确认，不擅自跳过或改写预期。
 - 全部用例执行完后核对测试数据恢复情况；遗留数据写入报告「测试数据与恢复」章节。
 - **中途中断处理**：测试中途因服务被停止、启动任务被取消、环境不可用等中断时，先如实保存已执行结果与剩余用例的「阻塞/未执行」原因到 `test-report.md`（已发现的缺陷照常登记），再向用户汇报，不得把未执行用例当作通过。
+- **证据核验与失败分类**：提交报告前按 `references/guide/evidence-review.md` 做证据核验——抽查 P0 证据文件/截图与正反向断言、对关键只读断言独立复跑/复核、核对 AC→TC→证据覆盖；**提交前运行 `node <skill目录>/scripts/check-evidence.mjs --report <需求目录>/test-report.md --expect-run-id <runId>`**，检查报告引用证据存在/非空/格式正确/不同文件哈希不相同（防下拉/弹窗状态误截或复制错图）/runId 一致；在测试概览记录 `runId`、证据核验结论（有子 Agent/第二模型时优先让独立审阅者只看证据与验收点复核并记录结论；无法独立审阅时注明「单 Agent 自检」）以及接口 JUnit/JSON 产物路径（如 `test/api-summary.json` / `test/api-junit.xml`，CI 接入见 `references/env/ci-integration.md`）。失败按 `failureType`（assertion/contract/auth/network/runner/selector/blocked）分类；不得为了变绿反复重试，重试后通过的 flake 用例需注明并登记 flaky 台账，不计为稳定通过。
 
 ### Step 5: 生成/更新 test-report.md 并推送
 
-- **首测**：先按 `references/test-case-design.md` 产出/更新 `<需求目录>/test-cases.md`（验收点矩阵 + 用例清单），再按 `references/test-report-template.md` 生成 `<需求目录>/test-report.md`，章节包括：测试概览 / 测试用例与执行结果（含验收点覆盖）/ 缺陷清单 / 回归记录 / 测试数据与恢复 / 用户补充；**并同步在 README.md「文档索引 → 生成文档」追加** `- 测试用例：[test-cases.md](test-cases.md)` 与 `- 测试报告：[test-report.md](test-report.md)`（保留用户已修订内容）。
-- **回归**：更新 `test-cases.md`（新增用例接续编号）；用 Edit 更新 `test-report.md`——本轮回归记录**插入「回归记录」节最前（倒序）**、更新用例结果与缺陷状态；**「用户补充」章节与既有排版必须完整保留**。
+- **首测**：先按 `references/guide/test-case-design.md` 产出/更新 `<需求目录>/test-cases.md`（验收点矩阵 + 用例清单），再按 `references/templates/test-report-template.md` 生成 `<需求目录>/test-report.md`，章节包括：测试概览 / 测试用例与执行结果（含验收点覆盖）/ 缺陷清单 / 回归记录 / 测试数据与恢复 / 用户补充；**并同步在 README.md「文档索引 → 生成文档」追加** `- 测试用例：[test-cases.md](test-cases.md)` 与 `- 测试报告：[test-report.md](test-report.md)`（保留用户已修订内容）。
+- **回归**：更新 `test-cases.md`（新增用例接续编号）；用 Edit 更新 `test-report.md`——本轮回归记录**插入「回归记录」节最前（倒序）**、更新用例结果与缺陷状态；**用例结果表的证据路径更新为最新轮 `test/<runId>/...`（历史轮证据保留不覆盖，回归记录注明 runId）**；**「用户补充」章节与既有排版必须完整保留**。
+- 提交前必须运行 `node <skill目录>/scripts/check-evidence.mjs --report <需求目录>/test-report.md --expect-run-id <runId>`，有 ERROR 不得提交报告。
 - 证据文件放入 `<需求目录>/test/`（截图、录像、脱敏响应/日志），报告中用相对路径引用；避免提交过大的二进制文件，保留关键证据即可。**浏览器工具只允许写当前工作区路径时，先存工作区临时路径（如 `.playwright-mcp/`）再用 Bash 复制到 `<需求目录>/test/`**。
 - **立即 commit + push**（无需用户确认）：
   ```bash
@@ -211,7 +225,9 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
   1. 若属设计级改动（改流程/接口/表结构），先按 reqsop-design 更新模式并入 design.md 对应小节（注明来源缺陷编号 T-xx）；普通代码缺陷写入对应 tasks 组子文件即可；
   2. 在对应组 tasks 子文件插入修复任务，**沿用点号扩展序号（如 2.1.1.1），格式**：`- [ ] 2.1.1.1 【测试修复|T-001】<任务描述>`；
   3. 提交信息：`docs: <需求名>-测试修复设计回写（T-001、T-002）`。
-- **回写后提示**：用 reqsop-apply 执行修复（如「rpx:apply 只做 2.1.1.1」或「执行测试修复任务」）；apply 完成【测试修复】任务后会把 test-report.md 对应缺陷状态改为「已修复」（与 review 修复机制一致）。
+- **回写后提示**：用 reqsop-apply 执行修复（如「rpx:apply 只做 2.1.1.1」或「执行测试修复任务」）；apply 完成【测试修复】任务后会把 test-report.md 对应缺陷状态改为「已修复」。
+- **缺陷回归沉淀与红→绿证据**：每个采纳缺陷必须关联或新增永久回归用例 `TC-xxx`（在 `test-cases.md` 与 `cases.json` 同步，关联缺陷编号/负责人）；缺陷修复前须有用例实际复现 FAIL 的记录（红，含失败断言/响应/截图证据），修复后用 `--only <ids>` 回归 PASS（绿）并保留红→绿证据；修前无法复现的缺陷标「待确认/无法复现」，不得直接标已修复。**禁止为了让测试通过而放宽/删除原断言**；确需调整预期时须先向用户确认并记录依据。
+- **修复止损与 Flaky 台账**：同一缺陷修复尝试超过 3 轮仍失败时停止循环，交用户决策（附失败摘要：症状、复现命令、预期/实际、已排除假设、轮次 x/3）。重试后通过的用例注明 flake，并按 `references/templates/flaky-ledger.template.json` 记录（owner/首次/最近/失败类型/quarantine 状态/到期日）；quarantine 用例仍执行并记录，不得静默 skip 或无限重跑变绿。
 
 ### Step 7: 回归模式（续测）
 
@@ -231,13 +247,13 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 适用：用户只给 URL/页面/接口要求「打开看看/检查可访问性/登录态/环境冒烟」，或定位不到需求目录时。不需要 design.md / README / test-report.md，**不创建需求目录、不写文档仓库、不自动 commit/push**。
 
 1. **确定检查项**：目标 URL（用户给的，或 config `selftest.webBaseUrl` + `adminEntry` 拼接）；默认只读检查：HTTP 状态、是否跳转登录页与登录方式、首屏元素/文案、控制台是否有 error、首屏接口状态码与返回结构（脱敏）、登录态是否有效；用户要求测写操作时按「写操作先确认」处理。
-2. **环境准备**：执行 Step 0；登录态/token 按 Step 4B「浏览器工具与登录态」及 `references/auth-and-token.md` 从 config `selftest.auth`/`login`/用户提供获取（admin 端用 `accountId` 调 `get_token`，H5 端用 `encryptUserId` 调 `get_wx_token`，默认 `zbId=792271987`）；缺失时用 `AskUserQuestion` 一次性确认（目标环境、登录方式/凭证引用、是否需要保存证据）。
+2. **环境准备**：执行 Step 0；登录态/token 按 Step 4B「浏览器工具与登录态」及 `references/env/auth-and-token.md` 从 config `selftest.auth`/`login`/用户提供获取（admin 端用 `accountId` 调 `get_token`，H5 端用 `encryptUserId` 调 `get_wx_token`，默认 `zbId=792271987`）；缺失时用 `AskUserQuestion` 一次性确认（目标环境、登录方式/凭证引用、是否需要保存证据）。
 3. **执行**：
    - 浏览器工具按 Step 4B 选择与排查（Playwright MCP → agent-browser/IDE 内置浏览器 → 降级 HTTP）；若做本地接口检查，先按「本地接口自测：8080 端口检查与启动」确认 8080 就绪；
    - 打开 URL → snapshot/截图 → 检查 console/network → 需要时只读点击/切页面；以实际页面状态与网络响应为准；
    - 只做只读检查，不点击提交/保存/删除等会改数据的按钮，不执行写接口；
    - 证据（截图/响应）默认放临时目录或对话内描述；仅在用户要求保存时写入指定路径（不得写入文档仓库需求目录）。
-4. **输出**：按 `references/smoke-test-template.md` 的格式在对话内给出结论（目标/环境/结果/阻塞/证据/建议）；遇到登录拦截或工具不可用要如实写「阻塞/未验证」及原因，不得标通过。
+4. **输出**：按 `references/templates/smoke-test-template.md` 的格式在对话内给出结论（目标/环境/结果/阻塞/证据/建议）；遇到登录拦截或工具不可用要如实写「阻塞/未验证」及原因，不得标通过。
 5. **后续**：冒烟发现疑似缺陷只列观察项，提示用户提供需求名走需求自测（Step 1~7）或 `rpx:diagnose`；不修改业务代码、不写 test-report.md。
 
 ## 执行规则（重要）

@@ -1,0 +1,19 @@
+{
+  "description": "reqsop-selftest flaky 台账模板（复制到需求目录或测试根目录，如 test/flaky.json；quarantined 用例仍执行并记录，不计为稳定通过）",
+  "items": [
+    {
+      "caseId": "TC-001",
+      "name": "用例名称",
+      "owner": "负责人",
+      "firstSeen": "YYYY-MM-DD",
+      "lastSeen": "YYYY-MM-DD",
+      "failCount": 1,
+      "lastFailureType": "network|auth|assertion|contract|selector|runner",
+      "reason": "失败原因与已观察到的非确定性现象",
+      "quarantine": true,
+      "quarantineUntil": "YYYY-MM-DD",
+      "status": "quarantined",
+      "notes": "恢复/带理由延期/删除记录"
+    }
+  ]
+}

@@ -18,11 +18,11 @@
 
 | 姓名 | encryptUserId | 角色 | 用户ID |
 |------|---------------|------|--------|
-| 伟军 | `252C330024B82A9629BC0A7B5D2A3ACC` | 超管 代理员 | 150307851 |
-| 益强 | `F5DCAFC7D19D97643B7CC003FD6C2F94` | 超管 管理员 | 372838716 |
-| 佳鑫 | `CD92C4FC4AA3D3BC963FCBECEB59B54C` | 普通用户 | 26793125 |
-| 尹智 | `7AF115E7E5A31A8A1D28EB427448076E` | 普通用户 | 373475595 |
-| 丽兰 | `93D1EE0C9686BF2A84427598BA96F29E` | 普通用户 | 349283250 |
+| 伟军 | `<本地配置 encryptUserId>` | 超管 代理员 | 150307851 |
+| 益强 | `<本地配置 encryptUserId>` | 超管 管理员 | 372838716 |
+| 佳鑫 | `<本地配置 encryptUserId>` | 普通用户 | 26793125 |
+| 尹智 | `<本地配置 encryptUserId>` | 普通用户 | 373475595 |
+| 丽兰 | `<本地配置 encryptUserId>` | 普通用户 | 349283250 |
 
 ## 三、获取 Token 的请求示例
 
@@ -46,7 +46,7 @@ curl -sS -X POST "${AUTH_BASE}/api/v1/login/get_token" \
 
 # 2) H5 token（livepage / imliveweb 项目）
 H5_PAGE_URL="https://wx-dev.vzan.com/live/page/1275619184"
-ENCRYPT_USER_ID="252C330024B82A9629BC0A7B5D2A3ACC"
+ENCRYPT_USER_ID="<本地配置 encryptUserId>"
 
 curl -sS -X POST "${AUTH_BASE}/api/v1/login/get_wx_token" \
   -H "content-type: application/json;charset=UTF-8" \

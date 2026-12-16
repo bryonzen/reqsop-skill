@@ -121,12 +121,12 @@ selftest:
     # 管理后台 admin 接口（对应 userlive 项目）：POST {admin.tokenPath}，body {accountId, liveId}
     admin:
       tokenPath: /api/v1/login/get_token
-      accountId: "<本地配置填写 UserCookieNew，敏感，禁止提交仓库>"
+      accountId: "<本地配置填写，敏感，禁止提交仓库>"
       # origin/referer 域名
       origin: https://live-dev.vzan.com
       # 浏览器打开 dev 环境自动登录 Cookie（敏感，仅本地配置，禁止提交仓库/写入报告）：
       # 注入方式：document.cookie='liveticket='+accountId+';path=/;' 与 document.cookie='UserCookieNew='+userCookieNew+';path=/;'
-      userCookieNew: "<本地配置填写 UserCookieNew，敏感，禁止提交仓库>"
+      userCookieNew: "<本地配置填写，敏感，禁止提交仓库>"
     # H5 页面 / h5 接口（对应 livepage / imliveweb 项目）：POST {h5.tokenPath}，body {encryptUserId}
     h5:
       tokenPath: /api/v1/login/get_wx_token
@@ -134,27 +134,27 @@ selftest:
       # pageurl 请求头使用的测试 H5 页面地址（按实际测试页面替换）
       pageUrl: https://wx-dev.vzan.com/live/page/1275619184
       # 默认测试用户 encryptUserId（伟军，超管 代理员）
-      encryptUserId: 252C330024B82A9629BC0A7B5D2A3ACC
+      encryptUserId: <本地配置 encryptUserId>
       # 可选测试账号（按角色/用户ID选择；token 获取传 encryptUserId）
       accounts:
         - name: 伟军
-          encryptUserId: 252C330024B82A9629BC0A7B5D2A3ACC
+          encryptUserId: <本地配置 encryptUserId>
           role: 超管 代理员
           userId: 150307851
         - name: 益强
-          encryptUserId: F5DCAFC7D19D97643B7CC003FD6C2F94
+          encryptUserId: <本地配置 encryptUserId>
           role: 超管 管理员
           userId: 372838716
         - name: 佳鑫
-          encryptUserId: CD92C4FC4AA3D3BC963FCBECEB59B54C
+          encryptUserId: <本地配置 encryptUserId>
           role: 普通用户
           userId: 26793125
         - name: 尹智
-          encryptUserId: 7AF115E7E5A31A8A1D28EB427448076E
+          encryptUserId: <本地配置 encryptUserId>
           role: 普通用户
           userId: 373475595
         - name: 丽兰
-          encryptUserId: 93D1EE0C9686BF2A84427598BA96F29E
+          encryptUserId: <本地配置 encryptUserId>
           role: 普通用户
           userId: 349283250
   # 登录态引用（可选；Cookie/手动登录场景用；只写获取方式与引用名，禁止明文账号密码/token）

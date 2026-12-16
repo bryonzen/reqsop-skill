@@ -1,10 +1,11 @@
 {
-  "description": "reqsop-selftest 接口测试用例模板（复制为需求目录 test/cases.json 后按需求修改；断言字段须来自需求文档/代码事实，默认值字段严格断言）",
+  "description": "reqsop-selftest 接口测试用例模板（复制为需求目录 test/cases.json 后按需求修改；断言字段须来自需求文档/代码事实，默认值字段严格断言；支持 tags/write:true/extract/cleanup/schema；模板变量 {{zbId}}/{{accountId}}/{{encryptUserId}}/{{h5PageUrl}}/{{runId}}；write:true 用例需 --allow-write；写操作用例在 cleanup 中写恢复用例）",
   "cases": [
     {
       "id": "TC-API-001",
       "name": "后台读取金币配置-默认永久有效",
       "priority": "P0",
+      "tags": ["smoke"],
       "type": "接口",
       "auth": "admin",
       "method": "POST",
@@ -28,6 +29,7 @@
       "id": "TC-API-002",
       "name": "H5 用户金币汇总-expiredCoin 返回数字默认 0",
       "priority": "P0",
+      "tags": ["smoke"],
       "type": "接口",
       "auth": "h5",
       "account": "伟军",
@@ -51,6 +53,7 @@
       "id": "TC-API-003",
       "name": "H5 金币明细分页结构",
       "priority": "P1",
+      "tags": ["regression"],
       "type": "接口",
       "auth": "h5",
       "account": "伟军",
@@ -63,6 +66,21 @@
       },
       "expect": {
         "httpStatus": 200,
+        "schema": {
+          "type": "object",
+          "required": ["code", "dataObj"],
+          "properties": {
+            "code": { "type": "number", "enum": [0] },
+            "dataObj": {
+              "type": "object",
+              "required": ["total", "data"],
+              "properties": {
+                "total": { "type": "number", "minimum": 0 },
+                "data": { "type": "array" }
+              }
+            }
+          }
+        },
         "jsonPath": [
           { "path": "code", "equals": 0 },
           { "path": "dataObj.total", "type": "number", "gte": 0 },
@@ -70,5 +88,6 @@
         ]
       }
     }
-  ]
+  ],
+  "cleanup": []
 }
