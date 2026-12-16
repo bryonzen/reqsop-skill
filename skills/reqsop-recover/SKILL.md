@@ -1,6 +1,6 @@
 ---
 name: reqsop-recover
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose / rpx:merge 等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md、review.md 审查报告、bug.md 缺陷诊断、memory/ 下的跨会话记忆；不读取 merge.md 合并记录），把该需求从 reqsop-explore 到 reqsop-apply / reqsop-review 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:selftest / rpx:commit / rpx:diagnose / rpx:merge 等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md、review.md 审查报告、test-report.md 测试报告、bug.md 缺陷诊断、memory/ 下的跨会话记忆；不读取 merge.md 合并记录），把该需求从 reqsop-explore 到 reqsop-apply / reqsop-review / reqsop-selftest 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。
 allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 ---
 
@@ -54,6 +54,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 | `apidoc-frontend.md` | 接口与交互约定 |
 | `apidoc-backend.md` | 对外接口、Kafka 对接、外部依赖 |
 | `review.md`（存在时） | 审查报告：问题清单与各级别状态（采纳/忽略/已修复）、忽略理由、「用户补充」章节——进行复查支线（修复/复审）时的进度事实 |
+| `test-report.md`（存在时） | 测试报告：测试用例与执行结果、缺陷清单与状态（采纳/忽略/已修复）、回归记录、测试数据与恢复、「用户补充」章节——进行测试支线（修复/回归）时的进度事实 |
 | `bug.md`（存在时） | 缺陷诊断定案：Bug 三分类与状态（待修复/需确认/范围外/已修复/已复现）、TAPD 同步状态、「用户补充」章节——进行缺陷支线（修复/TAPD 回写/续诊）时的进度事实 |
 
 同时读取需求目录 `memory/` 下的跨会话记忆文件（读 `memory/*.md` **全部**，文件名格式 `YYYY-MM-DD-<作者>.md`，按日期倒序读，重点读最近几天的，**含其他协作者的记忆文件**；**先判断 config `docRepo.autoMemory`（默认 true，未配置即视为开启），为 false 时跳过读取**）。记忆内容是与五份文档互补的跨会话沉淀（关键决策理由、用户纠正/约束、踩坑结论、遗留待办等），**与 design.md「用户补充」同属最高优先级**，加载后必须纳入后续决策。
@@ -85,6 +86,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 
 - **继续开发** → 运行 reqsop-apply（断点续做模式）。
 - **复查/继续复查支线** → 运行 reqsop-review（rpx:review，已有 review.md 时自动增量复审）；review.md 中有「采纳（待修复）」问题且已回写任务时，也可先运行 reqsop-apply 执行【复查修复】任务。
+- **开发自测/回归测试** → 运行 reqsop-selftest（rpx:selftest，已有 test-report.md 时自动进入回归模式；测试涉及的写操作需先确认，修复走定案回写 → rpx:apply 执行【测试修复】任务；开发自测通过后再走提交/合并与提测 rpx:qa-submit）。
 - **需求变更 / 新增功能** → 按 reqsop-design 更新模式修改文档后编码，并同步联动：
   | 变更内容 | 必须同步更新的文档 |
   |---------|------------------|
@@ -94,6 +96,7 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
   | 业务规则/约束变化 | design.md（「用户补充」由用户手写，其余章节可更新） |
 - **修 bug** → 提测后的 TAPD 缺陷走 reqsop-diagnose（rpx:diagnose，已有 bug.md 时自动续轮）；零散修复（不走 TAPD）时定位问题后：若是设计缺陷，先更新 design.md 相关章节再修复；修复涉及接口/行为变化时同步对应对接文档。
 - **合并分支** → 运行 reqsop-merge（rpx:merge，如 `rpx:merge dev 推送`）；合并进度以需求目录 merge.md 为准（恢复会话不加载它，由 merge skill 自行续并）。
+- **提测/发提测邮件** → 运行 reqsop-qa-submit（rpx:qa-submit，按 17 行模板生成提测表格并写入阿里邮箱草稿箱，`/rpx:qa-submit:send` 才直接发送；配置读 reqsop-config 的 `qa` 段）；开发自测（rpx:selftest）通过后执行。
 
 **任何文档更新后立即 commit + push（无需用户确认）**：
 

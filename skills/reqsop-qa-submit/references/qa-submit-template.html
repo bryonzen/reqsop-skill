@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>{{邮件主题}}</title>
+</head>
+<body>
+<!--
+  reqsop-qa 提测文案模板（17 行，顺序不可变）
+  占位符与行名一致；{{需求文档名称}} / {{需求文档链接}} 对应需求文档行两段内容。
+  仅取 <table> 作为 mail.py 输入，HTML 文件只在临时目录存在，用完即删。
+-->
+<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:14px;line-height:1.6;color:#1f2329;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;">
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;width:130px;white-space:nowrap;vertical-align:top;">需求方</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{需求方}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">需求名称</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{需求名称}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">提测日期</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{提测日期}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">提测分支</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{提测分支}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">是否自测通过</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{是否自测通过}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">接口文档地址</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{接口文档地址}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">特殊hosts配置</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{特殊hosts配置}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">数据库改动</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{数据库改动}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">新增crontab</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{新增crontab}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">nginx配置变动</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{nginx配置变动}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">实现功能</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{实现功能}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">nacos配置</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{nacos配置}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">备注</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{备注}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">人员</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{人员}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">制品</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{制品}}</td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">需求文档</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{需求文档名称}}<br><a href="{{需求文档链接}}">{{需求文档链接}}</a></td>
+  </tr>
+  <tr>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;background:#f7f8fa;white-space:nowrap;vertical-align:top;">测试地址</td>
+    <td style="border:1px solid #d0d3d9;padding:6px 10px;vertical-align:top;">{{测试地址}}</td>
+  </tr>
+</table>
+</body>
+</html>

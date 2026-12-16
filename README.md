@@ -1,10 +1,10 @@
 # reqsop-skill 开发套件
 
-reqsop（**Requirement Development SOP，需求开发标准流程**）需求流程套件：以「探索 → 设计 → 编码 → 复查 → 提交 → 合并 →（提测后）缺陷诊断」覆盖需求开发全流程，全程支持恢复上下文与会话内规范重申，需求记忆随需求跨会话沉淀，流程骨架通用。
+reqsop（**Requirement Development SOP，需求开发标准流程**）需求流程套件：以「探索 → 设计 → 编码 → 复查 → 测试 → 提交 → 合并 → 提测 →（提测后）缺陷诊断」覆盖需求开发全流程，全程支持恢复上下文与会话内规范重申，需求记忆随需求跨会话沉淀，流程骨架通用。
 
 ## reqsop 是什么
 
-reqsop 是一套面向 AI 编程工具的需求开发流程 skill 套件，把一次需求的完整生命周期拆成八个可单独触发的环节，各环节的产物（设计文档、任务清单、审查报告、缺陷定案、合并记录）统一沉淀在独立的需求文档仓库，让需求不依赖某个会话、不依赖某个人的记忆，可随时跨会话接续。
+reqsop 是一套面向 AI 编程工具的需求开发流程 skill 套件，把一次需求的完整生命周期拆成十个可单独触发的环节，各环节的产物（设计文档、任务清单、审查报告、测试报告、提测邮件、缺陷定案、合并记录）统一沉淀在独立的需求文档仓库（或邮箱草稿箱），让需求不依赖某个会话、不依赖某个人的记忆，可随时跨会话接续。
 
 **核心特点**：
 
@@ -13,7 +13,7 @@ reqsop 是一套面向 AI 编程工具的需求开发流程 skill 套件，把�
 - **定案后全程无监督自动化作业**：关键决策由你定案后，自动创建功能分支、一键按规范提交 git、一键合并所有项目、自动同步 TAPD 等，全程无需人工干预。
 - **跨会话记忆**：关键决策理由、用户约束、踩坑结论写入 `memory/`，新会话用 `rpx:recover` 一键恢复。
 - **任务看板驱动编码**：`tasks.md` 主索引 + `tasks/` 组子文件两层结构，逐任务实现、逐项勾选、勾选即推送。
-- **质量关卡前置**：提交前有复查（`rpx:review`），提测后有缺陷诊断（`rpx:diagnose`），范围外问题不越界动手。
+- **质量关卡前置**：提交前有复查（`rpx:review`）与开发自测（`rpx:selftest`），开发自测通过后走提交/合并与提测（`rpx:qa-submit`），提测后有缺陷诊断（`rpx:diagnose`），范围外问题不越界动手。
 - **分支分级安全合并**：多项目合并按测试/线上分支分级定冲突策略，线上冲突一律挂起待人，全程禁止 force push。
 - **规范可选必读**：编码规范默认不配置，一旦配置则必读；支持项目级 + 工作区级两级解析。
 
@@ -26,10 +26,11 @@ reqsop 是一套面向 AI 编程工具的需求开发流程 skill 套件，把�
 │               rpx:apply 修复 → 同步 TAPD（多轮循环）            │
 └───────────────────────────┬───────────────────────────────┘
                             ▼
-  探索 ──► 设计 ──► 编码 ──► 复查 ──► 提交 ──► 合并
-rpx:explore rpx:design rpx:apply rpx:review rpx:commit rpx:merge
+  探索 ──► 设计 ──► 编码 ──► 复查 ──► 开发自测 ──► 提交 ──► 合并 ──► 提测
+rpx:explore rpx:design rpx:apply rpx:review rpx:selftest rpx:commit rpx:merge rpx:qa-submit
               ▲            ▲          ▲
-              │            │          └─ 复查支线：发现问题 → 定稿回写 → apply 修复 → 增量复审（🔴 清零后提交）
+              │            │          ├─ 复查支线：发现问题 → 定稿回写 → apply 修复 → 增量复审（🔴 清零后提交）
+              │            │          └─ 自测支线：自动生成用例 → 接口/UI 执行 → test-report.md → 定案回写 → apply 修复 → 回归
               │            └───────────── 需求变更支线：任意阶段需求变更，回 rpx:design 更新文档后再编码
               └────────────────────────── 跨会话恢复 rpx:recover
 ```
@@ -42,8 +43,10 @@ rpx:explore rpx:design rpx:apply rpx:review rpx:commit rpx:merge
 | 需求设计 | `rpx:design` | 生成 design.md / tasks.md / 前后端对接文档 / README 五份文档到需求文档仓库，并沉淀需求记忆 |
 | 需求编码 | `rpx:apply` | 按 tasks.md 主索引与 tasks/ 组子文件逐项实现，默认只执行自己负责的模块 |
 | 需求复查 | `rpx:review` | 编码后、提交前的质量关卡：三方对照审查，产出 review.md，🔴 阻断清零才可提交 |
+| 开发自测 | `rpx:selftest` | 从需求文档生成用例，接口 + Web UI 自动化执行，产出 test-report.md，失败项回写 tasks 走 apply 修复；通过后再提交/合并/提测 |
 | 智能提交 | `rpx:commit` | 按分支匹配需求、校验功能分支、生成规范 commit message 后提交 |
 | 分支合并 | `rpx:merge` | 多项目功能分支合并到环境分支，五段流程，冲突分级处理，全程禁止 force push |
+| 提测 | `rpx:qa-submit` | 按 17 行提测模板生成表格与邮件，默认写入阿里邮箱草稿箱，`/rpx:qa-submit:send` 才直接发送 |
 | 缺陷诊断 | `rpx:diagnose` | 提测后基于 TAPD 拉取 Bug 三分类定案，回写 tasks 走 apply 修复，修复后同步 TAPD |
 | 恢复上下文 | `rpx:recover` | 新会话中全量加载某需求的设计/任务/对接约定及 memory/ 跨会话记忆 |
 
@@ -149,8 +152,10 @@ rpx:design                          # 生成五份设计文档到需求文档仓
 rpx:apply                           # 默认只做我负责的模块（也可「执行组 1」「只做 1.2.1」）
 rpx:review                          # 复查：产出 review.md，逐条采纳/忽略，定稿回写后 rpx:apply 修复
 rpx:review                          # 修复完成后增量复审，阻断清零后再提交
+rpx:selftest                            # 开发自测：生成用例 → 接口/UI 执行 → test-report.md（写操作前先确认）
 rpx:commit                          # 智能提交（自动匹配需求、校验功能分支）
-rpx:merge dev                       # 合并各项目功能分支到 dev（可指定推送）
+rpx:merge test                      # 合并各项目功能分支到 test（可指定推送）
+rpx:qa-submit                              # 提测：生成 17 行提测表格并写入邮箱草稿箱（/rpx:qa-submit:send 才直接发送）
 ```
 
 ### 卸载
@@ -186,6 +191,8 @@ reqsop uninstall          # 仅移除 skills 与 /rpx 命令别名（保留公�
 | `branch.namingTemplate` | 功能分支命名模板，如 `{author}/{feature\|hotfix}_{yyyyMMdd}_{需求名}`（`{author}` 替换为 `branch.author`） | 按各 skill 默认模板 |
 | `branch.classification` | 分支分级清单：`test`（测试分支）与 `prod`（线上分支）两组通配模式，两者并集即环境分支清单（功能分支不得使用）；支持通配符 `*`（整串匹配）；`reqsop-merge` 按分级定冲突策略 | 按各 skill 默认清单；详见「分支合并配置与说明」 |
 | `merge.custom` | `reqsop-merge` 的工作区级定制配置（前置/后置检查清单 + 编译命令） | 未配置则跳过对应环节；详见「分支合并配置与说明」 |
+| `qa`（tapdWorkspaceId / subjectTemplate / mailTo / mailCc / defaults / mail） | `reqsop-qa-submit` 的提测配置：TAPD 工作区、邮件主题模板、默认字段、收件人/抄送、阿里邮箱凭据 | 未配置时使用内置默认（工作区 `38260062`、主题 `{需求名称}提测`、收件人测试部/抄送技术部与产品部）；邮箱凭据缺失时只输出对话 Markdown 表格，不写草稿。**凭据禁止提交到仓库** |
+| `selftest`（webBaseUrl / apiBaseUrl / confirmWrite / browserTool） | `reqsop-selftest` 的测试环境地址、写操作确认开关、浏览器自动化工具 | 环境地址未配置时执行前询问用户；`confirmWrite` 默认 `true`（写操作前必须确认）；`browserTool` 默认 `playwright-mcp` |
 | `commit.format` / `commit.types` | `reqsop-commit` 的 message 规范与 type 枚举 | 默认 `{type}: {需求名} #{短ID}-{描述}`，枚举 `feat/fix/docs/style/refactor/perf/test/chore/revert` |
 | `spec.common` | 工作区通用编码规范（键=项目路径前缀，值=规范文档路径） | **默认不配置，不读规范直接编码**；详见「编码规范文档说明」 |
 | `tapd.enabled` | `true` 时经 TAPD MCP 核实需求完整 ID、拉取 PRD，并供 `reqsop-diagnose` 拉取 Bug 清单与回写评论/状态 | false/未配置时跳过 TAPD，需求 ID/PRD 由用户直接提供；`reqsop-diagnose` 无法工作 |
@@ -210,7 +217,7 @@ reqsop uninstall          # 仅移除 skills 与 /rpx 命令别名（保留公�
 
 ### 流程概览
 
-标准流程：**探索 → 设计 → 编码 → 复查 → 提交 → 合并**（提测后缺陷走 `rpx:diagnose` 诊断支线）；跨会话用 `rpx:recover` 恢复上下文，会话内上下文丢失时重新触发对应 rpx 命令即可按需补载。
+标准流程：**探索 → 设计 → 编码 → 复查 → 开发自测 → 提交 → 合并 → 提测 →（提测后）缺陷诊断**（提测后缺陷走 `rpx:diagnose` 诊断支线）；跨会话用 `rpx:recover` 恢复上下文，会话内上下文丢失时重新触发对应 rpx 命令即可按需补载。
 
 **命令触发方式**：平时不必每次带命令——AI 会依据 skill description 语义识别（说「提交代码，完成 xx」即触发 `rpx:commit`）；也可用斜杠命令 `/rpx:xxx` 获得补全提示与确定性触发。
 
@@ -220,7 +227,7 @@ reqsop uninstall          # 仅移除 skills 与 /rpx 命令别名（保留公�
 2. 使用了 `rpx:apply` 之后，想只讨论、不修改任何东西 → 带上 `rpx:explore`；想只修改文档、不变更代码 → 带上 `rpx:design`
 3. 一句话总结：**仅讨论用 `rpx:explore`，要改文档用 `rpx:design`，要改代码（且同步文档）用 `rpx:apply`**
 
-**需求记忆（跨会话上下文）**：`rpx:design` / `rpx:apply` / `rpx:review` / `rpx:commit` 收尾时，把会影响未来决策的信息（用户明确纠正/约束、实现取舍的理由、会复发的坑、文档未覆盖的待办、特殊环境约定）写入需求目录下的 `memory/YYYY-MM-DD-<作者>.md`（作者 = config `branch.author`，只写自己的记忆文件）并自动 commit + push 到需求文档仓库；`rpx:recover` 会读取 `memory/*.md` 全部记忆（按日期倒序，含其他协作者的记忆）。该机制由配置项 `docRepo.autoMemory` 控制，默认开启。详见「需求记忆机制」。
+**需求记忆（跨会话上下文）**：`rpx:design` / `rpx:apply` / `rpx:review` / `rpx:selftest` / `rpx:commit` 收尾时，把会影响未来决策的信息（用户明确纠正/约束、实现取舍的理由、会复发的坑、文档未覆盖的待办、特殊环境约定）写入需求目录下的 `memory/YYYY-MM-DD-<作者>.md`（作者 = config `branch.author`，只写自己的记忆文件）并自动 commit + push 到需求文档仓库；`rpx:recover` 会读取 `memory/*.md` 全部记忆（按日期倒序，含其他协作者的记忆）。该机制由配置项 `docRepo.autoMemory` 控制，默认开启。详见「需求记忆机制」。
 
 以下逐命令详细介绍。
 
@@ -332,6 +339,37 @@ rpx:review                        # 已有 review.md 时自动增量复审
 - 已忽略问题跨轮粘性，后续复审不重提（除非你主动翻案）。
 - `review.md` 持久化在文档仓库，新会话继续 `rpx:review` 即无缝续审。
 
+### rpx:selftest 开发自测
+
+**作用**：需求开发流程的开发自测环节，编码之后、提交/合并/提测之前（通常位于 `rpx:review` 之后、`rpx:commit` 之前，也可编码后直接触发）。读取需求文档（design.md / 前后端对接文档 / tasks.md / README）自动提取验收点生成测试用例，后端接口用 curl/HTTP 脚本验证、Web 页面（管理后台/H5）用 Playwright MCP 浏览器自动化执行；涉及写操作前必须经你确认，测试后清理/恢复数据。产出 `test-report.md` 与 `test/` 证据目录（截图/脱敏响应）到需求目录并索引进 README；失败项分级定案后回写 design.md 与 tasks（插入【测试修复】任务），走 `rpx:apply` 修复后再 `rpx:selftest` 回归，🔴 阻断清零才提示可提交。**开发自测通过后再走提交/合并与提测（rpx:qa-submit）。**
+
+**使用示例**：
+
+```text
+rpx:selftest                          # 首测：生成用例并执行接口 + Web UI 测试
+rpx:selftest 只测接口                 # 只跑接口用例
+rpx:selftest 只测 UI                  # 只跑浏览器端到端用例
+rpx:selftest 只跑 TC-003              # 指定用例
+rpx:selftest 回归                     # 已有 test-report.md 时只回归已修复缺陷关联用例与受影响范围
+```
+
+**内部步骤**：
+
+1. 定位需求、确定模式（首测：无 test-report.md 全量生成并执行；回归：已有报告只回归已修复项与受影响/增量范围）与范围。
+2. 收集上下文：design.md「用户补充」→ design/apidoc/tasks → README 发版项目 → review.md → memory/ → 变更文件清单；确认测试环境、测试账号/登录态与写操作授权。
+3. 从需求文档自动提取验收点生成用例（TC-001…，覆盖正常流程、边界校验、异常权限、数据一致性、回归影响、幂等并发），写操作用例标记 `[写]` 并注明恢复方式。
+4. 执行：接口用 curl/脚本断言响应与数据；Web UI 用 Playwright MCP 先 snapshot 再交互，关键接口抓包、关键步骤截图，证据存入 `test/`；写操作前 `AskUserQuestion` 确认，测试后恢复数据。
+5. 生成/更新 `test-report.md` 并索引进 README，立即 commit + push 文档仓库；缺陷按 T-001… 编号分级。
+6. 汇报结论并逐条定案（采纳/忽略/已失效）；采纳项回写 tasks（`- [ ] x.y.z.1 【测试修复|T-001】…`，设计级改动同步 design.md）后提示用 `rpx:apply` 修复；修复完成后再 `rpx:selftest` 回归。
+
+**注意事项**：
+
+- 测试不改业务代码；修复一律走「定案回写 → rpx:apply」。
+- 默认只测非生产环境；写操作前必须确认（`selftest.confirmWrite` 默认 `true`），测试后清理/恢复数据并记录遗留。
+- 断言依据来自需求文档或代码事实，不臆造预期；无证据不得标「通过」。
+- `test-report.md` 持久化在文档仓库，跨会话继续 `rpx:selftest` 即无缝回归。
+- 敏感信息（密码/token/手机号等）强制脱敏，不写入报告、证据与脚本。
+
 ### rpx:commit 智能提交
 
 **作用**：智能 Git 提交。根据当前分支在需求文档仓库中搜索匹配需求（读 README 的 TAPD 需求 ID 与需求名称），提交前先校验当前项目分支是否为需求文档 README 上线清单中记录的功能分支（不一致时询问是否切换），生成规范 commit message 后提交（不 push）。提交后沉淀 memory/ 需求记忆。
@@ -424,6 +462,36 @@ merge:
 
 > 通用 skill 不含任何组定制逻辑；定制流程（如公共组件版本核对、各项目编译命令）一律经上述两级 merge 配置声明。
 
+### rpx:qa-submit 提测
+
+**作用**：开发自测通过并合并到测试分支后的提测环节，生成 17 行两列提测表格（需求方 / 需求名称 / 提测日期 / 提测分支 / 是否自测通过 / 接口文档地址 / 特殊hosts配置 / 数据库改动 / 新增crontab / nginx配置变动 / 实现功能 / nacos配置 / 备注 / 人员 / 制品 / 需求文档 / 测试地址），在对话里打印 Markdown 表格，并按 `reqsop-config` 的 `qa` 段配置把表格写入阿里邮箱**草稿箱**；只有 `/rpx:qa-submit:send` 或用户明确要求直接发送时才真发（发送前任何字段不确定必须先问）。支持从当前会话或需求文档目录自动定位 TAPD 需求、读取需求与子需求推导需求方与人员，不推剪贴板、不落 HTML 备份文件、不改 TAPD/代码。
+
+**使用示例**：
+
+```text
+rpx:qa-submit                                       # 自动定位当前需求，生成 17 行表格并写入邮箱草稿箱
+rpx:qa-submit 人员：门店商品 益强 / 下单 辅刚         # 覆盖人员
+rpx:qa-submit 制品：https://...                      # 补充制品链接（原样保留；不补充为空）
+rpx:qa-submit 测试地址：https://...                  # 补充测试地址（默认空）
+/rpx:qa-submit:send                                 # 生成并直接发送（有不确定项会先停下来确认）
+```
+
+**内部步骤**：
+
+1. 定位需求（会话最近 TAPD 需求 > 需求文档目录按分支/需求名匹配 > 按需求名搜索），读取 TAPD 需求与子需求。
+2. 按固定规则填写 17 行：需求方取 `creator`；需求名称半角括号转全角；提测日期取当天 `YYYY.MM.DD`；提测分支固定 `test`；默认项（hosts/crontab/nginx/nacos=无，实现功能=全部）取 `qa.defaults` 或用户指定；数据库改动永远默认为空（不自动从需求文档/DDL 推导，仅用户明确指定才填）；人员从子需求 `developer`/`owner` 按 `<模块名> <人名>` 推导；制品仅用户补充（原样保留，不补充为空）；测试地址默认空（仅用户补充）；需求文档行为 `【需求名称】` + TAPD 链接。
+3. 渲染 `references/qa-submit-template.html` 的表格，对话打印 Markdown 表格，邮件主题按 `qa.subjectTemplate`（默认 `{需求名称}提测`）。
+4. 表格 HTML 写到临时目录并调用 `scripts/mail.py --config <reqsop-config.yaml>`：默认 IMAP 写草稿，`--send` 走 SMTP 发送；用完删除临时文件。
+5. 回复邮件标题、17 行表格、草稿/发送结果与待确认项。
+
+**注意事项**：
+
+- 邮箱凭据、收件人/抄送与默认字段统一读 `reqsop-config.yaml` 的 `qa` 段；凭据禁止入库/回显，项目级配置含凭据须加入 `.gitignore`。
+- 草稿/发送依赖 Python 3.9+（脚本只用标准库，无需安装依赖）与已开启 IMAP/SMTP 的阿里邮箱授权码；未配置凭据时只输出对话 Markdown 表格。
+- 默认只写草稿，发送必须显式触发；发送模式有不确定项先问、确认前不发；草稿模式允许带 `待补充`。
+- 提测分支固定 `test`；数据库改动永远默认为空（仅用户明确指定才填，不从需求文档/DDL 自动推导）；制品与测试地址默认空（仅用户补充时填写），绝不编造链接。
+- 不修改 TAPD、代码与需求文档；多个需求分别生成表格与邮件。
+
 ### rpx:diagnose 缺陷诊断与定案
 
 **作用**：需求开发流程第六步，提测后的缺陷关卡。基于 TAPD 拉取需求关联的待解决/重新打开 Bug（支持需求链接、单个 Bug 链接或按需求 README 的 TAPD ID 拉取），以 reqsop 文档（design.md / tasks.md / 变更文件清单）为修复边界基准三分类——✅ 范围内待修复 / ⚠️ 需业务确认 / ❌ 范围外，按三分类批量定案后回写 bug.md 与 tasks（插入【Bug修复】任务）再走 `rpx:apply` 执行修复；修复完成后再次运行时先同步 TAPD（评论 + 流转已解决，处理人由 TAPD 工作流规则决定，绝不改处理人）、核对已复现、增量拉取新报 Bug，支持多轮循环。范围外 Bug 只评论建议不修复不流转。
@@ -507,7 +575,7 @@ rpx:recover 202609/yourname/会员积分商城
 
 跨会话上下文的核心，受 config `docRepo.autoMemory` 控制（默认 `true`，未配置即视为开启；置 `false` 后各 skill 既不写入也不读取）。
 
-- **写入**：`rpx:design` / `rpx:apply` / `rpx:review` / `rpx:commit` 收尾时，把会影响未来决策的信息追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<作者>.md`（作者 = config `branch.author`，只写自己的文件），并自动 commit + push 到需求文档仓库。
+- **写入**：`rpx:design` / `rpx:apply` / `rpx:review` / `rpx:selftest` / `rpx:commit` 收尾时，把会影响未来决策的信息追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<作者>.md`（作者 = config `branch.author`，只写自己的文件），并自动 commit + push 到需求文档仓库。
 - **读取**：`rpx:recover` 读取 `memory/*.md` 全部（按日期倒序，含其他协作者的记忆），优先级与 design.md「用户补充」同级。
 - **保存判断（宁缺毋滥）**：逐条做「未来决策测试」——未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？答不上「是」就不写。
 - **值得写**：用户明确纠正/约束、设计决策的理由、会复发的坑与规避方式、文档未覆盖的遗留问题与待办、特殊环境约定。
@@ -519,11 +587,12 @@ rpx:recover 202609/yourname/会员积分商城
 - 任务清单只含 AI 可独立完成的编码工作（不含联调/自测类任务）；组内任务全部完成后组状态立即回写「已完成」。
 - 编码中发现设计问题会先停下来同步设计文档再继续。
 - 复查支线循环：「采纳 → 定稿回写 → rpx:apply 修复 → rpx:review 增量复审」，🔴 阻断清零后才提交。
+- 自测支线循环：「生成用例 → 接口/UI 执行 → 定案 → 回写 tasks → rpx:apply 修复 → rpx:selftest 回归」，🔴 阻断清零后才提交；涉及写操作前先确认，测试后清理/恢复数据。
 - 缺陷支线循环：「拉取 → 三分类定案 → 回写 tasks → rpx:apply 修复 → rpx:diagnose 同步 TAPD 与增量续诊」，✅ 待修复清零即闭环，全程不修改 TAPD 处理人。
 
 ### 文档排版基线
 
-所有需求文档（README / design.md / tasks / apidoc / review.md / bug.md / merge.md）统一遵循以下规则（各模板注释与此处同义）。**更新文档时必须保留既有排版（`<br>` 分行、加粗、分段），新增内容遵循同一规则**：
+所有需求文档（README / design.md / tasks / apidoc / review.md / test-report.md / bug.md / merge.md）统一遵循以下规则（各模板注释与此处同义）。**更新文档时必须保留既有排版（`<br>` 分行、加粗、分段），新增内容遵循同一规则**：
 
 1. **正文分段**：不同逻辑的内容各自成段，段间空行；禁止把背景、改动点、结论挤在同一行成一大段。
 2. **表格长单元格分行**：定案依据、问题分析、修复方案、建议方向、描述、处理说明等大段内容，单元格内不同逻辑行用 `<br>` 分隔（每条依据/成因/步骤/建议单独一行），禁止整段挤在一行导致阅读困难。

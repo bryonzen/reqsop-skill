@@ -64,6 +64,47 @@ merge:
     #   postMerge: <清单路径或URL>
     #   build: <编译命令>
 
+# 提测（reqsop-qa-submit / rpx:qa-submit）
+qa:
+  # TAPD 工作区 ID（默认 38260062；需求链接带 workspace_id 时以链接为准）
+  tapdWorkspaceId: 38260062
+  # 提测分支固定 test（写死，不提供配置项）
+  # 邮件主题模板：占位符 {需求名称}、{需求编号}
+  subjectTemplate: "{需求名称}提测"
+  # 默认收件人/抄送（写法：名称 <邮箱>，多个用逗号分隔）
+  mailTo: "测试部 <ceshi@vzan.com>"
+  mailCc: "技术部 <jishu@vzan.com>,产品部 <chanpin@vzan.com>"
+  # 17 行提测表格的默认字段（用户指定时以用户为准）
+  defaults:
+    apiDoc: ""
+    hosts: "无"
+    dbChange: ""
+    crontab: "无"
+    nginx: "无"
+    implFeatures: "全部"
+    nacos: "无"
+    remark: ""
+    artifacts: ""
+    testUrl: ""
+  # 阿里邮箱（写草稿/发信需要；password 为客户端专用密码/授权码，禁止提交到仓库）
+  # 若项目级配置含凭据，务必把该文件加入项目 .gitignore
+  mail:
+    imapHost: imap.qiye.aliyun.com
+    smtpHost: smtp.qiye.aliyun.com
+    user: <你的邮箱>
+    password: <客户端专用密码/授权码>
+    folder: ""
+
+# 开发自测（reqsop-selftest / rpx:selftest）
+selftest:
+  # 测试环境地址（可选；未配置时由 skill 在测试前向用户确认，不落盘明文账号密码/token）
+  webBaseUrl: <如 https://live-dev.vzan.com>
+  apiBaseUrl: <如 https://live-gw-dev.vzan.com>
+  # 涉及写操作（新增/修改/删除/提交订单/兑换/退款等）前是否必须向用户确认：true=确认（默认），false=直接执行
+  confirmWrite: true
+  # 浏览器自动化工具：playwright-mcp（默认）/ agent-browser / none（不启用 UI 自动化）
+  browserTool: playwright-mcp
+
 # TAPD
 tapd:
   enabled: <true / false>
