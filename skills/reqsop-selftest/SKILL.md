@@ -24,7 +24,7 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 | env | `references/env/test-env.md` | 两种自测形态、本地 8080 启动、测试直播间 ID、`selftest` 配置项、页面入口与证据路径、前端子需求归属 |
 | env | `references/env/auth-and-token.md` | 被测端与项目、H5 测试账号、token 获取示例与解析、浏览器自动登录 Cookie、错误识别与凭据脱敏 |
 | env | `references/env/ci-integration.md` | 分层套件（Tier0/1/2）、CI 命令、JUnit/artifact、UI Playwright 接入与隔离规范 |
-| guide | `references/guide/test-case-design.md` | 验收点提取、用例设计、`test-cases.md` 模板、覆盖清单、数据造数与接口 JSON 说明 |
+| guide | `references/guide/test-case-design.md` | 验收点提取、改动接口清单（git diff 改动接口全覆盖）、用例设计、完整性门禁、**用户确认门禁**、`test-cases.md` 模板（改动接口清单/覆盖自检/确认记录）、数据造数七要素（基线/隔离/恢复/清理后校验）与接口 JSON 说明 |
 | guide | `references/guide/ui-test-checklist.md` | dev 浏览器页面检查清单、定位优先级、截图顺序与证据规范 |
 | guide | `references/guide/evidence-review.md` | runId 证据包规范、独立复核/审阅流程、失败分类与 flaky 处理 |
 | templates | `references/templates/test-report-template.md` | 需求自测 `test-report.md` 模板 |
@@ -34,7 +34,8 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 | templates | `references/templates/ui-test-script-template.md` | UI 用例固化 Playwright spec 模板与定位/自动等待规范 |
 | templates | `references/templates/ui-evidence.template.json` | UI 浏览器形态结构化证据汇总模板 |
 | templates | `references/templates/flaky-ledger.template.json` | Flaky 台账模板（owner/quarantine/到期/恢复记录） |
-| scripts | `scripts/api-test-runner.mjs` | 接口测试通用执行器（token 复用、schema/字段断言、runId/脱敏证据、cleanup、write 门禁、环境护栏、JUnit） |
+| scripts | `scripts/api-test-runner.mjs` | 接口测试通用执行器（token 复用、schema/字段断言、runId/脱敏证据、setup 前置造数 + cleanup 恢复、write 门禁、环境护栏、JUnit） |
+| scripts | `scripts/check-testcases.mjs` | `test-cases.md` 完整性校验：必备章节/AC↔TC 双向追踪/改动接口清单每个改动接口关联 TC/预期精确非占位/UI 入口与点击目标/写用例恢复/写数据基线校验清理后校验/六维度覆盖自检/用户确认记录 |
 | scripts | `scripts/validate-skill.mjs` | Skill 静态校验：frontmatter/内部引用/JSON 结构/脚本语法/行数 |
 | scripts | `scripts/check-evidence.mjs` | 报告证据完整性校验：引用存在/非空/格式/重复哈希（防误截）/runId/证据核验 |
 | evals | `evals/evals.json` + `evals/README.md` + `evals/results.template.json` | 技能触发/行为评测集、评测方法、基线结果记录模板 |
@@ -103,7 +104,7 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 - **测试范围**：默认覆盖 README「上线清单 → 发版项目」中的项目与需求文档涉及的接口/页面；可通过参数限定（如「只测接口」「只测 UI」「只跑 TC-003」「回归」）。
 - **测试环境与账号**：优先读 config `selftest` 与 README/design.md 中记录的环境地址；测试账号、登录态（Cookie/Token/验证码）缺失时必须向用户确认，**不得猜测或使用生产账号**；登录态引用优先读 config `selftest.login`（方式/凭证环境变量名/登录态文件/脱敏账号提示）。
 - **浏览器自动化工具**：Web UI 测试优先使用 Playwright MCP（工具名形如 `mcp__Playwright__browser_navigate`/`browser_snapshot`/`browser_click`/`browser_evaluate`/`browser_take_screenshot`/`browser_console_messages`/`browser_network_requests`；在部分客户端为延迟加载工具，需先 `ToolSearch` 再 `DeferExecuteTool`）；按 config `selftest.browserTool` 可指定 `playwright-mcp`（默认）/ `agent-browser`（支持 `--headed` 有头模式供人工登录）/ `ide-browser`（IDE 内置浏览器 `BrowserNavigate`/`BrowserSnapshot`/`BrowserTakeScreenshot`/`BrowserConsole`/`BrowserNetwork`，客户端提供时可用）/ `none`；工具不可用或启动失败时按 Step 4B「浏览器工具与登录态」排查与切换，全部不可用时降级为接口/HTTP 检查并明确告知用户 UI 用例未执行，不得标记为通过。
-- **写操作授权**：config `selftest.confirmWrite` 默认 `true`；为 `true` 时，任何会改变业务数据的操作（新增/修改/删除/提交订单/兑换/退款/发放/配置保存等）执行前必须用 `AskUserQuestion` 获得用户确认并记录授权范围；用户在某次会话中明确「允许修改数据」时，仅对该范围/该环境有效，仍须遵守数据清理与恢复要求。
+- **写操作授权**：config `selftest.confirmWrite` 默认 `true`；为 `true` 时，任何会改变业务数据的操作（新增/修改/删除/提交订单/兑换/退款/发放/配置保存等）执行前必须用 `AskUserQuestion` 获得用户确认并记录授权范围；用户在某次会话中明确「允许修改数据」时，仅对该范围/该环境有效，仍须遵守数据清理与恢复要求。**无论 `confirmWrite` 取值如何，`test-cases.md` 的用例范围/预期/造数计划/写操作授权都必须先经 `AskUserQuestion` 确认（见 Step 3 用户确认门禁）**。
 
 ## 工作流程
 
@@ -129,7 +130,7 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 3. **README.md**：上线清单（发版项目/DDL/Nacos/Kafka/Job）与文档索引；确认测试对象所在环境。
 4. **review.md**（存在时）：已修复/已忽略问题与用户补充，避免把已忽略项误判为缺陷。
 5. **memory/**（config `docRepo.autoMemory` 为 false 时跳过）：历史踩坑、测试账号/环境约定、易错点。
-6. **代码与变更范围**：按需阅读接口 Controller/DTO/VO/Service 实现、前端页面代码，确认接口路径/字段/文案；用 `git diff --name-only <源分支>...HEAD` 了解本次改动范围以评估影响面。
+6. **代码与变更范围（本地接口自测必做）**：按需阅读接口 Controller/DTO/VO/Service 实现、前端页面代码，确认接口路径/字段/文案；用 `git diff --name-only <源分支>...HEAD` **加工作区未提交改动 `git diff --name-only`** 列出全部改动文件，逐个定位改动的 Controller/接口（`@RequestMapping/@GetMapping/@PostMapping` 等），并评估 DTO/VO/Service/公共组件/Mapper 改动波及的其它接口，形成**改动接口清单**（方法+路径、改动文件:行号、改动性质：新增/修改/删除/受公共逻辑波及、影响范围、关联用例）；**本次改动的任意接口都必须有测试用例覆盖**（不能只测 design/apidoc 写到的接口；修改接口覆盖改动点+正向回归，删除接口验证不可用/返回预期错误，共享逻辑波及接口补回归用例；确实无法实测须列入未覆盖项写明原因并经用户确认）。
 
 **环境信息收集**：整理测试所需的环境地址（接口基地址、管理后台/H5 入口）、测试直播间 ID（`selftest.zbId`，默认 `792271987`）、测试账号/登录态、测试数据（租户 ID、商品/活动 ID、测试用户等）。缺失项集中用 `AskUserQuestion` 向用户确认（可一次多问），拿到后再执行；**登录态优先按 `references/env/auth-and-token.md` 用 `selftest.auth` 运行时获取 token（admin 接口/userlive 用 `get_token`，H5 接口/livepage/imliveweb 用 `get_wx_token`；token 仅存内存/临时环境变量，不写入报告），或由用户提供 Cookie/Token/手动登录，不得在报告中记录明文凭证**。
 
@@ -156,9 +157,11 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 - **数值/默认值字段严格断言**：文档要求默认 `0`、非空或固定值的出参，实际返回 `null`/缺省/类型不符必须判失败，不得用真值判断放过；
 - **分页出参按文档断言并核对实际包装**：项目统一分页可能为 `PageVO{data,total}` 而非文档写的 `list,total`；按文档预期判定，若实际字段名/结构不一致则登记为「文档与实现不一致」缺陷并请用户确认改文档还是改代码；
 - **数据前置核查**：列表/详情页面用例需先确认测试账号是否有数据；无数据时优先换有数据测试账号，需造数必须先获写操作授权；仍无法准备数据的条目断言标「阻塞/未执行」并单独说明，不能把「页面级失败」与「数据缺失未验证」混为一谈；
-- 写操作用例单独标记 `[写]`，并注明数据恢复方式；
-- **先设计、后执行**：首测按 `references/guide/test-case-design.md` 先产出 `<需求目录>/test-cases.md`（验收点矩阵 `AC-001…` + 用例清单 `TC-001…`，含优先级 `P0/P1/P2`、关联验收点、精确预期、写操作恢复与证据规划），再开始执行；**验收点必须同时来自需求文档与设计问题**（design 的关键设计决策/非目标/边界/异常回滚/兼容、review.md 已采纳问题需防复发、已忽略写原因、待确认先问用户）；**必须写清测试数据来龙去脉与造数计划**（来源/现状确认方式/造数操作或复用已有/造后校验/恢复清理，写操作造数前先确认授权）；**UI 用例必须写清页面入口 URL/路由与具体点击路径**（菜单/Tab/按钮/输入框/弹窗标题/选项文案，必要时附 selector），不得只写「打开页面/点击筛选」；执行时先 P0 主链路，再 P1 边界/异常/兼容，最后 P2 建议；
-- **报告回填**：执行结果按 `references/templates/test-report-template.md` 写入 `<需求目录>/test-report.md`（含验收点覆盖与用例结果）；回归复用 `test-cases.md`，按缺陷/受影响范围筛选执行并接续编号，不重新全盘设计。
+- 写操作用例单独标记 `[写]`，并注明数据恢复方式；造数必须记录造数前基线、造数后校验、清理后校验（见 `references/guide/test-case-design.md` 第四节）；
+- **先设计、后执行**：首测按 `references/guide/test-case-design.md` 先产出 `<需求目录>/test-cases.md`（验收点矩阵 `AC-001…` + 用例清单 `TC-001…` + **改动接口清单**，含优先级 `P0/P1/P2`、关联验收点、精确预期、写操作恢复与证据规划、覆盖自检表、用户确认记录），再开始执行；**验收点必须同时来自需求文档、设计问题与代码改动**（design 的关键设计决策/非目标/边界/异常回滚/兼容、review.md 已采纳问题需防复发、已忽略写原因、待确认先问用户、git diff 改动接口逐一登记并关联用例）；**改动接口必测（本地接口自测硬性）**：每个改动接口至少关联 1 条 TC（新增测主流程+边界+异常；修改测改动点+正向回归；删除验证不可用/预期错误；公共 Service/DTO/Mapper 波及接口补回归）；无接口改动时在「改动接口清单」写「无改动接口（原因：...）」；**必须写清测试数据来龙去脉与造数计划**（来源/现状确认方式/造数前基线/造数操作或复用已有/造后校验/恢复清理/清理后校验，写操作造数前先确认授权）；**UI 用例必须写清页面入口 URL/路由与具体点击路径**（菜单/Tab/按钮/输入框/弹窗标题/选项文案，必要时附 selector），不得只写「打开页面/点击筛选」；**覆盖自检表必须逐项填写六维度**（正常流程/边界与校验/异常与权限/数据一致性/回归影响/幂等并发），不涉及须写 `N/A（原因：...）`；执行时先 P0 主链路，再 P1 边界/异常/兼容，最后 P2 建议；
+- **用户确认门禁（强制，未确认不得执行）**：生成或更新 `test-cases.md` 后（首测及回归新增用例/新增造数项），**必须**用 `AskUserQuestion` 向用户确认：① 验收点/用例范围与优先级、未覆盖/待确认项处理意见；② 关键预期结果与出处（含文档与实现不一致/文档未写清项）；③ 造数与写操作计划（每个写数据项的变更对象/接口/入参/是否可逆/恢复方式/预估遗留）；④ 写操作授权范围（仅对该范围/环境/本次会话有效）。用户说「直接跑」也不豁免确认，可合并一次多问但必须有确认动作；用户调整意见先回写 `test-cases.md` 再执行；确认时间/方式/范围/授权/调整写入 `test-cases.md`「用户确认记录」并同步 `test-report.md`。执行中发现需新增写操作/造数项、修改预期或无法覆盖验收点时，必须再次 `AskUserQuestion` 确认；
+- **完整性门禁**：进入执行前及提交报告前必须运行 `node <skill目录>/scripts/check-testcases.mjs --file <需求目录>/test-cases.md`，确保 AC↔TC 双向覆盖、**改动接口清单每个接口均关联 TC**、预期精确无占位、UI 用例有入口与点击目标、`[写]` 用例有恢复登记、写数据有基线/造数后校验/清理后校验、覆盖自检六维齐全、有用户确认记录；存在 ERROR 不得执行或提交；覆盖/预期/数据计划有缺口时先补齐并请用户确认；
+- **报告回填**：执行结果按 `references/templates/test-report-template.md` 写入 `<需求目录>/test-report.md`（含验收点覆盖与用例结果）；回归复用 `test-cases.md`，按缺陷/受影响范围筛选执行并接续编号，不重新全盘设计（新增用例/新增造数项仍须用户确认与完整性校验）。
 
 ### Step 4: 执行测试
 
@@ -167,7 +170,7 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 - **优先使用通用执行器**：把接口用例写成 JSON（模板 `references/templates/api-test-cases.template.json`，建议保存为 `<需求目录>/test/cases.json`），运行：
   `node <skill目录>/scripts/api-test-runner.mjs --cases <cases.json> --base-url http://127.0.0.1:<localApiPort> --evidence-dir <需求目录>/test --out <需求目录>/test/api-summary.json`
   执行器自动读取 config `selftest`、按需获取并复用 admin/H5 token（处理 `Authorization: Bearer` 与 `nbf` 延迟重试）、按 `expect` 严格断言（`httpStatus`/`jsonPath`/`schema`（支持 `additionalProperties:false` 严格字段）/`bodyContains`）并脱敏生成 `<TC-id>-response.json` 证据与含 `runId`/`failureType` 的 summary；支持 `--only <ids>`、`--priority P0,P1`、`--tag smoke`、`--junit <file>`；模板变量支持 `{{runId}}`，用例可用 `extract: {"变量名":"响应路径"}` 把响应字段存入运行上下文供后续/cleanup 用（如 `{{createdId}}`）；用例可声明 `"write": true`，runner 在未显式 `--allow-write`（或 `REQSOP_ALLOW_WRITE=1`）时会拒绝执行并退出码 3；用例文件顶层可写 `cleanup` 用例数组，无论主用例成败都会执行（清理失败同样退出码 1）；默认仅允许 localhost/dev/test/pre/uat/sit/staging 等非生产主机，其他 host 需显式 `--allow-host <host>` 或确认后用 `--allow-non-test-host`。执行器不支持的复杂场景再用下方临时脚本补测。详见 `references/env/ci-integration.md`。
-- **测试数据写操作清理**：凡造数/改配置的用例，必须在 cases JSON 的 `cleanup` 中写恢复用例（或等价 teardown）并保证失败也会执行；清理结果记入 `test-report.md`「测试数据与恢复」，清理失败不得掩盖主用例原始结果。
+- **测试数据写操作清理**：凡造数/改配置的用例，必须在 cases JSON 顶层 `setup` 写前置造数用例（`write:true`）并在 `cleanup` 中写恢复用例（或等价 teardown），保证失败也会执行；`setup` 失败时主用例标阻塞不执行、`cleanup` 仍执行；清理结果与清理后校验记入 `test-report.md`「测试数据与恢复」，清理失败不得掩盖主用例原始结果。造数与写操作必须先经用户确认（见 Step 3 用户确认门禁）并记录基线。
 - **特殊/复杂接口用例**：使用 `curl` / 脚本（Python/Node/Shell 均可）调用测试环境接口；认证方式按接口要求（Header token / Cookie / 签名 / 开放平台签名等），脚本中凭证从环境变量或临时变量读取，**不写死、不入库**；本地接口自测基地址为 `http://127.0.0.1:8080`，调用前先按「本地接口自测：8080 端口检查与启动」确认 8080 已就绪；本地接口自测或 dev 接口调用前按被测端从 `selftest.auth` 获取 token（admin 接口/userlive → `POST {auth.baseUrl}{auth.admin.tokenPath}`；H5 接口/livepage/imliveweb → `POST {auth.baseUrl}{auth.h5.tokenPath}`，请求头/体与测试账号见 `references/env/auth-and-token.md`），token 仅存内存/临时环境变量，从响应 **`dataObj.token`** 解析且不打印全文；请求头通常为 **`Authorization: Bearer <token>`**（裸 token 或缺前缀会报「暂未登录~」，无效 token 可能返回 `code=400/抱歉,验证失败！`；token `nbf` 可能比本机时间晚数秒，首次 400 可等 4~5s 重试一次再判失败）；脚本结构、脱敏与断言写法参考 `references/templates/api-test-script-template.md`。
 - 断言：HTTP 状态码、业务 `code`/`isok`/`msg`（注意成功可能为 `isok=true, code=0, dataObj`，失败可能为 `code=1 + msg/Msg` 或 `code=400`）、关键 `dataObj` 字段、列表/分页结构（核对 `PageVO` 的 `data`+`total`，与文档不一致按缺陷记录）、副作用（订单/流水/库存/配置等，只读查询验证）；**数值/默认值字段严格校验 `null/0/缺省`**，不能把 `null` 当作默认值 0 放过。
 - 保存关键请求/响应证据（脱敏后）到 `test/` 目录，文件名体现用例编号（如 `test/TC-003-response.json`）。
@@ -201,9 +204,9 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 
 ### Step 5: 生成/更新 test-report.md 并推送
 
-- **首测**：先按 `references/guide/test-case-design.md` 产出/更新 `<需求目录>/test-cases.md`（验收点矩阵 + 用例清单），再按 `references/templates/test-report-template.md` 生成 `<需求目录>/test-report.md`，章节包括：测试概览 / 测试用例与执行结果（含验收点覆盖）/ 缺陷清单 / 回归记录 / 测试数据与恢复 / 用户补充；**并同步在 README.md「文档索引 → 生成文档」追加** `- 测试用例：[test-cases.md](test-cases.md)` 与 `- 测试报告：[test-report.md](test-report.md)`（保留用户已修订内容）。
+- **首测**：先按 `references/guide/test-case-design.md` 产出/更新 `<需求目录>/test-cases.md`（验收点矩阵 + 用例清单 + 数据计划 + 覆盖自检 + 用户确认记录），**经用户确认并运行 `check-testcases.mjs` 无 ERROR** 后再按 `references/templates/test-report-template.md` 生成 `<需求目录>/test-report.md`，章节包括：测试概览 / 测试用例与执行结果（含验收点覆盖）/ 缺陷清单 / 回归记录 / 测试数据与恢复 / 用户补充；**并同步在 README.md「文档索引 → 生成文档」追加** `- 测试用例：[test-cases.md](test-cases.md)` 与 `- 测试报告：[test-report.md](test-report.md)`（保留用户已修订内容）。
 - **回归**：更新 `test-cases.md`（新增用例接续编号）；用 Edit 更新 `test-report.md`——本轮回归记录**插入「回归记录」节最前（倒序）**、更新用例结果与缺陷状态；**用例结果表的证据路径更新为最新轮 `test/<runId>/...`（历史轮证据保留不覆盖，回归记录注明 runId）**；**「用户补充」章节与既有排版必须完整保留**。
-- 提交前必须运行 `node <skill目录>/scripts/check-evidence.mjs --report <需求目录>/test-report.md --expect-run-id <runId>`，有 ERROR 不得提交报告。
+- 提交前必须运行 `node <skill目录>/scripts/check-testcases.mjs --file <需求目录>/test-cases.md` 与 `node <skill目录>/scripts/check-evidence.mjs --report <需求目录>/test-report.md --expect-run-id <runId>`，任一有 ERROR 不得提交报告。
 - 证据文件放入 `<需求目录>/test/`（截图、录像、脱敏响应/日志），报告中用相对路径引用；避免提交过大的二进制文件，保留关键证据即可。**浏览器工具只允许写当前工作区路径时，先存工作区临时路径（如 `.playwright-mcp/`）再用 Bash 复制到 `<需求目录>/test/`**。
 - **立即 commit + push**（无需用户确认）：
   ```bash
@@ -236,7 +239,8 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 - **只做三件事**：① 重跑「采纳且已修复」缺陷关联用例；② 执行受影响范围与上次回归后的增量变更用例；③ 记录新发现缺陷（编号接续）；先更新 `test-cases.md`（新增用例接续编号）并按其 `TC-xxx` 关联验收点定向执行，接口用例优先用 `scripts/api-test-runner.mjs --only <ids>` 批量重跑。
 - **用户要求「复测 / 重跑 / 再跑一下」**：即使缺陷仍为「待确认 / 未修复」，也按现有 `test-cases.md` 对当前入口形态全量或指定范围复测（典型用于确认 dev 环境新部署）；仍失败则缺陷保持原状态（如「待确认」）并在回归记录注明复测日期/轮次/原因，不要强制只跑已修复项或拒绝复测。
 - **轮次编号与概览**：首测=第 1 轮；之后每次复测/回归=第 2、3… 轮，`test-report.md` 回归记录倒序插入 `### 第 N 轮（日期，原因）`，历史轮次摘要保留；同时把「测试概览」更新为最新轮次/日期/统计/结论。
-- **历史报告缺 test-cases.md 时先补建**：若已有 `test-report.md` 但需求目录尚无 `test-cases.md`，先补齐 `test-cases.md`——沿用历史报告中的 TC 编号与原范围，不重新编号；补充 `AC-xxx`、`D-xxx` 测试数据来龙去脉/造数计划与页面入口/点击路径，并在 README 文档索引补 `- 测试用例：[test-cases.md](test-cases.md)`，再执行复测。
+- **历史报告缺 test-cases.md 时先补建**：若已有 `test-report.md` 但需求目录尚无 `test-cases.md`，先补齐 `test-cases.md`——沿用历史报告中的 TC 编号与原范围，不重新编号；补充 `AC-xxx`、`D-xxx` 测试数据来龙去脉/造数计划（含基线与清理后校验）、页面入口/点击路径、覆盖自检与用户确认记录，在 README 文档索引补 `- 测试用例：[test-cases.md](test-cases.md)`，经 `check-testcases.mjs` 通过后再执行复测。
+- **回归新增用例/造数项同样须确认**：回归中补充的新用例（接续编号）、新造数/写操作项必须先写入 `test-cases.md` 并用 `AskUserQuestion` 向用户确认范围、预期与造数授权，再执行；用户要求「复测/重跑」沿用既有已确认用例与数据计划时无需重复确认，除非超出原授权范围。
 - **同用例混合结果拆分**：一条用例可能同时“主断言失败 + 依赖数据的子断言阻塞”（如页面缺少过期列判失败，同时测试账号无明细使条目字段无法验证）；验收点覆盖矩阵中必须按验收点拆开标注（如 AC-005 失败、AC-006 阻塞/未验证），不得用「失败」吞掉未验证项，也不得把阻塞记为通过。
 - 不重新全量生成用例与执行无关用例（用户明确要求全量回归时除外）。
 - 重跑仍失败 → 缺陷状态改回「采纳（待修复）」并注明原因，重新进入支线循环。
@@ -269,6 +273,9 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 9. **范围克制**：不借测试扩散重构建议；🟢 建议只针对本次变更或需求范围内功能。
 10. **不留下脏数据**：测试结束前核对并恢复配置/关联/订单/库存等变更；确实无法恢复的（如已核销、不可取消订单）在报告「测试数据与恢复」章节明确列出。
 11. **冒烟巡检不落文档仓库**：无需求模式只读检查、只在对话输出结论，不自造需求目录、不写 test-report.md、不 commit/push。
+12. **用例与造数计划必须经用户确认**：`test-cases.md`（验收点/用例/预期/造数计划/写操作授权）生成或变更后，必须 `AskUserQuestion` 请用户确认后才执行；确认记录写入 `test-cases.md` 与 `test-report.md`；不得因用户说「直接跑」而跳过造数与写操作授权确认。
+13. **测试完整性门禁**：执行前与提交前必须通过 `scripts/check-testcases.mjs`（AC↔TC 双向覆盖、改动接口清单全覆盖、六维度覆盖自检、预期精确非占位、数据七要素、恢复计划、用户确认记录）；存在 ERROR 不得执行或提交报告。
+14. **改动接口必测（本地接口自测）**：本地接口自测不得只测需求文档列出的接口——本次代码改动（git diff，含未提交改动）涉及的任意接口（新增/修改/删除/被公共逻辑波及）都必须在 `test-cases.md`「改动接口清单」登记并关联至少 1 条 TC；不得以「文档没写」「不是主流程」为由跳过；确实无法实测的须写明原因、经用户确认并列入未覆盖项。
 
 ## 需求记忆（memory/）
 

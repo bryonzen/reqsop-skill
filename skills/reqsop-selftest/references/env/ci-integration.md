@@ -8,7 +8,11 @@
 # 0) 技能静态校验（修改 skill 后必跑；零依赖）
 node skills/reqsop-selftest/scripts/validate-skill.mjs
 
+# 0.5) 用例完整性校验（执行前/提交报告前必跑；需先经用户确认写入「用户确认记录」）
+node skills/reqsop-selftest/scripts/check-testcases.mjs --file <需求目录>/test-cases.md
+
 # 1) 接口测试执行（本地 8080 或指定非生产环境；默认拒绝非 dev/test/pre/localhost）
+#    cases.json 顶层可带 setup 前置造数用例（先执行，失败则主用例标阻塞）与 cleanup 恢复用例（无论成败都执行）
 node skills/reqsop-selftest/scripts/api-test-runner.mjs \
   --cases <需求目录>/test/cases.json \
   --evidence-dir <需求目录>/test \
@@ -16,7 +20,7 @@ node skills/reqsop-selftest/scripts/api-test-runner.mjs \
   --junit <需求目录>/test/api-junit.xml \
   --run-id "$RUN_ID"
 
-# 2) 写操作用例（造数/改配置）：必须先获用户确认，再显式允许
+# 2) 写操作用例（造数/改配置，含 setup/cleanup 中的 write:true）：必须先获用户确认，再显式允许
 node skills/reqsop-selftest/scripts/api-test-runner.mjs \
   --cases <需求目录>/test/cases.json --allow-write --run-id "$RUN_ID" ...
 
@@ -35,8 +39,8 @@ npx playwright test <需求目录>/test/ui \
   --output <需求目录>/test/ui-results
 ```
 
-- 退出码约定：`api-test-runner.mjs`：`0` 全部通过（含 cleanup）；`1` 存在用例失败/错误/清理失败；`2` 主机安全护栏拒绝；`3` 写操作未 `--allow-write` 授权拒绝。
-- 输出：`--out` JSON（runId/结果/failureType/证据相对路径）、`--junit` XML（CI 展示）、证据目录 `<TC-id>-response.json`；`--priority` / `--tag` / `--only` 支持分层与回归筛选。
+- 退出码约定：`api-test-runner.mjs`：`0` 全部通过（含 setup/cleanup）；`1` 存在用例失败/错误/阻塞或 setup/清理失败；`2` 主机安全护栏拒绝；`3` 写操作未 `--allow-write` 授权拒绝（setup/cleanup 的 write:true 同样受控）。
+- 输出：`--out` JSON（runId/结果/blocked/failureType/setupResults/cleanupResults/证据相对路径）、`--junit` XML（CI 展示，含 setup/blocked/cleanup 用例）、证据目录 `<TC-id>-response.json`；`--priority` / `--tag` / `--only` 支持分层与回归筛选（只过滤主用例，setup 与 cleanup 始终执行）。
 
 ## 二、分层套件建议
 

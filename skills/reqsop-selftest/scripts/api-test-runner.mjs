@@ -23,8 +23,9 @@
  *
  * 用例 auth 支持：admin / h5 / none；h5 可选 account（配置中账号名或 encryptUserId）。
  * 模板变量支持：{{zbId}} / {{accountId}} / {{encryptUserId}} / {{h5PageUrl}} / {{runId}} 以及前序用例 extract 保存的变量。
+ * 用例文件顶层可带 setup: [case...]（前置造数，先于主用例执行；任一 setup 失败则主用例标阻塞不执行，cleanup 仍执行）
  * 用例文件顶层可带 cleanup: [case...]：在主用例结束后无论成败都会执行（用于恢复配置/清理测试数据），失败同样退出码 1。
- * 用例可声明 "write": true；runner 在未显式 --allow-write / REQSOP_ALLOW_WRITE=1 时拒绝执行并退出码 3。
+ * 用例可声明 "write": true；runner 在未显式 --allow-write / REQSOP_ALLOW_WRITE=1 时拒绝执行并退出码 3（setup/cleanup 中的 write:true 同样受门禁约束）。
  * 安全护栏：默认只允许访问 localhost/127.0.0.1 及含 dev/test/pre/uat/sit/staging/sandbox/qa/gray 的主机；
  * 其它主机需显式 --allow-host 或 --allow-non-test-host，否则拒绝执行。
  * 凭证只在内存/请求头中使用，不打印、不落盘；响应证据会递归脱敏后写入证据目录。
@@ -61,7 +62,7 @@ function printUsage() {
     [--allow-host host1,host2] [--allow-non-test-host] [--allow-write]
 
 用法要点:
-  - 用例 JSON 格式见 references/templates/api-test-cases.template.json；顶层可带 cleanup 用例数组（无论主用例成败都会执行）
+  - 用例 JSON 格式见 references/templates/api-test-cases.template.json；顶层可带 setup 前置造数用例数组（失败则主用例阻塞）与 cleanup 清理用例数组（无论主用例成败都会执行）
   - auth: admin / h5 / none；h5 可用 account 指定配置中的账号名或 encryptUserId
   - 模板变量支持 {{zbId}}/{{accountId}}/{{encryptUserId}}/{{h5PageUrl}}/{{runId}} 与前序用例 extract 变量
   - 用例含 write:true 写操作时，必须显式 --allow-write（或 REQSOP_ALLOW_WRITE=1），否则拒绝执行（退出码 3）
@@ -128,8 +129,9 @@ function xmlEscape(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-function buildJunit(runId, results, cleanupResults) {
+function buildJunit(runId, results, cleanupResults, setupResults = []) {
   const all = [
+    ...setupResults.map((r) => ({ r, phase: 'setup' })),
     ...results.map((r) => ({ r, phase: 'main' })),
     ...cleanupResults.map((r) => ({ r, phase: 'cleanup' })),
   ];
@@ -142,7 +144,7 @@ function buildJunit(runId, results, cleanupResults) {
   ];
   for (const { r, phase } of all) {
     const id = r.caseDef.id || '(no-id)';
-    const name = `${phase === 'cleanup' ? '[cleanup] ' : ''}${id} ${r.caseDef.name || ''}`.trim();
+    const name = `${phase === 'cleanup' ? '[cleanup] ' : phase === 'setup' ? '[setup] ' : r.blocked ? '[blocked] ' : ''}${id} ${r.caseDef.name || ''}`.trim();
     const time = ((r.durationMs || 0) / 1000).toFixed(3);
     if (r.passed) {
       lines.push(`    <testcase classname="reqsop-selftest.${phase}" name="${xmlEscape(name)}" time="${time}"/>`);
@@ -788,6 +790,7 @@ async function main() {
     console.error('[ERROR] 用例文件中没有 cases');
     process.exit(1);
   }
+  const setupCases = !Array.isArray(casesDoc) && Array.isArray(casesDoc.setup) ? casesDoc.setup : [];
   const cleanupCases = !Array.isArray(casesDoc) && Array.isArray(casesDoc.cleanup) ? casesDoc.cleanup : [];
   if (args.only && args.only !== true) {
     const ids = new Set(String(args.only).split(',').map((s) => s.trim()).filter(Boolean));
@@ -808,7 +811,7 @@ async function main() {
     console.error('[ERROR] 过滤后没有可执行用例');
     process.exit(1);
   }
-  const writeCases = [...cases, ...cleanupCases].filter((c) => c && c.write === true);
+  const writeCases = [...setupCases, ...cases, ...cleanupCases].filter((c) => c && c.write === true);
   const allowWrite = args['allow-write'] === true || process.env.REQSOP_ALLOW_WRITE === '1';
   if (writeCases.length && !allowWrite) {
     console.error(`[SAFETY] 用例包含 write:true 写操作 (${writeCases.map((c) => c.id || '(no-id)').join(', ')})；请先获用户确认并显式传 --allow-write（或设置环境变量 REQSOP_ALLOW_WRITE=1）后再执行`);
@@ -822,7 +825,7 @@ async function main() {
 
   const ctx = { selftest, zbId, baseUrl, evidenceDir, runId, vars: {}, tokens: createTokenProvider(selftest, zbId) };
   console.log(`[reqsop-selftest] runId=${runId} config=${configPath}`);
-  console.log(`[reqsop-selftest] baseUrl=${baseUrl} zbId=${zbId} cases=${cases.length} cleanup=${cleanupCases.length} write=${writeCases.length} evidenceDir=${evidenceDir}`);
+  console.log(`[reqsop-selftest] baseUrl=${baseUrl} zbId=${zbId} cases=${cases.length} setup=${setupCases.length} cleanup=${cleanupCases.length} write=${writeCases.length} evidenceDir=${evidenceDir}`);
 
   async function executeCases(list, phase) {
     const out = [];
@@ -848,12 +851,38 @@ async function main() {
     return out;
   }
 
-  const results = await executeCases(cases, 'main');
+  const setupResults = setupCases.length ? await executeCases(setupCases, 'setup') : [];
+  const setupFailed = setupResults.filter((r) => !r.passed);
+  let results;
+  if (setupFailed.length) {
+    const failedIds = setupFailed.map((r) => r.caseDef.id || '(no-id)').join(', ');
+    const message = `前置造数 setup 失败（${failedIds}），主用例未执行`;
+    console.log(`[SETUP FAIL] ${message}`);
+    results = cases.map((c) => {
+      const caseDef = { ...c, __phase: 'main' };
+      const r = {
+        caseDef,
+        passed: false,
+        blocked: true,
+        failures: [{ check: 'blocked', message }],
+        failureType: 'blocked',
+        durationMs: 0,
+        status: null,
+        evidencePath: null,
+      };
+      console.log(`[BLOCKED] ${c.id || '(no-id)'} ${c.name || ''} - ${message}`);
+      return r;
+    });
+  } else {
+    results = await executeCases(cases, 'main');
+  }
   const cleanupResults = cleanupCases.length ? await executeCases(cleanupCases, 'cleanup') : [];
   const passedCount = results.filter((r) => r.passed).length;
   const failedCount = results.length - passedCount;
+  const blockedCount = results.filter((r) => r.blocked === true).length;
+  const setupFailedCount = setupFailed.length;
   const cleanupFailedCount = cleanupResults.filter((r) => !r.passed).length;
-  console.log(`[SUMMARY] runId=${runId} total=${results.length} passed=${passedCount} failed=${failedCount} cleanupFailed=${cleanupFailedCount} evidenceDir=${evidenceDir}`);
+  console.log(`[SUMMARY] runId=${runId} total=${results.length} passed=${passedCount} failed=${failedCount} blocked=${blockedCount} setupFailed=${setupFailedCount} cleanupFailed=${cleanupFailedCount} evidenceDir=${evidenceDir}`);
   if (outFile) {
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
     const summary = {
@@ -866,11 +895,25 @@ async function main() {
       total: results.length,
       passed: passedCount,
       failed: failedCount,
+      blocked: blockedCount,
+      setup: { total: setupResults.length, failed: setupFailedCount },
       cleanup: { total: cleanupResults.length, failed: cleanupFailedCount },
       results: results.map((r) => ({
         id: r.caseDef.id,
         name: r.caseDef.name,
         priority: r.caseDef.priority,
+        write: r.caseDef.write === true,
+        passed: r.passed,
+        blocked: r.blocked === true,
+        failureType: r.failureType || null,
+        httpStatus: r.status,
+        durationMs: r.durationMs,
+        failures: r.failures,
+        evidence: r.evidencePath ? path.relative(path.dirname(outFile), r.evidencePath) : null,
+      })),
+      setupResults: setupResults.map((r) => ({
+        id: r.caseDef.id,
+        name: r.caseDef.name,
         write: r.caseDef.write === true,
         passed: r.passed,
         failureType: r.failureType || null,
@@ -895,10 +938,10 @@ async function main() {
   }
   if (junitFile) {
     fs.mkdirSync(path.dirname(junitFile), { recursive: true });
-    fs.writeFileSync(junitFile, buildJunit(runId, results, cleanupResults), 'utf8');
+    fs.writeFileSync(junitFile, buildJunit(runId, results, cleanupResults, setupResults), 'utf8');
     console.log(`[JUNIT] ${junitFile}`);
   }
-  process.exit(failedCount + cleanupFailedCount ? 1 : 0);
+  process.exit(failedCount + setupFailedCount + cleanupFailedCount ? 1 : 0);
 }
 
 main().catch((e) => {

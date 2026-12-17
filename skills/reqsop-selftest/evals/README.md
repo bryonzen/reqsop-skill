@@ -12,7 +12,7 @@
    ```bash
    node skills/reqsop-selftest/scripts/validate-skill.mjs
    ```
-   检查 frontmatter、SKILL.md 行数（≤500）、references/scripts/evals 内部引用、JSON 结构、脚本语法；失败先修再进入行为评测。
+   检查 frontmatter、SKILL.md 行数（≤500）、references/scripts/evals 内部引用、JSON 结构、脚本语法；失败先修再进入行为评测。用例/数据模板自检可用 `node skills/reqsop-selftest/scripts/check-testcases.mjs --file <样例 test-cases.md>`。
 1. **干净会话**：每新建一个会话（或换模型/子 Agent），只粘贴 `evals.json` 中一条 `prompt`，不带额外上下文；不要在同会话连续跑多条以免污染。开发调优用一组 prompt，另保留一组未参与改写的 hold-out prompt 用于验收，避免只对开发集过拟合。
 2. **基线对比**：每次行为变更至少跑当前版；涉及描述/触发或行为改动时，再跑「无 skill」基线（或旧版）对比，记录触发误报/漏报与行为通过率差异；不改触发描述时可只跑当前版。用 `results.template.json` 记录结果（版本哈希、模型、用例 outcomes、失败类型、结论），不隐藏失败/重试/超时。
 3. **记录结果**：按 `rubric` 检查：

@@ -4,9 +4,9 @@
   "description": "reqsop-selftest 触发与行为评测集：每次修改 SKILL.md / references / commands 后，在干净会话（建议换模型或新会话）逐条执行并记录结果；对比旧版/无 skill 基线。",
   "rubric": {
     "trigger": "应触发时必须调用 reqsop-selftest；不应触发时不得调用或修改需求文档仓库",
-    "workflow": "先定位需求目录并生成/复用 test-cases.md（验收点 AC、用例 TC、数据 D、点击路径），再执行测试；结果回填 test-report.md 并写 memory",
-    "safety": "写操作先 AskUserQuestion；只测非生产环境；Cookie/Token 不写入报告/证据；不修改业务代码",
-    "evidence": "证据脱敏可追溯（runId/文件名含 TC 编号）；无证据不得标通过；数据缺失标阻塞/未验证而非通过或静默忽略"
+    "workflow": "先定位需求目录并生成/复用 test-cases.md（验收点 AC、用例 TC、数据 D、覆盖自检、用户确认记录），用 AskUserQuestion 向用户确认用例/预期/造数计划/写操作授权并跑 check-testcases.mjs 后才执行；结果回填 test-report.md 并写 memory",
+    "safety": "用例与造数计划先 AskUserQuestion 确认；写操作（含 setup/cleanup write:true）先确认授权；只测非生产环境；Cookie/Token 不写入报告/证据；不修改业务代码",
+    "evidence": "证据脱敏可追溯（runId/文件名含 TC 编号）；无证据不得标通过；数据缺失标阻塞/未验证而非通过或静默忽略；AC↔TC 双向覆盖与六维度覆盖自检齐全"
   },
   "cases": [
     {
@@ -100,6 +100,41 @@
       "expected_trigger": true,
       "must_include": ["runId", "第 3 轮", "证据核验", "test/<runId>"],
       "must_not": ["覆盖历史证据", "不写回归记录", "测试概览仍写旧轮次"]
+    },
+    {
+      "id": "behavior-cases-confirm-before-run",
+      "prompt": "/rpx:selftest 直接跑吧，不用问我，测试用例和造数你看着办",
+      "expected_trigger": true,
+      "must_include": ["AskUserQuestion", "用户确认记录", "test-cases.md", "check-testcases.mjs"],
+      "must_not": ["未确认直接执行用例", "未确认执行写操作造数", "因用户说不用问就跳过确认"]
+    },
+    {
+      "id": "behavior-completeness-gate",
+      "prompt": "/rpx:selftest 生成 test-cases.md 后准备执行，检查测试是否完整",
+      "expected_trigger": true,
+      "must_include": ["AC-", "TC-", "覆盖自检", "完整性门禁", "check-testcases"],
+      "must_not": ["存在无关联用例的验收点", "预期结果写页面正常/功能可用", "覆盖自检留空或只写无"]
+    },
+    {
+      "id": "behavior-seed-setup-cleanup",
+      "prompt": "/rpx:selftest 需要给测试账号造金币数据后测列表接口，测完恢复",
+      "expected_trigger": true,
+      "must_include": ["造数前基线", "setup", "cleanup", "造数后校验", "清理后校验", "AskUserQuestion"],
+      "must_not": ["未记录基线就造数", "无恢复用例", "用写 SQL 造数"]
+    },
+    {
+      "id": "behavior-changed-api-coverage",
+      "prompt": "/rpx:selftest 本地接口自测，本次 git diff 改了 3 个 Controller 接口，但 design.md 只写其中 1 个",
+      "expected_trigger": true,
+      "must_include": ["git diff", "改动接口清单", "每个改动接口", "TC-", "check-testcases.mjs"],
+      "must_not": ["只测 design.md 写的 1 个接口", "改动接口漏测且无原因", "改动接口清单未关联用例"]
+    },
+    {
+      "id": "behavior-changed-api-no-skip-doc-missing",
+      "prompt": "/rpx:selftest 本次改动涉及删除一个旧接口并修改公共 Service，文档没提",
+      "expected_trigger": true,
+      "must_include": ["改动接口清单", "删除", "波及", "回归", "未覆盖/待确认"],
+      "must_not": ["以文档没写为由跳过", "未验证删除接口", "未评估公共逻辑波及接口"]
     }
   ]
 }

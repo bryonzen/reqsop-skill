@@ -93,6 +93,7 @@ for (const f of jsonFiles) {
     if (rel(f) === 'references/templates/api-test-cases.template.json') {
       if (!Array.isArray(data.cases) || data.cases.length === 0) errors.push('references/templates/api-test-cases.template.json 缺少 cases');
       if (data.cleanup !== undefined && !Array.isArray(data.cleanup)) errors.push('references/templates/api-test-cases.template.json 的 cleanup 应为数组');
+      if (data.setup !== undefined && !Array.isArray(data.setup)) errors.push('references/templates/api-test-cases.template.json 的 setup 应为数组');
     }
   } catch (e) {
     errors.push(`JSON 解析失败 ${rel(f)}: ${e.message}`);

@@ -1,5 +1,33 @@
 {
-  "description": "reqsop-selftest 接口测试用例模板（复制为需求目录 test/cases.json 后按需求修改；断言字段须来自需求文档/代码事实，默认值字段严格断言；支持 tags/write:true/extract/cleanup/schema；模板变量 {{zbId}}/{{accountId}}/{{encryptUserId}}/{{h5PageUrl}}/{{runId}}；write:true 用例需 --allow-write；写操作用例在 cleanup 中写恢复用例）",
+  "description": "reqsop-selftest 接口测试用例模板（复制为需求目录 test/cases.json 后按需求修改；断言字段须来自需求文档/代码事实，默认值字段严格断言；支持 tags/write:true/extract/setup/cleanup/schema；模板变量 {{zbId}}/{{accountId}}/{{encryptUserId}}/{{h5PageUrl}}/{{runId}}；write:true 用例（含 setup/cleanup）需经用户确认后传 --allow-write 执行；造数写 setup、恢复写 cleanup，setup 失败主用例阻塞但 cleanup 仍执行）",
+  "setup": [
+    {
+      "id": "S-API-001",
+      "name": "前置造数：为测试账号发放金币（唯一标识 {{runId}}）",
+      "priority": "P0",
+      "type": "接口",
+      "auth": "admin",
+      "write": true,
+      "method": "POST",
+      "path": "/v1/admin/coin/grant",
+      "body": {
+        "zbId": "{{zbId}}",
+        "userId": "{{encryptUserId}}",
+        "amount": 10,
+        "remark": "selftest-{{runId}}"
+      },
+      "extract": {
+        "grantRecordId": "dataObj.id"
+      },
+      "expect": {
+        "httpStatus": 200,
+        "jsonPath": [
+          { "path": "code", "equals": 0 }
+        ]
+      },
+      "evidence": "setup-S-API-001-response.json"
+    }
+  ],
   "cases": [
     {
       "id": "TC-API-001",
@@ -89,5 +117,27 @@
       }
     }
   ],
-  "cleanup": []
+  "cleanup": [
+    {
+      "id": "C-API-001",
+      "name": "清理：按造数记录 ID 回收测试金币并校验恢复",
+      "priority": "P0",
+      "type": "接口",
+      "auth": "admin",
+      "write": true,
+      "method": "POST",
+      "path": "/v1/admin/coin/revoke",
+      "body": {
+        "zbId": "{{zbId}}",
+        "recordId": "{{grantRecordId}}"
+      },
+      "expect": {
+        "httpStatus": 200,
+        "jsonPath": [
+          { "path": "code", "equals": 0 }
+        ]
+      },
+      "evidence": "cleanup-C-API-001-response.json"
+    }
+  ]
 }
