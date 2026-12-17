@@ -34,6 +34,39 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
   **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：文档仓库路径/远程/主分支（`docRepo`）、工作区根目录（`workspace.root`）、author（`branch.author`）、编码规范配置（`spec.common`）、需求记忆开关（`docRepo.autoMemory`）。
 
+## 上下文与读取纪律（省上下文，强制）
+
+- **禁止整文件通读大文档**（design.md / apidoc-*.md / 历史 review.md 等可能上百 KB）：先 `reqsop digest <需求目录>`（`reqsop` 未全局安装时用 `node ~/.reqsop/bin/reqsop.js` 等价调用） 看摘要与章节目录，再按 `reqsop section <文件> "<标题关键词>"` 或 Grep 标题定位 + Read(offset/limit) 只读目标小程序段；CLI 不可用时用 `sed -n` / PowerShell 切片。
+- 本 skill 的读取范围：design.md「用户补充」+ 关键设计决策/涉及项目清单 + **仅目标模块的详细设计小节**；tasks 主索引 + 范围内组子文件；review.md 的概览、问题状态清单、「用户补充」与最近一轮复审记录，单个问题明细按 R-xx 用 `reqsop section review.md "R-xxx"` 切片读取，**不把问题明细全文与历轮记录整篇塞进上下文**；待审代码按 diff 清单挑重点读。
+- 同一文件的已读片段复用，不重复 Read；不把长文档原文回贴到对话，汇报只给结论与文件/问题编号指针。
+- 需求记忆读取：`docRepo.autoMemory` 为 false 时跳过；优先读最近 2 个 `memory/*.md`，更早记忆按需再读。
+- 收尾必须更新需求目录 `state.md` 交接卡（结构见下），随 review.md 一并 commit + push。
+
+## state.md 交接卡（收尾必须维护）
+
+`state.md` 是供 `rpx:recover` 快速恢复的轻量快照（≤80 行，**覆盖更新**，不追加历史），每次 review 收尾时更新并随 review.md 一并 commit + push，固定结构：
+
+```markdown
+# 交接卡：<需求名>
+> 自动维护（供 rpx:recover / 各 rpx 命令快速恢复）；最后更新：YYYY-MM-DD（rpx:review 第 N 轮）
+
+## 当前阶段
+- 阶段：复查（第 N 轮：首审/续审）
+- 代码状态：<项目 分支@最新提交；工作区是否干净>
+## 任务进度
+- 组 N <模块>：<已完成/进行中>（已完成 X/Y）
+## 未关闭项
+- 复查：<采纳待修复 R-xxx 列表 / 无；阻断是否清零>
+- 测试：<T-xxx 待修复 / 无>
+- 缺陷：<D-xxx 待修复 / 无>
+## 关键约定/决策（≤10 条）
+- <忽略问题的取舍理由、用户审查偏好等关键项>
+## 文档指针
+- review.md 概览与第 N 轮复审记录、design.md 目标小节（L行号）
+## 下一步
+- <如 rpx:apply 执行【复查修复】R-xxx / rpx:commit>
+```
+
 ## 输入与前置条件
 
 - **需求文档仓库**：本地路径取 config `docRepo.localPath`，需求目录 `yyyyMM/{author}/<需求名>/`（author 取 config `branch.author`），必须存在 design.md 和 tasks.md；缺失则提示先运行 reqsop-design。路径不存在时提示用户按 config 远程地址 clone。
@@ -47,7 +80,7 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
 - 从用户输入、当前分支或需求名定位需求目录；开始前 `git pull --rebase origin <config.docRepo.baseBranch>` 同步文档仓库。
 - **确定审查模式**（进入需求目录后第一件事）：
   - **首审模式**：无 review.md → 按下方 Step 2~4 全量审查，生成报告；
-  - **续审模式**：已有 review.md（可能由其他会话生成——review.md 持久化在文档仓库，这就是跨会话续审的载体）→ 先完整读取它：各问题状态、忽略理由、「用户补充」章节、最近一轮复审记录，然后按 Step 7 增量复审，**不重新全量审查**。
+  - **续审模式**：已有 review.md（可能由其他会话生成——review.md 持久化在文档仓库，这就是跨会话续审的载体）→ 先读概览、问题状态清单、忽略理由、「用户补充」章节与最近一轮复审记录（**不需要整文件通读问题明细**，具体问题按 R-xx 用 `reqsop section review.md "R-xxx"` 切片读取），然后按 Step 7 增量复审，**不重新全量审查**。
 - **确定审查范围**（首审时）：
   - 无参数默认只查自己负责的模块：按 config `branch.author` 匹配 tasks.md 主索引负责人列，只审匹配到的组（与 reqsop-apply 默认模式同语义）；
   - 支持「全量」（显式）、「查组 N」「只查 2.3.1」等指定方式；未匹配到负责人时用 AskUserQuestion 交互询问范围，不得擅自全量。
@@ -58,10 +91,10 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
 按优先级依次读取：
 
 1. **design.md 的「用户补充」章节**——最高优先级需求约束，审查基准的一部分，不得违背；续审时 review.md 的「用户补充」章节同等待遇。
-2. **design.md 全文骨架**（背景、关键设计决策、涉及项目清单）+ 目标模块的「详细设计」小节（按主索引「模块」列匹配 `### 6.x`，上下文裁剪规则与 reqsop-apply 一致）。
+2. **design.md 关键设计决策/涉及项目清单骨架** + 目标模块的「详细设计」小节（按主索引「模块」列匹配 `### 7.x`，用 `reqsop section` 切片，上下文裁剪规则与 reqsop-apply 一致；**不整篇通读 design.md**）。
 3. **tasks.md 主索引 + 范围内组的子文件**——任务勾选状态是「完成度审查」的对照基准。
 4. **当前项目的规范文档**（解析出则必读）与业务文档（可选）。
-5. **memory/ 跨会话记忆**（config `docRepo.autoMemory` 为 false 时跳过）：历史踩坑与用户约束是审查的对照基准。
+5. **memory/ 跨会话记忆**（config `docRepo.autoMemory` 为 false 时跳过；优先读最近 2 个文件）：历史踩坑与用户约束是审查的对照基准。
 6. **待审代码范围**：对每个涉及项目，优先用 `git diff --name-only <源分支>...HEAD`（源分支取 README「源分支」列；「已存在」或缺失时改用 `git diff --name-only <环境分支>...HEAD`，仍无法确定则按目标模块反查文件）拿到本需求的变更文件清单，作为审查对象；用 Read/Grep/Explore agent 理解相关实现。
 
 ### Step 3: 逐维度审查（首审全量，续审增量）
@@ -97,7 +130,7 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
 - **立即 commit + push**（无需用户确认）：
   ```bash
   cd <config.docRepo.localPath>
-  git add <需求目录>/review.md <需求目录>/README.md
+  git add <需求目录>/review.md <需求目录>/README.md <需求目录>/state.md
   git commit -m "docs: <需求名>-审查报告<（第 N 轮复审时注明）>"
   git push origin <config.docRepo.baseBranch>
   ```
@@ -148,7 +181,7 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
 
 > **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
 
-本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`，沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`）；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的记忆）。
+本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`，沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`）；**读取时优先读最近 2 个 `memory/*.md`**（按日期倒序，含其他协作者），更早记忆按需读取。
 
 - **保存判断（AI 判断，宁缺毋滥）**：本 skill 结束时，对候选信息逐条做「未来决策测试」——**未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？** 答不上「是」就不写。
 - **明确不写（过程性噪音）**：问题清单本身（review.md 已持久化）、单次审查的过程记录、已被修复且无复发意义的一次性问题、与已记录文档重复的信息、与本需求无关的对话。
@@ -173,3 +206,4 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
 - 续审：本轮验证结果（已修复项通过/不通过）、增量代码新发现问题、阻断是否清零。
 - 采纳定案后：定稿回写情况（design.md/tasks 改动点）、修复任务的序号、如何用 reqsop-apply 执行。
 - 出口提醒：🔴 阻断清零时提示可用 reqsop-commit 提交；未清零时列明剩余阻断项。
+- **收尾动作（必须）**：覆盖更新需求目录 `state.md` 交接卡（阶段/代码状态/问题未关闭项/关键约定/文档指针/下一步），随 review.md 一并 commit + push。

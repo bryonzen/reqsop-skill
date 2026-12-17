@@ -37,6 +37,39 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 - `tapd.enabled=false` 时**本 skill 无法工作**（拉取与回写 Bug 均依赖 TAPD MCP），提示用户在 config 开启后再运行。
 - TAPD 工具经 ToolSearch + DeferExecuteTool 加载使用（`get_stories_or_tasks`、`get_related_bugs`、`get_bug`、`create_comments`、`update_bug`、`get_entity_relations`、`get_entity_attachments`、`get_image`、`get_workflows_status_map`、`get_workflows_all_transitions`、`get_workitem_types`、`get_entity_custom_fields` 等）。开始前确认 TAPD 连接器已连接（未连接时提示用户在连接器管理页面连接 tapd 并 Trust）。
 
+## 上下文与读取纪律（省上下文，强制）
+
+- **禁止整文件通读大文档**（design.md / review.md / test-report.md 可能上百 KB）：先 `reqsop digest <需求目录>`（`reqsop` 未全局安装时用 `node ~/.reqsop/bin/reqsop.js` 等价调用） 看摘要与章节目录，再按 `reqsop section <文件> "<标题关键词>"` 或 Grep 标题定位 + Read(offset/limit) 只读与当前 Bug 相关的模块小节/条目；CLI 不可用时用 `sed -n` / PowerShell 切片。
+- 本 skill 的读取范围：design.md「用户补充」+ 关键设计决策/涉及项目清单 + 与 Bug 相关的模块小节（不逐个通读全部详细设计）；tasks 主索引 + 未完成任务/相关组子文件（不整篇读全部子文件）；review.md 概览+状态（仅在与 Bug 同源时读对应 R-xx 条目）；变更文件清单以 git diff 为准。
+- 同一文件已读片段复用，不重复 Read；不把长文档原文回贴到对话，汇报只给分类结论与 bug.md 条目指针。
+- 需求记忆读取：`docRepo.autoMemory` 为 false 时跳过；优先读最近 2 个 `memory/*.md`，更早记忆按需再读。
+- 收尾必须更新需求目录 `state.md` 交接卡（结构见下），随 bug.md 一并 commit + push。
+
+## state.md 交接卡（收尾必须维护）
+
+`state.md` 是供 `rpx:recover` 快速恢复的轻量快照（≤80 行，**覆盖更新**，不追加历史），每次 diagnose 收尾时更新并随 bug.md 一并 commit + push，固定结构：
+
+```markdown
+# 交接卡：<需求名>
+> 自动维护（供 rpx:recover / 各 rpx 命令快速恢复）；最后更新：YYYY-MM-DD（rpx:diagnose 第 N 轮）
+
+## 当前阶段
+- 阶段：缺陷诊断（第 N 轮：首轮/续轮）
+- 代码状态：<项目 分支@最新提交；工作区是否干净>
+## 任务进度
+- 组 N <模块>：<已完成/进行中>（已完成 X/Y）
+## 未关闭项
+- 复查：<R-xxx 采纳待修复 / 无>
+- 测试：<T-xxx 待修复 / 无>
+- 缺陷：<D-xxx 待修复 / 待同步 / 需确认 / 无>
+## 关键约定/决策（≤10 条：分类口径、忽略理由、TAPD 同步状态）
+- ...
+## 文档指针
+- bug.md 概览与第 N 轮记录、相关 design.md 小节（L行号）
+## 下一步
+- <如 rpx:apply 执行【Bug修复】D-xxx / rpx:diagnose 同步 TAPD>
+```
+
 ## 输入与前置条件
 
 - **需求文档仓库**：本地路径取 config `docRepo.localPath`，需求目录 `yyyyMM/{author}/<需求名>/`（author 取 config `branch.author`），必须存在 design.md 和 tasks.md。路径不存在时提示用户按 config 远程地址 clone。
@@ -58,7 +91,7 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 - 定位需求目录（按上方输入方式）；开始前 `git pull --rebase origin <config.docRepo.baseBranch>` 同步文档仓库。
 - **确定诊断模式**（进入需求目录后第一件事）：
   - **首轮模式**：无 bug.md → 按 Step 2~6 全量拉取、分类、定案；
-  - **续轮模式**：已有 bug.md（可能由其他会话生成）→ 先完整读取它：各 Bug 分类与状态、「TAPD 同步」字段、忽略理由、「用户补充」章节、历轮记录，然后按 Step 3 同步 TAPD → Step 4 增量拉取，**已定案的 Bug 不重新分析**。
+  - **续轮模式**：已有 bug.md（可能由其他会话生成）→ 先读概览、各 Bug 分类与状态、「TAPD 同步」字段、「用户补充」章节与历轮记录摘要（**不整篇通读明细**，具体条目按 D-xx 用 `reqsop section bug.md "D-xxx"` 切片读取），然后按 Step 3 同步 TAPD → Step 4 增量拉取，**已定案的 Bug 不重新分析**。
 - 读取 README.md「上线清单 → 发版项目」表，拿到各项目的**功能分支与源分支**（变更文件清单与分支铁律的依据）。
 
 ### Step 2: 收集边界基准（首轮必做，续轮按需补充）
@@ -66,12 +99,12 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 按优先级依次读取，形成「本次需求实现了什么、改了哪些文件」的边界判断依据：
 
 1. **design.md 的「用户补充」章节**——最高优先级需求约束，不得违背。
-2. **design.md 全文骨架**（背景、关键设计决策、涉及项目清单）+「详细设计」各模块小节（诊断阶段通常需通读，Bug 可能落在任意模块）。
-3. **tasks.md 主索引 + 全部子文件的勾选状态**——勾选范围即实现范围。
+2. **design.md 关键设计决策/涉及项目清单骨架** + 与 Bug 相关的「详细设计」模块小节（Bug 可能落在任意模块时，按需用 `reqsop section` 逐模块切片，**不整篇通读 design.md**）。
+3. **tasks.md 主索引 + 相关组子文件的勾选状态**（未完成任务清单用 `reqsop digest` 一次拿到）——勾选范围即实现范围。
 4. **变更文件清单**（边界判断的硬依据）：对每个涉及项目执行 `git diff --name-only <源分支>...HEAD`（源分支取 README「源分支」列；缺失时改用环境分支），得到本需求的变更文件集合。**Bug 归属判定优先对照此清单**：问题代码在变更文件内 → 大概率范围内；不在 → 需进一步确认是否旧逻辑问题。
 5. **当前项目的规范文档**（解析出则按需阅读）与业务文档（可选）。
-6. **memory/ 跨会话记忆**（config `docRepo.autoMemory` 为 false 时跳过）：历史踩坑与用户约束。
-7. **review.md**（存在时）：Bug 若与 review.md 某问题（R-xx）同源，记录关联，修复后双向联动状态。
+6. **memory/ 跨会话记忆**（config `docRepo.autoMemory` 为 false 时跳过；优先读最近 2 个文件）：历史踩坑与用户约束。
+7. **review.md**（存在时）：仅当 Bug 与某问题（R-xx）疑似同源时，用 `reqsop section review.md "R-xxx"` 读取对应条目并记录关联，修复后双向联动状态。
 
 ### Step 3: TAPD 同步（续轮模式的第一件事，首轮跳过）
 
@@ -111,7 +144,7 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 - **先推送再定案（顺序铁律）**：生成/更新 bug.md 后、**拉起定案确认弹窗之前**，立即 commit + push（无需用户确认）：
   ```bash
   cd <config.docRepo.localPath>
-  git add <需求目录>/bug.md <需求目录>/README.md
+  git add <需求目录>/bug.md <需求目录>/README.md <需求目录>/state.md
   git commit -m "docs: <需求名>-缺陷诊断分析（第 N 轮）"
   git push origin <config.docRepo.baseBranch>
   ```
@@ -143,7 +176,7 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 
 > **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
 
-本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`；**只写自己的记忆文件**；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的记忆）。
+本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`；**只写自己的记忆文件**；**读取时优先读最近 2 个 `memory/*.md`**（按日期倒序，含其他协作者），更早记忆按需读取。
 
 - **保存判断（AI 判断，宁缺毋滥）**：逐条做「未来决策测试」，答不上「是」就不写。
 - **明确不写**：Bug 清单本身（bug.md 已持久化）、单次诊断过程记录、一次性误报的处理。
@@ -161,3 +194,4 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 - 首轮：bug.md 路径、三分类统计（✅/⚠️/❌ 数量）、需要定案的 Bug 摘要、回写的【Bug修复】任务序号与如何用 reqsop-apply 执行。
 - 续轮：TAPD 同步结果（已流转条目）、已复现的 Bug（打回重修）、新报 Bug 分类结果、范围内待修复是否清零。
 - 出口提醒：✅ 待修复清零时告知「缺陷支线闭环完成」；未清零时列明剩余待修复项与对应任务序号。
+- **收尾动作（必须）**：覆盖更新需求目录 `state.md` 交接卡（阶段/代码状态/缺陷未关闭项与 TAPD 同步状态/关键约定/文档指针/下一步），随 bug.md 一并 commit + push。

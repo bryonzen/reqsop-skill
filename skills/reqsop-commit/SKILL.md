@@ -39,7 +39,38 @@ allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 
 ## 核心约束
 
-**禁止修改任何代码文件。** 此 skill 仅做 git 提交流程，不编辑、不写入、不删除任何源代码文件。唯一允许的文件操作是读取需求文档仓库中各需求目录的 `README.md` 以匹配需求信息。
+**禁止修改任何代码文件。** 此 skill 仅做 git 提交流程，不编辑、不写入、不删除任何源代码文件。唯一允许的文件操作是：读取需求文档仓库中各需求目录的 `README.md` 以匹配需求信息，以及收尾时更新该需求目录的 `state.md` 交接卡（并随记忆机制一并 commit + push 文档仓库）。
+
+## 上下文与读取纪律（省上下文，强制）
+
+- 匹配需求时只 `grep`/读取 `README.md`（简介与发版项目表），**不读取** design.md、tasks、报告等正文；需要了解需求状态时优先 `reqsop digest <需求目录>`（`reqsop` 未全局安装时用 `node ~/.reqsop/bin/reqsop.js` 等价调用） 看摘要。
+- 需求记忆读取：`docRepo.autoMemory` 为 false 时跳过；优先读最近 2 个 `memory/*.md`，更早记忆按需再读。
+- 收尾覆盖更新需求目录 `state.md` 交接卡（结构见文末「state.md 交接卡」），记录当前阶段、代码状态（分支@提交短 hash）、下一步，并仅暂存 `state.md` 提交推送文档仓库（提交信息 `docs: <需求名>-更新交接卡`）。
+
+### state.md 交接卡（收尾必须维护）
+
+`state.md` 是供 `rpx:recover` 快速恢复的轻量快照（≤80 行，**覆盖更新**，不追加历史）：
+
+```markdown
+# 交接卡：<需求名>
+> 自动维护（供 rpx:recover / 各 rpx 命令快速恢复）；最后更新：YYYY-MM-DD（rpx:commit）
+
+## 当前阶段
+- 阶段：已提交代码（第 N 次提交）
+- 代码状态：<各项目 分支@提交短hash；工作区是否干净>
+## 任务进度
+- 组 N <模块>：<已完成/进行中>（已完成 X/Y）
+## 未关闭项
+- 复查：<R-xxx 采纳待修复 / 无>
+- 测试：<T-xxx 待修复 / 无>
+- 缺陷：<D-xxx 待修复 / 无>
+## 关键约定/决策（≤10 条）
+- ...
+## 文档指针
+- README 发版项目、design.md / review.md / test-report.md（按需）
+## 下一步
+- <如 rpx:merge dev / rpx:selftest / rpx:qa-submit>
+```
 
 ## Commit Message 格式规范
 
@@ -197,7 +228,7 @@ git commit -m "<生成的message>"
 
 > **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
 
-本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`（如 `memory/2026-09-17-yourname.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`），不写其他协作者的记忆文件；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的记忆）。
+本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`（如 `memory/2026-09-17-yourname.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`），不写其他协作者的记忆文件；**读取时优先读最近 2 个 `memory/*.md`**（按日期倒序，含其他协作者），更早记忆按需读取。
 
 - **保存判断（AI 判断，宁缺毋滥）**：提交完成后，对候选信息逐条做「未来决策测试」——**未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？** 答不上「是」就不写。纯机械提交（无决策、无新约束、无踩坑）通常不写。
 - **明确不写（过程性噪音，对未来决策毫无帮助）**：
@@ -221,3 +252,16 @@ git commit -m "<生成的message>"
   git push origin <config.docRepo.baseBranch>
   ```
   push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
+
+## 收尾更新交接卡（必须）
+
+提交业务代码后，若匹配到需求目录（config `docRepo.localPath` 下），覆盖更新其 `state.md` 交接卡（阶段、代码状态含刚提交的短 hash 与分支、未关闭项、下一步），并只暂存 `state.md` 提交推送文档仓库：
+
+```bash
+cd <config.docRepo.localPath>
+git add <需求目录>/state.md
+git commit -m "docs: <需求名>-更新交接卡"
+git push origin <config.docRepo.baseBranch>
+```
+
+无 README 匹配（无需求目录）时跳过本步；不要带入文档仓库中其他未提交改动。

@@ -35,6 +35,36 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
   - **编码规范配置**（config `spec.common` 工作区通用规范 + 各项目级 `reqsop/config.yaml`）——Step 2「规范文档解析」以此为准；
   - **TAPD 开关**（`tapd.enabled`）——enabled=true 且 TAPD MCP 可用时核实需求完整 ID（workspace 从用户提供的 TAPD 链接或需求 ID 中解析，实际工作可能涉及多个 TAPD 空间，不做配置）；enabled=false 时需求 ID 由用户在对话中提供，直接采用。
 
+## 上下文与读取纪律（省上下文，强制）
+
+- **禁止整文件通读大文档**：更新模式或跨会话恢复时，先用 `reqsop digest <需求目录>` 看摘要与章节目录（`reqsop` 未全局安装时用 `node ~/.reqsop/bin/reqsop.js` 等价调用），再按 `reqsop section <文件> "<标题关键词>"` 或 Grep 标题定位 + Read(offset/limit) 只读目标章节；CLI 不可用时用 `sed -n` / PowerShell 切片。design.md 更新只需读对应 `### 7.x` 小节与「用户补充」「探索输入（归档）」，不重读不相关章节；apidoc/review/test-report 只读被联动章节。
+- 同一文件已读片段复用，不重复 Read；不把长文档原文回贴到对话，汇报只给文档路径、改动章节与待确认项。
+- 需求记忆读取：`docRepo.autoMemory` 为 false 时跳过；优先读最近 2 个 `memory/*.md`，更早记忆按需再读。
+- 首次生成五份文档后必须同时创建需求目录 `state.md` 交接卡（结构见下）；更新模式修改设计/任务后同步覆盖更新 `state.md`，随当次文档提交一并 commit + push。
+
+## state.md 交接卡（必须维护）
+
+`state.md` 是供 `rpx:recover` 快速恢复的轻量快照（≤80 行，**覆盖更新**，不追加历史），首次生成文档时创建、每次 design 更新后维护，随文档一并 commit + push，固定结构：
+
+```markdown
+# 交接卡：<需求名>
+> 自动维护（供 rpx:recover / 各 rpx 命令快速恢复）；最后更新：YYYY-MM-DD（rpx:design）
+
+## 当前阶段
+- 阶段：设计完成（待编码）/ 设计更新（第 N 次）
+- 代码状态：<各项目 分支；尚未编码或改动已提交说明>
+## 任务进度
+- 组 N <模块>：未开始（已完成 0/Y）
+## 未关闭项
+- 待确认：<设计澄清遗留/待确认项，无则写无>
+## 关键约定/决策（≤10 条，只记文档未覆盖或最关键者）
+- <如源分支、协作分工、外部依赖确认项>
+## 文档指针
+- README 上线清单、design.md 模块小节（L行号）、tasks.md 主索引
+## 下一步
+- <如 rpx:apply 执行组 N / 等待用户 review 设计>
+```
+
 ## PRD/原型获取（含 JS 渲染站点）
 
 需求链接可能是静态文档（TAPD、在线文档），也可能是 JS 渲染的原型设计工具。按顺序尝试，**不要拿到链接就断言「抓不到」并让用户手敲**：
@@ -116,7 +146,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
    - 再生成任务清单（两层结构）：先按模块派生任务组（模块对齐 design.md「详细设计」的 `### 6.x` 小节，每模块一个组一个子文件；**分模块时尽量保证模块与模块之间相互独立**——各自可独立编码、编译与验证，不交叉依赖；确实无法独立的必须在主索引「依赖」列标明依赖哪一组/模块及接口形式，并按依赖顺序排组）→ **确认开发安排**（无论单人还是多人，tasks 一律按「主索引 + 子文件」两层结构生成，**单人开发即多人模式的单人版**，两者无结构差异；用户已指定人数或名单则按此生成，未指定则用 AskUserQuestion 询问开发安排：开发人数/名单、单人逐步或一步到位）→ **回填负责人**（指定了名单 → 按分配结果回填名单；仅指定人数或未指定名单 → 当前开发（config `branch.author`）登记为负责人、其余组负责人留空，待人工填写或执行时认领；用户明确说明当前人员不参与开发 → 负责人全部留空；留空的负责人在 reqsop-apply 执行时认领回填）→ 按 0.5 天粒度评估工时（口径：AI 编码+人工审核）→ 生成各子文件 `tasks/<组号>-<模块名>.md` → 最后生成主索引 `tasks.md`（分配看板）；
    - 然后生成 `apidoc-frontend.md` 与 `apidoc-backend.md`（字段名/枚举值需与各项目实际代码 DTO/VO 一致，不得臆造；**两者的接口范围不可重叠**——自家 H5/管理台接口只进前端文档，后端文档只放供其他服务/第三方调用的接口，无则写「本需求不涉及」）；
    - 最后生成 `README.md`（需求简介从 PRD/探索结论起草；上线清单从 design.md 的数据库/缓存/Kafka/Job 章节提炼；文档索引引用其余四份文档，并收录本需求已知的相关文档）。
-4. **生成后自检（强制）**：逐份文档按各自模板末尾的「验收清单」自检——design.md 按 design-template.md、tasks.md 与 tasks/ 子文件按 tasks-template.md、apidoc-frontend.md 按 frontend-doc-template.md、apidoc-backend.md 按 backend-doc-template.md；任何一项未达标，先自动补充对应文档内容并勾选 `- [x]`，直至全部清单达标，再删除各文档中的「验收清单」章节，然后 commit + push（不推送未达标的文档）。
+4. **生成后自检（强制）**：逐份文档按各自模板末尾的「验收清单」自检——design.md 按 design-template.md、tasks.md 与 tasks/ 子文件按 tasks-template.md、apidoc-frontend.md 按 frontend-doc-template.md、apidoc-backend.md 按 backend-doc-template.md；任何一项未达标，先自动补充对应文档内容并勾选 `- [x]`，直至全部清单达标，再删除各文档中的「验收清单」章节，**并生成 `state.md` 交接卡**，然后 commit + push（不推送未达标的文档）。
 5. **立即 commit + push**（见 Git 提交纪律）。
 6. 向用户汇报五份文档位置（远程仓库中的路径）与已阅读的规范文档清单，提示如何迭代，等用户 review 确认后再进入 reqsop-apply。
 
@@ -126,7 +156,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
 - 用户可能要求：改 design 某章节、重做某模块组的任务（对应子文件）、补充对接文档、需求变更后同步文档。
 - 开始前 `git pull --rebase origin <config.docRepo.baseBranch>`；**优先用 Edit 局部修改，不要整体重写**。
-- design.md 改动后，检查 tasks/ 任务子文件与 tasks.md 主索引、前端/后端对接文档、README.md 是否需要联动更新，需要则同步更新。
+- design.md 改动后，检查 tasks/ 任务子文件与 tasks.md 主索引、前端/后端对接文档、README.md 是否需要联动更新，需要则同步更新；并覆盖更新 `state.md` 交接卡（未关闭项/文档指针/下一步）。
 - **每次修改后立即 commit + push**，并简短说明改了哪份文档的哪个部分。
 
 ## 迭代规则（重要）
@@ -230,7 +260,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
   - 会复发的坑与规避方式：依赖版本 bug、隐蔽的既有逻辑限制、环境陷阱——一次性笔误不算；
   - 文档未覆盖的遗留问题、风险与待办；
   - 与一般惯例不同的特殊环境/流程约定。
-- **写入**：追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<branch.author>.md`（不存在则创建；作者 = config `branch.author`，**只写自己的记忆文件，不写其他协作者的**），保留既有内容；**读取**时读 `memory/*.md` 全部（按日期倒序，含其他协作者的记忆）。只写要点，不整段复述 design.md/tasks.md 已记录的内容。
+- **写入**：追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<branch.author>.md`（不存在则创建；作者 = config `branch.author`，**只写自己的记忆文件，不写其他协作者的**），保留既有内容；**读取**时优先读最近 2 个 `memory/*.md`（按日期倒序，含其他协作者），更早记忆按需读取。只写要点，不整段复述 design.md/tasks.md 已记录的内容。
 - **自动提交推送（用户无感知）**：
   ```bash
   cd <config.docRepo.localPath>
@@ -247,3 +277,4 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 - 可以随时用自然语言要求调整任意部分；变更会立即同步到文档仓库。
 - 可以在 design.md 的「用户补充」章节手写任何约束/纠偏，AI 后续所有生成与修改都会优先遵守。
 - tasks.md 确认后即可运行 reqsop-apply 开始编码（可指定只做某组，如「执行组 2」，或某序号，如「只做 2.3.1」）。
+- 已生成/更新需求目录 `state.md` 交接卡（供后续 rpx:recover 快速恢复）。

@@ -30,6 +30,39 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
   **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml` 或兼容路径下的项目级配置）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：文档仓库路径/远程/主分支（`docRepo`）、工作区根目录（`workspace.root`）、author 与分支命名模板、分支分级（`branch.author` / `branch.namingTemplate` / `branch.classification`）、编码规范配置（`spec.common`）。
 
+## 上下文与读取纪律（省上下文，强制）
+
+- **禁止整文件通读大文档**（design.md / apidoc-*.md / review.md / test-report.md / test-cases.md 等可能上百 KB）：先 `reqsop digest <需求目录>`（`reqsop` 未全局安装时用 `node ~/.reqsop/bin/reqsop.js` 等价调用） 看摘要与章节目录，再按 `reqsop section <文件> "<标题关键词>"` 或 Grep 标题定位 + Read(offset/limit) 只读目标小程序段；CLI 不可用时用 `sed -n` / PowerShell 切片。
+- 本 skill 的读取范围：design.md「用户补充」+「涉及项目清单」+ **仅目标模块的 `### 7.x` 小节**；tasks 仅读主索引与**目标组子文件**；review.md 仅在处理【复查修复】时读对应 R-xx 条目；规范文档按「规范文档解析」要求读取（保留规范必读规则）。**不读**其他组的设计/任务明细、其他支线的报告全文与历轮记录。
+- 同一文件的已读片段直接复用，不重复 Read；不把长文档原文回贴到对话，汇报只给结论与文件/步骤指针。
+- 需求记忆读取：`docRepo.autoMemory` 为 false 时跳过；优先读最近 2 个 `memory/*.md`（按日期倒序，含其他协作者），更早记忆仅在需要追溯决策时按需读取。
+- 收尾必须更新需求目录根下的 `state.md` 交接卡（结构见下「state.md 交接卡」），随当次任务勾选提交一并 commit + push。
+
+## state.md 交接卡（收尾必须维护）
+
+`state.md` 是供 `rpx:recover` 快速恢复的轻量快照（≤80 行，**覆盖更新**，不追加历史；不放业务细节，只放状态与指针），每次 apply 收尾时更新并随文档一并 commit + push，固定结构：
+
+```markdown
+# 交接卡：<需求名>
+> 自动维护（供 rpx:recover / 各 rpx 命令快速恢复）；最后更新：YYYY-MM-DD（rpx:apply）
+
+## 当前阶段
+- 阶段：编码（或 复查修复 / 测试修复 / Bug 修复）
+- 代码状态：<项目 分支@最新提交；工作区是否干净>
+## 任务进度
+- 组 N <模块>：<已完成/进行中>（已完成 X/Y）
+## 未关闭项
+- 复查：<R-xxx 采纳待修复 / 无>
+- 测试：<T-xxx 待修复 / 无>
+- 缺陷：<D-xxx 待修复 / 无>
+## 关键约定/决策（≤10 条，只记文档未覆盖或最关键者）
+- ...
+## 文档指针
+- design.md 目标模块小节（L行号）、review.md / test-report.md / bug.md（按需）
+## 下一步
+- <建议命令与范围，如 rpx:review 增量复审 / 继续任务 2.4.x>
+```
+
 ## 输入与前置条件
 
 - **需求文档仓库**：本地路径取 config `docRepo.localPath`，需求目录 `yyyyMM/{author}/<需求名>/`（author 取 config `branch.author`，与功能分支前缀同源），必须存在 design.md 和 tasks.md；缺失则提示用户先运行 reqsop-design。路径不存在时提示用户按 config 远程地址 clone。
@@ -91,7 +124,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 1. **design.md 的「用户补充」章节**——最高优先级需求约束，编码前必读，不得违背。
 2. **design.md 的「涉及项目清单」章节**——确认各项目本地路径与职责分工。
-3. **上下文裁剪规则（本流程的核心纪律）**：执行某组时，design.md 的**「详细设计」只读目标模块对应的小节**（按主索引表「模块」列匹配 `### 6.x` 小节），**tasks 只加载目标组的子文件** `tasks/<组号>-<模块名>.md`——**不加载全部子文件，也不重读索引全表**（索引只在 Step 1 解析执行范围时读一次）。动机：多组需求全量加载会把大量与当前任务无关的设计与任务明细塞进上下文，既撑爆上下文窗口又稀释注意力，裁剪到「当前组 + 当前模块小节」才能控制上下文大小、保障编码质量。
+3. **上下文裁剪规则（本流程的核心纪律）**：执行某组时，design.md 的**「详细设计」只读目标模块对应的小节**（按主索引表「模块」列匹配 `### 7.x` 小节，用 `reqsop section design.md "<模块名或小节号>"` 切片），**tasks 只加载目标组的子文件** `tasks/<组号>-<模块名>.md`——**不加载全部子文件，也不重读索引全表**（索引只在 Step 1 解析执行范围时读一次）。动机：多组需求全量加载会把大量与当前任务无关的设计与任务明细塞进上下文，既撑爆上下文窗口又稀释注意力，裁剪到「当前组 + 当前模块小节」才能控制上下文大小、保障编码质量。
 4. **当前项目的规范文档**（按「规范文档解析」结果；解析出则必读，未配置则跳过）与业务文档（可选）。
 5. **相关模块现有代码**——用 Explore agent 或 Grep/Read 摸清同模块既有实现：同类 Controller/Service/Mapper 的写法、可复用的 DTO/VO/枚举/常量/工具类。**新代码风格必须与同模块现有代码一致**（规范文档 + 现有代码双重约束，冲突时以规范文档为准并向用户说明）。
 
@@ -150,7 +183,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 > **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
 
-本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`（如 `memory/2026-09-17-yourname.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`），不写其他协作者的记忆文件；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的记忆）。
+本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`（如 `memory/2026-09-17-yourname.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`），不写其他协作者的记忆文件；**读取时优先读最近 2 个 `memory/*.md`**（按日期倒序，含其他协作者），更早记忆需要时再按需读取。
 
 - **保存判断（AI 判断，宁缺毋滥）**：本 skill 结束时，对候选信息逐条做「未来决策测试」——**未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？** 答不上「是」就不写。
 - **明确不写（过程性噪音，对未来决策毫无帮助）**：
@@ -181,3 +214,4 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 - 剩余任务清单（历史残留的联调/人工验证类任务注明留待人工，不影响已回写的组完成状态）。
 - 是否有 design.md 层面的补充/修订（说明已同步推送还是待用户确认）。
 - 提醒：业务代码确认无误后可用 reqsop-commit skill 提交。
+- **收尾动作（必须）**：覆盖更新需求目录 `state.md` 交接卡（当前阶段/代码状态/任务进度/未关闭项/关键约定/文档指针/下一步），与本次勾选或记忆一并 commit + push 文档仓库（commit message 可沿用当次 `docs: <需求名>-...`）。

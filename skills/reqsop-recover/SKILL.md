@@ -1,6 +1,6 @@
 ---
 name: reqsop-recover
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:selftest / rpx:commit / rpx:diagnose / rpx:merge 等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 读取指定需求的全部文档（design.md、tasks.md、前端/后端对接文档、README.md、review.md 审查报告、test-report.md 测试报告、bug.md 缺陷诊断、memory/ 下的跨会话记忆；不读取 merge.md 合并记录），把该需求从 reqsop-explore 到 reqsop-apply / reqsop-review / reqsop-selftest 的完整流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:selftest / rpx:commit / rpx:diagnose / rpx:merge 等写法时即匹配对应 skill）。恢复需求上下文——从需求文档仓库 requirements-records 以「摘要优先 + 按需切片」方式恢复指定需求（state.md 交接卡、README 要点、design.md「用户补充」+涉及项目清单、tasks.md 主索引与未完成任务、review/test-report/bug 概览与状态、memory/ 最近记忆；不整文件通读、不读取 merge.md），把该需求从 reqsop-explore 到 reqsop-apply / reqsop-review / reqsop-selftest / reqsop-diagnose 的流程状态补充到当前会话，使新会话中的变更、bug 修复也能知道原有设计与必须同步更新的文档。当用户在**新会话**中要继续/变更某个需求、修复某需求的 bug，或说「恢复XX需求上下文」「继续上次的XX需求」「recover」时使用此 skill。
 allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 ---
 
@@ -40,26 +40,57 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 - 用户给的是完整目录（如 `202609/yourname/会员积分商城`）则直接使用；只给需求名则在仓库中检索匹配的 `yyyyMM/{author}/<需求名>` 目录（author 取 config `branch.author`；可用 `ls` 或 Glob）；匹配到多个时列出让用户选择。
 - 未找到目录时告知用户，并提示：新需求请走 reqsop-explore / reqsop-design。
 
-### Step 2: 加载全部文档
+### Step 2: 分层加载文档（省上下文，禁止全量通读）
 
-读取需求目录下的全部文档（存在哪份读哪份，缺失的注明；review.md 为复查报告，进行过 rpx:review 的需求才有）：
+> **上下文预算（硬约束）**：恢复阶段读取的文档总量尽量控制在约 30KB（≈8k token）以内；输出给用户的恢复摘要控制在约 40 行以内。**禁止整文件读取** `design.md`、`apidoc-frontend.md`、`apidoc-backend.md`、`review.md`、`test-report.md`、`test-cases.md`、`task/*.md` 全量子文件（这些文件动辄几十到上百 KB，全量读会把上下文吃光）。一切大文档先定位章节/行号，只读需要的片段。
+
+**最优路径：先跑 CLI 摘要（一次调用，约 10~30KB）**
+
+套件 CLI 可用时（`reqsop` 在 PATH 中；通常未全局安装，直接用 `reqsop init` 同步到本机的副本 `node ~/.reqsop/bin/reqsop.js`，Windows 为 `%USERPROFILE%\.reqsop\bin\reqsop.js`；以下命令中的 `reqsop` 均可用后者等价替换），优先执行：
+
+```bash
+reqsop digest <实际需求目录路径>
+# 未全局安装时：
+node ~/.reqsop/bin/reqsop.js digest <实际需求目录路径>
+```
+
+`digest` 自动汇总：文件体量与行数、`state.md` 交接卡、README 要点（需求简介/发版项目/其他配置）、design 文档章节目录 + 涉及项目清单 + **「用户补充」**、`tasks.md` 主索引 + 各子文件完成/待办统计与未完成任务清单、`review.md` 概览与问题状态、`test-report.md` 概览/缺陷/未覆盖项、`bug.md` 状态条目、apidoc 章节目录、`memory/` 最近 2 个文件全文与更早文件清单。**拿到 digest 输出即完成恢复加载**，只有用户接下来的具体意图涉及某细节时，再按需切片读取（见下方「按需切片」）。
+
+指令/脚本都不可用时，按下方「手动分层读取」逐项读取相同范围（同样禁止全文读大文件）。
+
+**A. 必读（先读这些，足以恢复上下文）**
+
+| 文档 | 读什么 | 方式 |
+|------|--------|------|
+| `state.md`（存在时） | 交接卡：当前阶段、分支/提交、任务进度、未关闭项、关键约定、下一步（≤80 行） | 直接 Read |
+| `design.md`「用户补充」章节 | 最高优先级约束，**必须最先读** | `reqsop section design.md 用户补充`，或 Grep 标题定位后局部 Read |
+| `design.md`「涉及项目清单」 | 项目本地路径与职责分工 | `reqsop section design.md 涉及项目清单` |
+| `README.md` | 需求简介、上线清单（发版项目/DDL/Nacos/Kafka/Job）、文档索引 | 只读对应章节，不读全文 |
+| `tasks.md` 主索引 | 组 \| 模块 \| 所属项目 \| 负责人 \| 工时 \| 依赖 \| 状态 \| 子文件 | 直接 Read（通常 < 3KB）；子文件只统计勾选/读未完成项，不逐个通读 |
+| `memory/` 跨会话记忆 | **最近 2 个记忆文件**全文（按日期倒序，含其他协作者）；更早文件只记文件名，需要追溯时再读 | 先列 `memory/*.md` 文件名（`ls`/Glob），只 Read 最新 2 个 |
+| 涉及项目本地路径 | 逐个确认目录可访问（不可访问时提示用户） | `ls`/`test -d` 即可，不读代码 |
+
+**B. 按需切片（用户明确意图涉及某支线时才加载，且只读相关小节）**
+
+| 场景 | 只读这些 | 方式 |
+|------|---------|------|
+| 继续开发 / 做某组任务 | design.md 目标模块对应 `### 7.x` 小节 + 目标组 `tasks/<组号>-<模块>.md` 未完成项 | `reqsop section design.md "<模块名或小节号>"`；子文件只读目标组 |
+| 复查支线 | `review.md` 审查结论总览 + 问题状态汇总（采纳待修复项）+ 用户补充；**不读问题明细全文与历轮记录**，需要时按 R-xx 用 `reqsop section review.md "R-xxx"` | `reqsop digest` 已含概览与状态；明细按需 |
+| 自测/回归支线 | `test-report.md` 概览/缺陷/未覆盖项 + `test-cases.md` 相关用例段；**不读全部用例明细表与历轮回归记录** | digest 已含概览；用例按需 Grep TC 编号定位 |
+| 缺陷诊断支线 | `bug.md` 概览 + 各 Bug 状态 + 用户补充；明细按 D-xx 切片 | `reqsop digest` 已含；明细按需 |
+| 对接/改接口 | `apidoc-frontend.md` / `apidoc-backend.md` 中目标接口小节 | `reqsop section apidoc-frontend.md "<接口路径>"` 或 `reqsop index` 查目录后切片 |
+| 需求变更 / 新增功能 | design.md 目标模块小节 + 联动文档相关章节 | 按上方方式逐节读取 |
+
+**手动分层等价规则（CLI 不可用时）**：
+- 用 Grep `^#{1,4} ` 拿到大文件标题行号，再用 Read 的 `offset` + `limit` 只取需要的行区间；或直接用 `sed -n 'a,bp' file` / PowerShell `Select-Object -Skip/-First` 提取。
+- 需要某小节时只读该小节到下一个同级标题前，不要顺手读完整篇。
+- 绝不使用无 `offset/limit` 的 Read 打开 design.md / apidoc-frontend.md / review.md / test-report.md / test-cases.md。
 
 > **不读取 merge.md**：合并记录由 reqsop-merge（rpx:merge）自己按需续并加载，恢复会话不读取它，以减少会话内容；用户要做合并时直接运行 rpx:merge 即可。
 
-| 文档 | 加载重点 |
-|------|---------|
-| `README.md` | 上线清单（发版项目/DDL/Nacos/Kafka/Job）与文档索引 |
-| `design.md` | 全文，**必须先读末尾「用户补充」章节**（最高优先级约束）；重点关注架构设计中的「涉及项目清单」与详细设计 |
-| `tasks.md` + `tasks/` 子文件 | 先读主索引 `tasks.md` 分配看板，按索引表读全分配信息（组 \| 模块 \| 所属项目 \| 负责人 \| 工时 \| 依赖 \| 状态 \| 子文件），恢复任务分配（各组归属哪个项目/代码库）与各组状态全貌；再按需读各组的 `tasks/<组号>-<模块名>.md` 子文件，看具体任务勾选状态（哪些 `- [x]`、哪些待办） |
-| `apidoc-frontend.md` | 接口与交互约定 |
-| `apidoc-backend.md` | 对外接口、Kafka 对接、外部依赖 |
-| `review.md`（存在时） | 审查报告：问题清单与各级别状态（采纳/忽略/已修复）、忽略理由、「用户补充」章节——进行复查支线（修复/复审）时的进度事实 |
-| `test-report.md`（存在时） | 测试报告：测试用例与执行结果、缺陷清单与状态（采纳/忽略/已修复）、回归记录、测试数据与恢复、「用户补充」章节——进行测试支线（修复/回归）时的进度事实 |
-| `bug.md`（存在时） | 缺陷诊断定案：Bug 三分类与状态（待修复/需确认/范围外/已修复/已复现）、TAPD 同步状态、「用户补充」章节——进行缺陷支线（修复/TAPD 回写/续诊）时的进度事实 |
+**memory 读取规则**：`docRepo.autoMemory`（默认 true；未配置视为开启）为 false 时跳过读取。读取时按日期倒序优先读最近 2 个文件（含其他协作者的）；更早记忆如与当前决策相关再按需补读。
 
-同时读取需求目录 `memory/` 下的跨会话记忆文件（读 `memory/*.md` **全部**，文件名格式 `YYYY-MM-DD-<作者>.md`，按日期倒序读，重点读最近几天的，**含其他协作者的记忆文件**；**先判断 config `docRepo.autoMemory`（默认 true，未配置即视为开启），为 false 时跳过读取**）。记忆内容是与五份文档互补的跨会话沉淀（关键决策理由、用户纠正/约束、踩坑结论、遗留待办等），**与 design.md「用户补充」同属最高优先级**，加载后必须纳入后续决策。
-
-同时确认各涉及项目的本地路径是否可访问（不可访问时提示用户）。
+**用户补充的优先级**：design.md / review.md / test-report.md / bug.md 的「用户补充」章节均为最高优先级约束（design 必读；其余支线按需读）。
 
 ### Step 3: 输出恢复摘要
 
@@ -111,7 +142,8 @@ push 失败时 `git pull --rebase origin <config.docRepo.baseBranch>` 后重试�
 
 ## 规则
 
-1. 本 skill **只读加载 + 恢复上下文**，不修改业务代码；文档同步更新发生在用户确认变更方向之后。
+1. 本 skill **只读加载 + 恢复上下文**，不修改业务代码、不修改需求文档（`state.md` 由各生产型 rpx 命令维护）；文档同步更新发生在用户确认变更方向之后。
 2. 恢复时必须先读 design.md「用户补充」章节，其中内容视为最高优先级约束。
 3. 主索引 `tasks.md` 与 `tasks/` 组子文件的勾选状态是唯一进度事实（子文件勾选为明细、主索引状态列为其聚合），不要凭记忆或 git log 推断进度。
 4. 涉及项目的本地路径以 design.md「涉及项目清单」为准，路径失效时向用户确认新路径。
+5. **上下文纪律**：优先使用 `reqsop digest`；禁止无 `offset/limit` 整文件 Read 大文档；恢复摘要只输出结论与指针（需要细节时提示用户运行对应 rpx 命令按需加载），不要回贴文档原文；同一文件已读部分不重复读取。

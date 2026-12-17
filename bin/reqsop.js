@@ -242,6 +242,16 @@ async function cmdInit() {
     log(`  已安装：${cmdList}`);
   }
 
+  // 安装 CLI 副本到公共配置目录（skills 通过 `node ~/.reqsop/bin/reqsop.js digest|section|index` 调用，不依赖全局 npm 安装）
+  try {
+    const cliDestDir = path.join(CONFIG_DIR, 'bin');
+    fs.mkdirSync(cliDestDir, { recursive: true });
+    fs.copyFileSync(__filename, path.join(cliDestDir, 'reqsop.js'));
+    log(`  CLI 已同步：${path.join(cliDestDir, 'reqsop.js')}`);
+  } catch (e) {
+    log(C.y(`警告：同步 CLI 副本失败（${e.message}），digest/section 需依赖全局 reqsop 命令`));
+  }
+
   // 生成环境配置（仅模板变化时备份重置；配置与产品解耦，统一放公共目录 ~/.reqsop/）
   const configDir = CONFIG_DIR;
   const configFile = COMMON_CONFIG_FILE;
@@ -291,6 +301,335 @@ async function cmdConfig() {
     }
     process.stdout.write(fs.readFileSync(effective, 'utf8'));
   }
+}
+
+// ---------- 文档摘要辅助（digest / section / index，供 AI 省上下文按需切片读取） ----------
+function readLinesSafe(file) {
+  try { return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/); } catch { return null; }
+}
+
+function parseHeadings(lines) {
+  const hs = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^(#{1,6})\s+(.+?)\s*$/);
+    if (m) hs.push({ line: i, level: m[1].length, text: m[2].replace(/\s+#+\s*$/, '') });
+  }
+  return hs;
+}
+
+// 取标题包含 text 的章节正文（标题行到下一个同级或更高级标题前）；找不到返回 null
+function extractSection(text, headingText) {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const hs = parseHeadings(lines);
+  const idx = hs.findIndex((h) => h.text.includes(headingText));
+  if (idx < 0) return null;
+  const h = hs[idx];
+  let end = lines.length;
+  for (let j = idx + 1; j < hs.length; j++) {
+    if (hs[j].level <= h.level) { end = hs[j].line; break; }
+  }
+  return { start: h.line + 1, end, content: lines.slice(h.line, end).join('\n').replace(/\s+$/, '') };
+}
+
+function headingTree(text, maxLevel = 3, limit = 80) {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const hs = parseHeadings(lines).filter((h) => h.level <= maxLevel);
+  const out = hs.slice(0, limit).map((h) => `${'  '.repeat(h.level - 1)}- L${h.line + 1} ${'#'.repeat(h.level)} ${h.text}`);
+  if (hs.length > limit) out.push(`  ...（其余 ${hs.length - limit} 个标题见 index 子命令）`);
+  return out.join('\n');
+}
+
+function clampBlock(body, maxLines = 200) {
+  const arr = body.split(/\r?\n/);
+  if (arr.length <= maxLines) return body;
+  return `${arr.slice(0, maxLines).join('\n')}\n...（已截断，共 ${arr.length} 行，按需用 section 子命令读取完整章节）`;
+}
+
+function getDocRepoLocalPath(startDir) {
+  try {
+    const cfg = resolveConfigFile(startDir);
+    if (!fs.existsSync(cfg)) return null;
+    const m = fs.readFileSync(cfg, 'utf8').match(/^\s*localPath:\s*["']?([^"'\r\n#]+?)["']?\s*(?:#.*)?$/m);
+    return m ? m[1].trim() : null;
+  } catch { return null; }
+}
+
+function searchDirsByName(root, name, depth = 0, hits = []) {
+  if (depth > 4 || hits.length >= 20) return hits;
+  let entries = [];
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return hits; }
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    if (e.name === '.git' || e.name === 'node_modules' || e.name.startsWith('.')) continue;
+    const full = path.join(root, e.name);
+    if (e.name.includes(name)) hits.push(full);
+    searchDirsByName(full, name, depth + 1, hits);
+  }
+  return hits;
+}
+
+function locateRequirementDir(arg, startDir = process.cwd()) {
+  if (!arg) return null;
+  const p = path.resolve(arg);
+  if (fs.existsSync(p) && fs.statSync(p).isDirectory()) return p;
+  const repo = getDocRepoLocalPath(startDir);
+  if (repo) {
+    const rel = path.join(repo, arg);
+    if (fs.existsSync(rel) && fs.statSync(rel).isDirectory()) return rel;
+    const hits = searchDirsByName(repo, arg).sort();
+    if (hits.length === 1) return hits[0];
+    if (hits.length > 1) return { ambiguous: hits };
+  }
+  return null;
+}
+
+// 解析「### R-001 ...」类似条目的状态行（表格 `| 状态 | ... |` 或 `- 状态：...`）
+function collectEntryStatuses(text, prefix) {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const out = [];
+  let cur = null;
+  for (const line of lines) {
+    const hm = line.match(new RegExp(`^#{2,4}\\s+(${prefix}-\\d+)\\b(.*)$`));
+    if (hm) {
+      if (cur) out.push(cur);
+      cur = { id: hm[1], title: hm[2].trim(), result: '' };
+      continue;
+    }
+    if (cur) {
+      if (/^#{1,2}\s/.test(line)) { out.push(cur); cur = null; continue; }
+      const sm = line.match(/^\|\s*状态\s*\|\s*(.+?)\s*\|/);
+      if (sm) cur.result = sm[1].replace(/<br\s*\/?>/gi, '；').replace(/\*\*/g, '').trim();
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+function cmdDigest() {
+  const args = process.argv.slice(3);
+  const maxIdx = args.indexOf('--max');
+  const maxUnfinished = maxIdx >= 0 ? (parseInt(args[maxIdx + 1], 10) || 60) : 60;
+  const target = args.find((a, i) => !a.startsWith('--') && !(maxIdx >= 0 && i === maxIdx + 1));
+  if (!target) {
+    console.log('用法：reqsop digest <需求目录或需求名> [--max N]');
+    process.exit(1);
+  }
+  const located = locateRequirementDir(target);
+  if (!located) {
+    console.log(C.r(`未找到需求目录：${target}（可传需求目录绝对/相对路径，或文档仓库内可唯一匹配的需求名）`));
+    process.exit(1);
+  }
+  if (located.ambiguous) {
+    console.log(C.r(`匹配到多个需求目录，请指定完整目录路径：\n${located.ambiguous.join('\n')}`));
+    process.exit(1);
+  }
+  const dir = located;
+  const out = [];
+  out.push(`# 需求上下文摘要：${path.basename(dir)}`);
+  out.push(`目录：${dir}`);
+  out.push('');
+
+  // 文件清单
+  const known = ['state.md', 'README.md', 'design.md', 'apidoc-frontend.md', 'apidoc-backend.md', 'tasks.md', 'review.md', 'test-report.md', 'test-cases.md', 'bug.md'];
+  const files = known.map((f) => path.join(dir, f)).filter((f) => fs.existsSync(f));
+  out.push('## 文件体量（行/大小）');
+  for (const f of files) {
+    const st = fs.statSync(f);
+    const lines = readLinesSafe(f) || [];
+    out.push(`- ${path.basename(f)}: ${lines.length} 行 / ${(st.size / 1024).toFixed(1)}KB`);
+  }
+  const tasksDir = path.join(dir, 'tasks');
+  if (fs.existsSync(tasksDir)) {
+    for (const f of fs.readdirSync(tasksDir).filter((x) => x.endsWith('.md')).sort()) {
+      const p = path.join(tasksDir, f);
+      const lines = readLinesSafe(p) || [];
+      out.push(`- tasks/${f}: ${lines.length} 行 / ${(fs.statSync(p).size / 1024).toFixed(1)}KB`);
+    }
+  }
+
+  // state.md 交接卡
+  const stateFile = path.join(dir, 'state.md');
+  if (fs.existsSync(stateFile)) {
+    out.push('', '## 交接卡 state.md', clampBlock(fs.readFileSync(stateFile, 'utf8').trim(), 120));
+  } else {
+    out.push('', '## 交接卡 state.md', '（尚未生成；按 rpx 命令收尾约定维护）');
+  }
+
+  // README
+  const readmeFile = path.join(dir, 'README.md');
+  if (fs.existsSync(readmeFile)) {
+    const rt = fs.readFileSync(readmeFile, 'utf8');
+    const intro = extractSection(rt, '需求简介');
+    const release = extractSection(rt, '发版项目');
+    const other = extractSection(rt, '其他配置');
+    out.push('', '## README 要点');
+    if (intro) out.push(clampBlock(intro.content, 30));
+    if (release) out.push(clampBlock(release.content, 25));
+    if (other) out.push(clampBlock(other.content, 30));
+    if (!intro && !release && !other) out.push(clampBlock(rt.trim(), 40));
+  }
+
+  // design.md：章节目录 + 用户补充 + 涉及项目清单（不输出全文）
+  const designFile = path.join(dir, 'design.md');
+  if (fs.existsSync(designFile)) {
+    const dt = fs.readFileSync(designFile, 'utf8');
+    out.push('', '## design.md 章节目录（用 section 子命令切片读取）');
+    out.push(headingTree(dt, 3, 70));
+    const projects = extractSection(dt, '涉及项目清单');
+    if (projects) {
+      out.push('', '## 涉及项目清单');
+      out.push(clampBlock(projects.content, 25));
+    }
+    const userAdd = extractSection(dt, '用户补充');
+    if (userAdd) {
+      const body = userAdd.content.split(/\r?\n/).filter((l) => l.trim() && !/^\s*<!--/.test(l) && !/本章节由用户手写/.test(l) && !/其中内容视为最高优先级/.test(l));
+      out.push('', '## design.md 用户补充（最高优先级）');
+      out.push(body.length ? clampBlock(body.join('\n'), 60) : '（无手写内容）');
+    }
+  }
+
+  // tasks
+  const tasksFile = path.join(dir, 'tasks.md');
+  if (fs.existsSync(tasksFile)) {
+    const tt = fs.readFileSync(tasksFile, 'utf8');
+    out.push('', '## tasks.md 主索引（分配看板）');
+    out.push(clampBlock(tt.trim(), 60));
+    if (fs.existsSync(tasksDir)) {
+      out.push('', '## tasks 子文件进度');
+      const unfinished = [];
+      for (const f of fs.readdirSync(tasksDir).filter((x) => x.endsWith('.md')).sort()) {
+        const p = path.join(tasksDir, f);
+        const lines = readLinesSafe(p) || [];
+        const done = lines.filter((l) => /^\s*-\s*\[x\]/i.test(l)).length;
+        const todo = lines.filter((l) => /^\s*-\s*\[\s\]/.test(l)).length;
+        out.push(`- ${f}：已完成 ${done} / 待办 ${todo}`);
+        for (const l of lines) {
+          if (/^\s*-\s*\[\s\]/.test(l)) unfinished.push(`  - ${f} | ${l.trim().replace(/^-\s*\[\s\]\s*/, '')}`);
+        }
+      }
+      if (unfinished.length) {
+        out.push('', '### 未完成任务', ...unfinished.slice(0, maxUnfinished));
+        if (unfinished.length > maxUnfinished) out.push(`  ...（共 ${unfinished.length} 条，其余按需读子文件）`);
+      } else {
+        out.push('', '### 未完成任务', '（无）');
+      }
+    }
+  }
+
+  // review.md：总览 + 问题状态 + 用户补充
+  const reviewFile = path.join(dir, 'review.md');
+  if (fs.existsSync(reviewFile)) {
+    const rt = fs.readFileSync(reviewFile, 'utf8');
+    out.push('', '## review.md 要点');
+    const overview = extractSection(rt, '审查结论总览');
+    if (overview) out.push(clampBlock(overview.content, 30));
+    const sts = collectEntryStatuses(rt, 'R').map((e) => `- ${e.id} ${e.title.slice(0, 50)} → ${e.result || '（未标注状态）'}`);
+    if (sts.length) out.push('', '### 问题状态', ...sts.slice(0, 40));
+    const ua = extractSection(rt, '用户补充');
+    if (ua) {
+      const body = ua.content.split(/\r?\n/).filter((l) => l.trim() && !/^\s*<!--/.test(l) && !/用户手写区/.test(l));
+      if (body.length) out.push('', '### review 用户补充', clampBlock(body.join('\n'), 30));
+    }
+  }
+
+  // test-report.md：总览/统计 + 未覆盖项 + 用户补充（不输出用例明细表）
+  const trFile = path.join(dir, 'test-report.md');
+  if (fs.existsSync(trFile)) {
+    const tt = fs.readFileSync(trFile, 'utf8');
+    out.push('', '## test-report.md 要点');
+    const overview = extractSection(tt, '测试概览');
+    if (overview) out.push(clampBlock(overview.content, 28));
+    const defects = extractSection(tt, '缺陷清单');
+    if (defects) out.push('', '### 缺陷清单', clampBlock(defects.content, 20));
+    const uncover = extractSection(tt, '未覆盖/待确认项');
+    if (uncover) out.push('', '### 未覆盖/待确认项', clampBlock(uncover.content, 25));
+    const ua = extractSection(tt, '用户补充');
+    if (ua) {
+      const body = ua.content.split(/\r?\n/).filter((l) => l.trim() && !/^\s*<!--/.test(l) && !/用户手写/.test(l));
+      if (body.length) out.push('', '### test-report 用户补充', clampBlock(body.join('\n'), 30));
+    }
+  }
+
+  // bug.md：状态条目
+  const bugFile = path.join(dir, 'bug.md');
+  if (fs.existsSync(bugFile)) {
+    const bt = fs.readFileSync(bugFile, 'utf8');
+    out.push('', '## bug.md 要点');
+    const overview = extractSection(bt, '概览') || extractSection(bt, '总览');
+    if (overview) out.push(clampBlock(overview.content, 20));
+    const sts = collectEntryStatuses(bt, 'D').map((e) => `- ${e.id} ${e.title.slice(0, 50)} → ${e.result || '（未标注状态）'}`);
+    if (sts.length) out.push('', '### Bug 状态', ...sts.slice(0, 40));
+    else out.push(clampBlock(bt.trim(), 30));
+    const ua = extractSection(bt, '用户补充');
+    if (ua) {
+      const body = ua.content.split(/\r?\n/).filter((l) => l.trim() && !/^\s*<!--/.test(l) && !/用户手写/.test(l));
+      if (body.length) out.push('', '### bug 用户补充', clampBlock(body.join('\n'), 30));
+    }
+  }
+
+  // apidoc：仅目录
+  for (const name of ['apidoc-frontend.md', 'apidoc-backend.md']) {
+    const f = path.join(dir, name);
+    if (!fs.existsSync(f)) continue;
+    const t = fs.readFileSync(f, 'utf8');
+    out.push('', `## ${name} 章节目录`);
+    out.push(headingTree(t, 4, 50));
+  }
+
+  // memory：最近 2 个文件全文，更早仅列文件名
+  const memDir = path.join(dir, 'memory');
+  if (fs.existsSync(memDir)) {
+    const memFiles = fs.readdirSync(memDir).filter((x) => /^\d{4}-\d{2}-\d{2}-.*\.md$/.test(x)).sort().reverse();
+    out.push('', '## memory/ 跨会话记忆');
+    if (!memFiles.length) out.push('（无）');
+    memFiles.slice(0, 2).forEach((f, i) => {
+      out.push(`### 最近记忆 ${i === 0 ? '（最新）' : ''}：${f}`);
+      out.push(clampBlock(fs.readFileSync(path.join(memDir, f), 'utf8').trim(), 50));
+    });
+    if (memFiles.length > 2) out.push(`\n更早记忆（需要时再读）：${memFiles.slice(2).join('、')}`);
+  }
+
+  process.stdout.write(`${out.join('\n')}\n`);
+}
+
+function cmdSection() {
+  const args = process.argv.slice(3);
+  const file = args[0];
+  const heading = args[1];
+  if (!file || !heading) {
+    console.log('用法：reqsop section <文件> <标题关键词>');
+    process.exit(1);
+  }
+  const fp = path.resolve(file);
+  const text = readLinesSafe(fp);
+  if (!text) {
+    console.log(C.r(`文件不存在或不可读：${fp}`));
+    process.exit(1);
+  }
+  const sec = extractSection(text.join('\n'), heading);
+  if (!sec) {
+    console.log(C.r(`未找到包含「${heading}」的标题；可用 reqsop index <文件> 查看目录`));
+    process.exit(1);
+  }
+  console.log(`<!-- ${path.basename(fp)} L${sec.start}-L${sec.end} -->`);
+  process.stdout.write(`${sec.content}\n`);
+}
+
+function cmdIndex() {
+  const file = process.argv[3];
+  if (!file) {
+    console.log('用法：reqsop index <文件> [--level N]');
+    process.exit(1);
+  }
+  const fp = path.resolve(file);
+  const lines = readLinesSafe(fp);
+  if (!lines) {
+    console.log(C.r(`文件不存在或不可读：${fp}`));
+    process.exit(1);
+  }
+  const li = process.argv.indexOf('--level');
+  const level = li >= 0 ? (parseInt(process.argv[li + 1], 10) || 3) : 3;
+  console.log(headingTree(lines.join('\n'), level, 200));
 }
 
 // ---------- uninstall ----------
@@ -347,17 +686,23 @@ async function main() {
   const cmd = (process.argv[2] || 'init').toLowerCase();
   if (cmd === 'uninstall') { await cmdUninstall(); return; }
   if (cmd === 'config') { await cmdConfig(); return; }
+  if (cmd === 'digest') { cmdDigest(); return; }
+  if (cmd === 'section') { cmdSection(); return; }
+  if (cmd === 'index') { cmdIndex(); return; }
   if (cmd === 'init' || cmd === 'update') { await cmdInit(); return; }
   if (cmd === '--help' || cmd === '-h' || cmd === 'help') {
-    console.log('用法：reqsop [init|config|uninstall]');
+    console.log('用法：reqsop [init|config|digest|section|index|uninstall]');
     console.log('  init                 安装 skills / /rpx 命令别名 / 生成环境配置（默认）');
     console.log('  config [dir] [--cat] 输出 dir（缺省当前目录）生效的配置文件路径；--cat 同时输出内容');
+    console.log('  digest <需求目录或需求名> [--max N]  输出需求上下文精简摘要（供 rpx:recover / 各 skill 省上下文恢复）');
+    console.log('  section <文件> <标题关键词>          按标题提取文档片段（避免整文件读取）');
+    console.log('  index <文件> [--level N]             输出文档标题目录与行号');
     console.log('  uninstall            卸载 skills 与 /rpx 命令别名（保留公共配置 ~/.reqsop/）');
     console.log('环境变量：REQSOP_TARGET=codebuddy|claude|workbuddy|codex|dsh|<skills 目录绝对路径> 跳过交互选择；');
     console.log('          REQSOP_CONFIG=<配置文件路径> 显式指定配置（各 skill 读取时优先使用）');
     return;
   }
-  log(C.r(`未知命令：${cmd}（可用：init / config / uninstall / --help）`));
+  log(C.r(`未知命令：${cmd}（可用：init / config / digest / section / index / uninstall / --help）`));
   process.exit(1);
 }
 

@@ -100,6 +100,39 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
   **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**（例外：冒烟巡检模式若配置文件不存在，可用用户给出的 URL/参数继续开展只读检查，但安全红线不豁免）。
 - 本 skill 使用的 config 项：文档仓库路径/远程/主分支（`docRepo`）、工作区根目录（`workspace.root`）、author（`branch.author`）、需求记忆开关（`docRepo.autoMemory`）、测试配置（`selftest`：环境地址 `webBaseUrl`/`apiBaseUrl`、H5 域名与入口 `h5BaseUrl`/`h5Entry`、本地接口端口 `localApiPort`（默认 `8080`）、管理后台入口 `adminEntry`、测试直播间 ID `zbId`（默认 `792271987`）、确认写操作 `confirmWrite`、浏览器工具 `browserTool`、token 获取 `auth`（admin `accountId` / H5 `encryptUserId` 与测试账号）、登录态引用 `login`（方式/凭证环境变量名/登录态文件/脱敏账号提示）、只读查库 `db`，均为可选，缺省由执行时交互确认或取默认值；**冒烟巡检模式不需要 `docRepo`**）。
 
+## 上下文与读取纪律（省上下文，强制）
+
+- **禁止整文件通读大文档**（design.md / apidoc-frontend.md / review.md / test-report.md / test-cases.md 可能上百 KB）：先 `reqsop digest <需求目录>`（`reqsop` 未全局安装时用 `node ~/.reqsop/bin/reqsop.js` 等价调用） 看摘要与章节目录，再按 `reqsop section <文件> "<标题关键词>"` 或 Grep 标题定位 + Read(offset/limit) 只读目标接口/页面相关小节；CLI 不可用时用 `sed -n` / PowerShell 切片。生成用例需要覆盖接口时，用 `apidoc` 的章节目录（`reqsop index`）定位接口标题后逐接口切片，不整篇读对接文档。
+- 本 skill 的读取范围：design.md「用户补充」+ 关键设计决策/边界；目标接口/页面对应的 design 小节与 apidoc 接口小节；review.md 仅概览 + 状态清单（不读明细全文）；test-report.md 仅概览/缺陷/未覆盖项 + 最近回归记录（不读全部用例明细表）；tasks 主索引 + 范围内组子文件。
+- 同一文件已读片段复用，不重复 Read；不把长文档原文回贴到对话；回复只给结论、证据路径与缺陷编号。
+- 需求记忆读取：`docRepo.autoMemory` 为 false 时跳过；优先读最近 2 个 `memory/*.md`，更早记忆按需再读。
+- 收尾必须更新需求目录 `state.md` 交接卡（结构见下），随 test-report.md 一并 commit + push。
+
+## state.md 交接卡（收尾必须维护）
+
+`state.md` 是供 `rpx:recover` 快速恢复的轻量快照（≤80 行，**覆盖更新**，不追加历史），每次 selftest 收尾时更新并随报告一并 commit + push，固定结构：
+
+```markdown
+# 交接卡：<需求名>
+> 自动维护（供 rpx:recover / 各 rpx 命令快速恢复）；最后更新：YYYY-MM-DD（rpx:selftest 第 N 轮）
+
+## 当前阶段
+- 阶段：开发自测（第 N 轮：首测/回归；形态：接口/UI）
+- 代码状态：<项目 分支@最新提交；工作区是否干净>
+## 任务进度
+- 组 N <模块>：<已完成/进行中>（已完成 X/Y）
+## 未关闭项
+- 复查：<R-xxx 采纳待修复 / 无>
+- 测试：<T-xxx 待修复 / 无；未覆盖/待确认项摘要>
+- 缺陷：<D-xxx 待修复 / 无>
+## 关键约定/决策（≤10 条：测试环境、测试直播间、账号、写操作遗留）
+- ...
+## 文档指针
+- test-report.md（runId、概览）、test-cases.md、未覆盖项
+## 下一步
+- <如 rpx:apply 执行【测试修复】T-xxx / rpx:selftest 回归 / rpx:commit>
+```
+
 ## 输入与前置条件
 
 - **需求文档仓库**（仅需求自测模式需要）：本地路径取 config `docRepo.localPath`，需求目录 `yyyyMM/{author}/<需求名>/`（author 取 config `branch.author`），必须存在 design.md；建议同时有 tasks.md、前后端对接文档与 README.md，缺失时按现有文档降级并在报告中注明。**只给 URL/页面且无需求目录时走「冒烟巡检流程」，不要求需求文档。**
@@ -115,7 +148,7 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 - 从用户输入、当前分支或需求名定位需求目录：用户给 TAPD 链接时先解析 `tapd_fe/<workspace_id>/story/detail/<story_id>`（或 `prong/stories/view/<id>`），用 TAPD MCP（`get_stories_or_tasks`）或链接中的 story_id 在 `docRepo` 中 grep 需求 ID/需求名定位需求目录。需求自测模式开始前同步文档仓库（`git pull --rebase origin <config.docRepo.baseBranch>`）；**若文档仓库有未提交改动或本地落后，切勿丢弃/覆盖未提交改动**，可先 `git fetch origin <config.docRepo.baseBranch>` 核对当前需求目录是否与远端一致，一致则继续并在报告中注明未拉取原因，不一致再请用户处理。**若用户只给 URL/页面/接口且定位不到需求目录（无 design.md），不要自造需求目录，直接走「冒烟巡检流程」。**
 - **确定模式**（进入需求目录后第一件事）：
   - **首测模式**：当前入口形态尚未生成用例或尚无可执行结果 → 按 Step 2~5 生成该形态用例、执行、产出报告；
-  - **回归模式**：已有 `test-report.md` 且当前入口形态已有执行结果 → 先完整读取它（用例结果、缺陷状态、用户补充、最近回归记录），只回归「已修复缺陷关联用例 + 受影响范围 + 增量变更涉及用例」，不重新全量执行；用户明确要求全量回归时除外；
+  - **回归模式**：已有 `test-report.md` 且当前入口形态已有执行结果 → 先读概览、缺陷清单、未覆盖项、用户补充、最近回归记录（**不整文件通读全部用例明细表**，目标用例按 TC 编号 Grep 定位），只回归「已修复缺陷关联用例 + 受影响范围 + 增量变更涉及用例」，不重新全量执行；用户明确要求全量回归时除外；
   - **双入口补测**：同一需求首测可能先用 `/rpx:selftest` 做本地接口自测、再用 `/rpx:selftest:dev` 做 dev 浏览器自测（或反向）。已有 `test-report.md` 但**当前入口形态尚未生成用例/全部为「未执行」**时，按该形态首测处理（生成用例、用例编号接续、执行并更新同一份报告），不要误判为只回归已修复缺陷；两个入口都执行完成后才是完整首测报告。
 - **确定范围**：
   - `/rpx:selftest` 无参数默认覆盖需求文档涉及的**接口验收点**（只执行接口形态）；`/rpx:selftest:dev` 无参数默认覆盖**页面/UI 验收点**（只执行浏览器形态）；
@@ -128,10 +161,10 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 按优先级依次读取：
 
 1. **design.md 的「用户补充」章节**——最高优先级约束，测试预期不得违背；回归时 test-report.md 的「用户补充」章节同等待遇。
-2. **design.md**（背景、关键设计决策、详细设计）+ **apidoc-frontend.md**（页面/接口/文案/交互约定）+ **apidoc-backend.md**（接口入参出参、错误码、上下游、Kafka/Job）+ **tasks.md** 及范围内组子文件。
+2. **design.md**（关键设计决策/边界 + 目标接口/页面对应小节，用 `reqsop section` 切片）+ **apidoc-frontend.md**（目标页面/接口/文案/交互约定，按接口标题切片）+ **apidoc-backend.md**（目标接口入参出参、错误码、上下游、Kafka/Job）+ **tasks.md** 及范围内组子文件。
 3. **README.md**：上线清单（发版项目/DDL/Nacos/Kafka/Job）与文档索引；确认测试对象所在环境。
-4. **review.md**（存在时）：已修复/已忽略问题与用户补充，避免把已忽略项误判为缺陷。
-5. **memory/**（config `docRepo.autoMemory` 为 false 时跳过）：历史踩坑、测试账号/环境约定、易错点。
+4. **review.md**（存在时）：概览 + 问题状态清单 + 用户补充，避免把已忽略项误判为缺陷（不读明细全文）。
+5. **memory/**（config `docRepo.autoMemory` 为 false 时跳过；优先读最近 2 个文件）：历史踩坑、测试账号/环境约定、易错点。
 6. **代码与变更范围（本地接口自测必做）**：按需阅读接口 Controller/DTO/VO/Service 实现、前端页面代码，确认接口路径/字段/文案；用 `git diff --name-only <源分支>...HEAD` **加工作区未提交改动 `git diff --name-only`** 列出全部改动文件，逐个定位改动的 Controller/接口（`@RequestMapping/@GetMapping/@PostMapping` 等），并评估 DTO/VO/Service/公共组件/Mapper 改动波及的其它接口，形成**改动接口清单**（方法+路径、改动文件:行号、改动性质：新增/修改/删除/受公共逻辑波及、影响范围、关联用例）；**本次改动的任意接口都必须有测试用例覆盖**（不能只测 design/apidoc 写到的接口；修改接口覆盖改动点+正向回归，删除接口验证不可用/返回预期错误，共享逻辑波及接口补回归用例；确实无法实测须列入未覆盖项写明原因并经用户确认）。
 
 **环境信息收集**：整理测试所需的环境地址（接口基地址、管理后台/H5 入口）、测试直播间 ID（`selftest.zbId`，默认 `792271987`）、测试账号/登录态、测试数据（租户 ID、商品/活动 ID、测试用户等）。缺失项集中用 `AskUserQuestion` 向用户确认（可一次多问），拿到后再执行；**登录态优先按 `references/env/auth-and-token.md` 用 `selftest.auth` 运行时获取 token（admin 接口/userlive 用 `get_token`，H5 接口/livepage/imliveweb 用 `get_wx_token`；token 仅存内存/临时环境变量，不写入报告），或由用户提供 Cookie/Token/手动登录，不得在报告中记录明文凭证**。
@@ -214,7 +247,7 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 - **立即 commit + push**（无需用户确认）：
   ```bash
   cd <config.docRepo.localPath>
-  git add <需求目录>/test-cases.md <需求目录>/test-report.md <需求目录>/README.md <需求目录>/test
+  git add <需求目录>/test-cases.md <需求目录>/test-report.md <需求目录>/README.md <需求目录>/state.md <需求目录>/test
   git commit -m "docs: <需求名>-测试报告<（第 N 轮回归时注明）>"
   git pull --rebase --autostash origin <config.docRepo.baseBranch>
   git push origin <config.docRepo.baseBranch>
@@ -284,7 +317,7 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 
 > **开关**：受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
 
-本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名 `YYYY-MM-DD-<branch.author>.md`。**只写自己的记忆文件**（作者 = config `branch.author`）；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者）。
+本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名 `YYYY-MM-DD-<branch.author>.md`。**只写自己的记忆文件**（作者 = config `branch.author`）；**读取时优先读最近 2 个 `memory/*.md`**（按日期倒序，含其他协作者），更早记忆按需读取。
 
 - **保存判断（AI 判断，宁缺毋滥）**：未来新会话做测试/回归时，没有这条会导致重复踩坑或决策变差吗？答不上「是」就不写。
 - **值得写**：
@@ -310,3 +343,4 @@ reqsop 套件的开发自测环节：**编码之后、提交/合并/提测之前
 - 定案后：回写位置（design.md/tasks 改动点）、修复任务序号、如何用 reqsop-apply 执行修复。
 - 出口提醒：🔴 阻断清零且无阻塞遗漏时提示可用 reqsop-commit 提交；否则列明剩余阻断缺陷与未执行用例。
 - 冒烟巡检：在对话内给出结论表，明确写清目标、实测结果、阻塞/未验证项（如未登录、工具不可用）与建议；不推送文档仓库。
+- **收尾动作（需求自测模式必须）**：覆盖更新需求目录 `state.md` 交接卡（阶段/代码状态/测试结论与缺陷未关闭项/关键约定/文档指针/下一步），随 test-report.md 一并 commit + push；冒烟巡检模式不写 `state.md`。

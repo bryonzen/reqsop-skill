@@ -49,7 +49,7 @@ rpx:explore rpx:design rpx:apply rpx:review rpx:selftest rpx:commit rpx:merge rp
 | 分支合并 | `rpx:merge` | 多项目功能分支合并到环境分支，五段流程，冲突分级处理，全程禁止 force push |
 | 提测 | `rpx:qa-submit` | 按 17 行提测模板生成表格与邮件，默认写入阿里邮箱草稿箱，`/rpx:qa-submit:send` 才直接发送 |
 | 缺陷诊断 | `rpx:diagnose` | 提测后基于 TAPD 拉取 Bug 三分类定案，回写 tasks 走 apply 修复，修复后同步 TAPD |
-| 恢复上下文 | `rpx:recover` | 新会话中全量加载某需求的设计/任务/对接约定及 memory/ 跨会话记忆 |
+| 恢复上下文 | `rpx:recover` | 新会话中按「摘要优先 + 按需切片」恢复某需求状态（`state.md` 交接卡 / 设计要点 / 任务进度 / 跨会话记忆），不整文件通读大文档 |
 
 > skill 全名为 `reqsop-*`，对话中说 `rpx:design` 等缩写即可触发对应 skill（由 AI 语义识别）。安装脚本同时会在目标产品的 commands 目录安装 `rpx/` 命令别名，输入 `/rpx:` 即可看到补全提示，`/rpx:design` 回车为确定性触发（推荐）。
 
@@ -102,6 +102,9 @@ reqsop init
 |------|------|
 | `reqsop init` | 安装 skills、`/rpx` 命令别名并生成公共配置（默认命令，重复执行即为更新） |
 | `reqsop config [dir] [--cat]` | 输出 dir（缺省当前目录）生效的配置文件路径（项目级 `.reqsop/` 优先）；`--cat` 连内容一并输出 |
+| `reqsop digest <需求目录或需求名> [--max N]` | 输出需求上下文精简摘要（文件体量、`state.md`、README 要点、design 目录+用户补充+涉及项目、tasks 进度与未完成任务、review/test/bug 概览与状态、apidoc 目录、memory 最近 2 个文件），供 `rpx:recover` 与各 skill 省上下文使用 |
+| `reqsop section <文件> <标题关键词>` | 按标题提取文档片段（标题行到下一个同级/更高级标题前），避免整文件读取大文档 |
+| `reqsop index <文件> [--level N]` | 输出文档标题目录与行号，便于定位切片 |
 | `reqsop uninstall` | 卸载 reqsop-* skills 与 `/rpx` 命令别名（保留公共配置） |
 
 安装脚本会交互式选择目标产品（配置与产品解耦，所有产品共用 `~/.reqsop/` 公共配置）：
@@ -229,7 +232,13 @@ reqsop uninstall          # 仅移除 skills 与 /rpx 命令别名（保留公�
 2. 使用了 `rpx:apply` 之后，想只讨论、不修改任何东西 → 带上 `rpx:explore`；想只修改文档、不变更代码 → 带上 `rpx:design`
 3. 一句话总结：**仅讨论用 `rpx:explore`，要改文档用 `rpx:design`，要改代码（且同步文档）用 `rpx:apply`**
 
-**需求记忆（跨会话上下文）**：`rpx:design` / `rpx:apply` / `rpx:review` / `rpx:selftest` / `rpx:commit` 收尾时，把会影响未来决策的信息（用户明确纠正/约束、实现取舍的理由、会复发的坑、文档未覆盖的待办、特殊环境约定）写入需求目录下的 `memory/YYYY-MM-DD-<作者>.md`（作者 = config `branch.author`，只写自己的记忆文件）并自动 commit + push 到需求文档仓库；`rpx:recover` 会读取 `memory/*.md` 全部记忆（按日期倒序，含其他协作者的记忆）。该机制由配置项 `docRepo.autoMemory` 控制，默认开启。详见「需求记忆机制」。
+**需求记忆（跨会话上下文）**：`rpx:design` / `rpx:apply` / `rpx:review` / `rpx:selftest` / `rpx:commit` 收尾时，把会影响未来决策的信息（用户明确纠正/约束、实现取舍的理由、会复发的坑、文档未覆盖的待办、特殊环境约定）写入需求目录下的 `memory/YYYY-MM-DD-<作者>.md`（作者 = config `branch.author`，只写自己的记忆文件）并自动 commit + push 到需求文档仓库；读取时优先读最近 2 个记忆文件（按日期倒序，含其他协作者的记忆），更早记忆按需补读。该机制由配置项 `docRepo.autoMemory` 控制，默认开启。详见「需求记忆机制」。
+
+**上下文优化（省上下文机制）**：需求文档会随迭代持续膨胀（design.md / apidoc 可达上百 KB），套件用三层机制避免每次把上下文吃光：
+
+1. **`state.md` 交接卡**：每个需求目录根下维护一份 ≤80 行的状态快照（当前阶段、代码状态、任务进度、未关闭项、关键约定、文档指针、下一步），由各生产型 rpx 命令（design/apply/review/selftest/diagnose/commit/merge/qa-submit）收尾时覆盖更新并随需求文档提交；`rpx:recover` 优先读取它即可快速恢复。
+2. **`reqsop digest` / `section` / `index` 切片工具**：`rpx:recover` 先执行 `reqsop digest <需求目录>` 拿到各文档摘要与目录，再按用户意图用 `reqsop section <文件> <标题关键词>` 或 Grep 标题 + Read(offset/limit) 只读需要的片段；各执行类 skill 同样只读目标模块/目标组小节，**禁止无 offset/limit 整文件读取大文档**。
+3. **读取纪律写入各 skill**：同一文件已读片段复用不重复读、汇报只给结论与指针、不回贴长文档原文；记忆读取优先最近 2 个文件。效果：`rpx:recover` 所需读取量从全量文档（可达数百 KB）降到约 10~30KB（≈3~8k token）。
 
 以下逐命令详细介绍。
 
@@ -546,7 +555,7 @@ rpx:diagnose                                      # 修复完成后：自动同�
 
 ### rpx:recover 恢复上下文
 
-**作用**：跨会话恢复入口。新会话说「恢复 XX 需求上下文」，全量加载该需求全部文档（design.md、tasks.md + tasks/ 子文件、前后端对接文档、README、review.md 审查报告、bug.md 缺陷诊断）及 memory/ 跨会话记忆，继续开发/需求变更/修 bug/复查与缺陷支线都不会丢失原有设计与文档联动关系。会话内上下文丢失时重新触发对应的 rpx 命令即可按需补载（各 skill 自带断点续做/续审/续轮机制）。
+**作用**：跨会话恢复入口。新会话说「恢复 XX 需求上下文」，按「摘要优先 + 按需切片」恢复该需求状态——优先用 `reqsop digest` 获取 `state.md` 交接卡、design.md「用户补充」+ 涉及项目清单、tasks 进度、review/test-report/bug 概览、memory 最近 2 个文件；用户接下来的意图涉及某支线时再用 `reqsop section` 切片读取对应小节（不整文件通读 design/apidoc/review/test-report）。继续开发/需求变更/修 bug/复查与缺陷支线都不会丢失原有设计与文档联动关系。会话内上下文丢失时重新触发对应的 rpx 命令即可按需补载（各 skill 自带断点续做/续审/续轮机制）。
 
 **使用示例**：
 
@@ -558,8 +567,8 @@ rpx:recover 202609/yourname/会员积分商城
 **内部步骤**：
 
 1. 定位需求目录（完整目录直接使用；只给需求名则按新/旧两种目录结构检索）。
-2. 加载全部文档（存在哪份读哪份，**不读取 merge.md**）+ memory/ 全部记忆（按日期倒序，含其他协作者的记忆）。
-3. 输出结构化恢复摘要（需求背景、涉及项目、设计方案要点、任务进度、上线清单要点、对接约定要点、跨会话记忆要点）。
+2. 分层加载：优先 `reqsop digest <需求目录>`（不可用时手动按同范围精简读取）——`state.md` 交接卡、README 要点、design「用户补充」+ 涉及项目清单、tasks 主索引与未完成任务、review/test-report/bug 概览与状态、memory 最近 2 个文件；**不读取 merge.md、不整文件通读大文档**。
+3. 按用户意图切片补载：涉及某支线时用 `reqsop section <文件> <标题关键词>` 只读相关小节；输出结构化恢复摘要（需求背景、涉及项目、设计方案要点、任务进度、上线清单要点、对接约定要点、跨会话记忆要点），摘要控制在约 40 行内。
 4. 按你的意图给出后续指引（继续开发 → apply；复查 → review；需求变更 → design 更新模式；修 bug → diagnose；合并 → merge）。
 
 **注意事项**：
@@ -599,7 +608,7 @@ rpx:recover 202609/yourname/会员积分商城
 跨会话上下文的核心，受 config `docRepo.autoMemory` 控制（默认 `true`，未配置即视为开启；置 `false` 后各 skill 既不写入也不读取）。
 
 - **写入**：`rpx:design` / `rpx:apply` / `rpx:review` / `rpx:selftest` / `rpx:commit` 收尾时，把会影响未来决策的信息追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<作者>.md`（作者 = config `branch.author`，只写自己的文件），并自动 commit + push 到需求文档仓库。
-- **读取**：`rpx:recover` 读取 `memory/*.md` 全部（按日期倒序，含其他协作者的记忆），优先级与 design.md「用户补充」同级。
+- **读取**：优先读最近 2 个 `memory/*.md`（按日期倒序，含其他协作者的记忆；更早记忆按需补读），优先级与 design.md「用户补充」同级。
 - **保存判断（宁缺毋滥）**：逐条做「未来决策测试」——未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？答不上「是」就不写。
 - **值得写**：用户明确纠正/约束、设计决策的理由、会复发的坑与规避方式、文档未覆盖的遗留问题与待办、特殊环境约定。
 - **不写**：任务执行流水账、一次性笔误、正常操作结果、与文档已记录内容重复的信息、与本需求无关的对话。

@@ -10,7 +10,7 @@ reqsop 套件的提测环节：**编码完成、开发自测（rpx:selftest）�
 
 **定位与边界（先读）**：
 
-- 只产出提测文案与邮件，**不改 TAPD、不改代码、不提交代码**。
+- 只产出提测文案与邮件，**不改 TAPD、不改代码、不提交代码**。允许的文档仓库动作仅限收尾更新该需求目录的 `state.md` 交接卡并单独 commit + push（不生成/修改其他需求文档）。
 - 表格格式固定为 17 行两列（见 §3），顺序与行名不可变；表格 HTML 只作为 `mail.py` 的临时输入存在，**不推剪贴板、不落 HTML 备份文件**。
 - 默认只写邮箱**草稿箱**；只有用户用 `/rpx:qa-submit:send` 或明确说「直接发出去/发给他」才真发。
 - 任何一行取值不确定时，发送模式必须先停下来一次性列出待确认项让用户拍板，**确认前不发送**；草稿模式允许带 `待补充` 出稿。
@@ -53,7 +53,7 @@ reqsop 套件的提测环节：**编码完成、开发自测（rpx:selftest）�
 ## 输入与前置条件
 
 - **TAPD 需求**：支持 TAPD 链接 `https://www.tapd.cn/tapd_fe/<workspace_id>/story/detail/<story_id>`、裸 ID、需求名称；若当前会话/需求目录已在进行某个需求，可省略，按 §1 自动定位。
-- **需求文档（可选但优先）**：若 config `docRepo.localPath` 下存在对应需求目录（`yyyyMM/{author}/<需求名>/`），读取其 `README.md`（TAPD 需求 ID/链接、发版项目、上线清单：DDL/Nacos/Kafka/Job 等）与 `design.md`/`test-report.md` 辅助填写默认字段；文档与用户输入冲突时以用户输入为准。
+- **需求文档（可选但优先）**：若 config `docRepo.localPath` 下存在对应需求目录（`yyyyMM/{author}/<需求名>/`），优先运行 `reqsop digest <需求目录>` 取 README 要点（`reqsop` 未全局安装时用 `node ~/.reqsop/bin/reqsop.js` 等价调用）（TAPD 需求 ID/链接、发版项目、上线清单），按需再用 `reqsop section` 切片读取 `design.md`/`test-report.md` 的个别章节，**不整文件通读大文档**；文档与用户输入冲突时以用户输入为准。
 - **用户可覆盖字段**：需求方、提测日期（默认当天）、人员、制品、测试地址、收件人/抄送。（提测分支固定 `test`；是否自测通过、接口文档地址、特殊hosts配置、数据库改动、新增crontab、nginx配置变动、实现功能、nacos配置、备注在模板中均固定为 `无`，不接受覆盖）
 - **邮件配置**：读取 config `qa.mail`（`imapHost`/`smtpHost`/`user`/`password`/`folder`）、`qa.mailTo`、`qa.mailCc`；未配置凭据时只输出对话里的 Markdown 表格，提示一次配置方法，不反复索要密码。
 
@@ -186,3 +186,4 @@ get_stories_or_tasks(workspace_id=<ws>, options={
 - 邮件标题、17 行 Markdown 表格。
 - 邮件落地结果：默认「已写入邮箱草稿箱：主题 / 收件人 / 抄送」；`:send` 时「已发送：主题 / 收件人 / 抄送 / smtp host」；未配置凭据时说明配置位置与不阻塞出稿。
 - 待确认项（如有）：逐条列出，发送模式下明确「已暂停发送，确认后再发」。
+- **收尾（定位到需求目录时）**：覆盖更新需求目录 `state.md` 交接卡的「当前阶段（已提测）/下一步」，只暂存 `state.md` 提交推送文档仓库（`docs: <需求名>-更新交接卡`），不带入其他未提交改动；无需修改其他需求文档。
