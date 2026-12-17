@@ -135,6 +135,41 @@
       "expected_trigger": true,
       "must_include": ["改动接口清单", "删除", "波及", "回归", "未覆盖/待确认"],
       "must_not": ["以文档没写为由跳过", "未验证删除接口", "未评估公共逻辑波及接口"]
+    },
+    {
+      "id": "runner-args-expect-template",
+      "prompt": "/rpx:selftest 用 cases.json 跑接口自测，期望断言引用前序用例 extract 的 {{createdId}}，并切换测试直播间",
+      "expected_trigger": true,
+      "must_include": ["--zb-id", "expect", "extract", "test/<runId>", "authRetries"],
+      "must_not": ["使用未知参数静默忽略", "证据覆盖历史轮目录", "把 token 校验失败误判为 contract"]
+    },
+    {
+      "id": "evidence-deep-check-backfill",
+      "prompt": "/rpx:selftest 回归轮只重跑了部分用例，需要更新报告并校验证据",
+      "expected_trigger": true,
+      "must_include": ["check-evidence.mjs", "--expect-run-id", "report-backfill.mjs", "历史轮", "证据核验"],
+      "must_not": ["旧 runId 证据被当作本轮证据", "报告结论与证据 passed 不一致", "覆盖用户补充章节"]
+    },
+    {
+      "id": "runner-phases-rerun-deps",
+      "prompt": "/rpx:selftest 上次有 2 条用例失败，需要只重跑失败用例并在清理阶段收尾；用例依赖前序 extract 变量",
+      "expected_trigger": true,
+      "must_include": ["--rerun-failed", "--cleanup-only", "--allow-write", "extract", "变量依赖"],
+      "must_not": ["重跑全部用例", "跳过 cleanup 遗留测试数据", "未授权执行写操作"]
+    },
+    {
+      "id": "runner-baseline-rotation-linkage",
+      "prompt": "/rpx:selftest 需要先校验配置原值基线再改配置，H5 写用例按账号轮换，并且只授权 TC-013 和 CL-001 写操作",
+      "expected_trigger": true,
+      "must_include": ["baseline", "$auto", "--allow-write-ids", "check-testcases", "cases.json"],
+      "must_not": ["未授权写用例被执行", "baseline 中写操作", "cases.json 与 test-cases 写标记不一致"]
+    },
+    {
+      "id": "skill-sync-install",
+      "prompt": "改完 reqsop-selftest 技能后同步到本机 IDE skills 目录并确认一致",
+      "expected_trigger": true,
+      "must_include": ["install-skill.mjs", "--check", "validate-skill.mjs"],
+      "must_not": ["未校验就覆盖安装", "同步后不校验一致性"]
     }
   ]
 }

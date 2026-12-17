@@ -9,8 +9,9 @@
  *   --cases <file>          用例 JSON 文件（格式见 references/templates/api-test-cases.template.json）
  *   --base-url <url>        被测接口基地址，默认 http://127.0.0.1:<selftest.localApiPort 或 8080>
  *   --config <file>         指定 reqsop-config.yaml（默认按 REQSOP_CONFIG、向上 .reqsop、~/.reqsop 查找）
- *   --evidence-dir <dir>    证据目录，默认当前目录 test/
- *   --out <file>            可选：汇总 JSON 输出路径
+ *   --zb-id <id>            覆盖 config selftest.zbId（兼容 --zbId；未传则用 config 默认值）
+ *   --evidence-dir <dir>    证据目录；默认 test/<runId>/（传 auto 同默认；显式目录则原样使用，不覆盖其他轮次）
+ *   --out <file>            汇总 JSON 输出路径（默认 <evidence-dir>/api-summary.json）
  *   --only <ids>            仅执行指定用例 ID（逗号分隔，如 TC-001,TC-002）
  *   --priority <P0,P1>      仅执行指定优先级用例（按 case.priority 过滤）
  *   --tag <smoke,...>       仅执行包含指定 tags 的用例（case.tags 数组或字符串）
@@ -18,11 +19,23 @@
  *   --allow-host <hosts>    额外允许的非 dev/test/pre 主机（逗号分隔，显式确认非生产）
  *   --allow-non-test-host   显式允许访问任意 http(s) 主机（危险：仅用于确认过的测试/隔离环境）
  *   --allow-write           显式允许执行用例中的 write:true 写操作用例（需先获用户确认；也可用环境变量 REQSOP_ALLOW_WRITE=1）
- *   --junit <file>          可选：输出 JUnit XML 结果文件（便于 CI 展示）
+ *   --allow-write-ids <ids> 仅授权指定 ID 的写操作用例（逗号分隔，如 TC-013,CL-001；更细粒度的写授权）
+ *   --no-setup              跳过 setup 前置造数阶段
+ *   --no-cleanup            跳过 cleanup 清理阶段（谨慎：可能遗留测试数据）
+ *   --cleanup-only          仅执行 cleanup 清理阶段（跳过 baseline/setup/主用例，用于手工收尾/清理）
+ *   --rerun-failed <file>   读取上次 summary JSON，仅重跑其中失败/阻塞的用例（依赖变量提供用例自动补齐）
+ *   --junit <file>          JUnit XML 输出路径（默认 <evidence-dir>/api-junit.xml）
+ *   --auth-retries <n>      token 校验失败（如 nbf 延迟）时的额外重试次数，默认 3
+ *   --auth-retry-delay <ms> 重试等待毫秒列表（逗号分隔，超出取最后一个），默认 2000,4000,8000
  *   --help                  显示帮助
  *
+ * 参数校验：未知参数、缺少取值会直接报错退出（退出码 1），不会静默忽略；参数名统一 kebab-case，兼容 camelCase（如 --zbId）。
  * 用例 auth 支持：admin / h5 / none；h5 可选 account（配置中账号名或 encryptUserId）。
- * 模板变量支持：{{zbId}} / {{accountId}} / {{encryptUserId}} / {{h5PageUrl}} / {{runId}} 以及前序用例 extract 保存的变量。
+ *   账号轮换：account 为 "$auto"（按 config selftest.auth.h5.accounts 轮换）或数组 ["伟军","益强"]（按数组轮换）时，逐个用例轮换账号。
+ * 模板变量支持：{{zbId}} / {{accountId}} / {{encryptUserId}} / {{h5PageUrl}} / {{runId}} 以及前序用例 extract 保存的变量；
+ *   path/query/headers/body 与 expect 断言值均支持模板变量（expect 中整个值为 {{var}} 时保留原始类型，如数字/对象）。
+ *   使用 --only/--priority/--tag/--rerun-failed 过滤主用例时，会自动补齐被选中用例所依赖的 extract 变量提供用例（变量依赖裁剪）。
+ * 用例文件顶层可带 baseline: [case...]（只读基线断言，最先于 setup 执行；失败则 setup/主用例不执行；不允许 write:true）。
  * 用例文件顶层可带 setup: [case...]（前置造数，先于主用例执行；任一 setup 失败则主用例标阻塞不执行，cleanup 仍执行）
  * 用例文件顶层可带 cleanup: [case...]：在主用例结束后无论成败都会执行（用于恢复配置/清理测试数据），失败同样退出码 1。
  * 用例可声明 "write": true；runner 在未显式 --allow-write / REQSOP_ALLOW_WRITE=1 时拒绝执行并退出码 3（setup/cleanup 中的 write:true 同样受门禁约束）。
@@ -38,38 +51,65 @@ import https from 'node:https';
 
 const SENSITIVE_KEY = /^(authorization|cookie|set-cookie|token|.*token.*|password|passwd|pwd|secret|.*secret.*|accountid|encryptuserid|usercookienew|liveticket|phone|mobile|email)$/i;
 
+const BOOLEAN_OPTIONS = new Set(['help', 'allow-write', 'allow-non-test-host', 'no-setup', 'no-cleanup', 'cleanup-only']);
+const VALUE_OPTIONS = new Set([
+  'cases', 'base-url', 'config', 'evidence-dir', 'out', 'only', 'priority', 'tag', 'run-id',
+  'allow-host', 'allow-write-ids', 'junit', 'zb-id', 'auth-retries', 'auth-retry-delay', 'rerun-failed',
+]);
+
+function normalizeOptionKey(rawKey) {
+  return String(rawKey).replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
+}
+
 function parseArgs(argv) {
   const out = {};
+  const errors = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--help' || a === '-h') { out.help = true; continue; }
-    if (!a.startsWith('--')) continue;
+    if (a === '-h') { out.help = true; continue; }
+    if (!a.startsWith('--')) { errors.push(`无法识别的参数: ${a}`); continue; }
     const eq = a.indexOf('=');
-    if (eq > -1) { out[a.slice(2, eq)] = a.slice(eq + 1); continue; }
-    const key = a.slice(2);
+    const rawKey = eq > -1 ? a.slice(2, eq) : a.slice(2);
+    const key = normalizeOptionKey(rawKey);
+    if (!BOOLEAN_OPTIONS.has(key) && !VALUE_OPTIONS.has(key)) { errors.push(`未知参数: --${rawKey}`); continue; }
+    if (BOOLEAN_OPTIONS.has(key)) {
+      if (eq > -1) {
+        const v = a.slice(eq + 1).trim().toLowerCase();
+        out[key] = !(v === 'false' || v === '0' || v === 'no');
+      } else {
+        out[key] = true;
+      }
+      continue;
+    }
+    if (eq > -1) { out[key] = a.slice(eq + 1); continue; }
     const next = argv[i + 1];
-    if (next && !next.startsWith('--')) { out[key] = next; i++; } else { out[key] = true; }
+    if (next !== undefined && !next.startsWith('-')) { out[key] = next; i++; } else { errors.push(`参数 --${rawKey} 缺少取值`); }
   }
-  return out;
+  return { args: out, errors };
 }
 
 function printUsage() {
   console.log(`reqsop-selftest 接口测试执行器
 
 用法:
-  node scripts/api-test-runner.mjs --cases cases.json [--base-url http://127.0.0.1:8080] [--evidence-dir test] [--out summary.json] [--junit junit.xml]
+  node scripts/api-test-runner.mjs --cases cases.json [--base-url http://127.0.0.1:8080] [--evidence-dir auto|dir] [--out summary.json] [--junit junit.xml]
     [--only TC-001,TC-002] [--priority P0,P1] [--tag smoke] [--run-id <id>] [--config reqsop-config.yaml]
-    [--allow-host host1,host2] [--allow-non-test-host] [--allow-write]
+    [--rerun-failed <api-summary.json>] [--zb-id <直播间ID>] [--auth-retries 3] [--auth-retry-delay 2000,4000,8000]
+    [--allow-host host1,host2] [--allow-non-test-host] [--allow-write] [--allow-write-ids TC-001,CL-001]
+    [--no-setup] [--no-cleanup] [--cleanup-only]
 
 用法要点:
-  - 用例 JSON 格式见 references/templates/api-test-cases.template.json；顶层可带 setup 前置造数用例数组（失败则主用例阻塞）与 cleanup 清理用例数组（无论主用例成败都会执行）
-  - auth: admin / h5 / none；h5 可用 account 指定配置中的账号名或 encryptUserId
-  - 模板变量支持 {{zbId}}/{{accountId}}/{{encryptUserId}}/{{h5PageUrl}}/{{runId}} 与前序用例 extract 变量
-  - 用例含 write:true 写操作时，必须显式 --allow-write（或 REQSOP_ALLOW_WRITE=1），否则拒绝执行（退出码 3）
-  - 自动读取 config selftest 配置，按需获取并复用 token（处理 Authorization: Bearer 与 nbf 延迟）
+  - 用例 JSON 格式见 references/templates/api-test-cases.template.json；顶层可带 baseline 只读基线断言、setup 前置造数（失败则主用例阻塞）、cleanup 清理用例（无论主用例成败都会执行）
+  - 执行阶段：baseline（只读，失败则 setup/主用例不执行）→ setup → 主用例 → cleanup；--no-setup/--no-cleanup 跳过对应阶段，--cleanup-only 仅执行 cleanup（与 --no-cleanup 冲突）
+  - --only/--priority/--tag/--rerun-failed 过滤主用例时，自动补齐被选中用例所依赖的 extract 变量提供用例（变量依赖裁剪）
+  - auth: admin / h5 / none；h5 可用 account 指定配置中的账号名或 encryptUserId；account 为 "$auto" 或 ["账号1","账号2"] 时逐用例轮换账号
+  - 模板变量支持 {{zbId}}/{{accountId}}/{{encryptUserId}}/{{h5PageUrl}}/{{runId}} 与前序用例 extract 变量；expect 断言值同样支持（整值为 {{var}} 时保留原始类型）
+  - 未知参数或缺少取值会直接报错退出（退出码 1）；参数名支持 kebab-case 与 camelCase（如 --zb-id / --zbId）
+  - 用例含 write:true 写操作时，必须显式 --allow-write（全部授权）或 --allow-write-ids <ids>（按用例授权），或设置 REQSOP_ALLOW_WRITE=1；未授权拒绝执行（退出码 3）
+  - 自动读取 config selftest 配置，按需获取并复用 token；token 校验失败（如 nbf 延迟）按 --auth-retries/--auth-retry-delay 退避重试
   - 默认只允许访问 localhost/127.0.0.1 及 dev/test/pre/uat/sit/staging/sandbox/qa/gray 主机；其它主机需显式 --allow-host 或 --allow-non-test-host
-  - 每次运行生成 runId 并写入证据与 summary；响应/请求证据脱敏后写入 <evidence-dir>/<用例ID>-response.json
-  - 退出码：0=全部通过（含 cleanup），1=存在失败/错误/清理失败，2=主机护栏拒绝，3=写操作未授权
+  - 证据目录默认 test/<runId>/，summary 默认 <evidence-dir>/api-summary.json，JUnit 默认 <evidence-dir>/api-junit.xml（不覆盖历史轮证据）
+  - 退出码：0=全部通过（含 cleanup），1=存在失败/错误/清理失败/参数错误，2=主机护栏拒绝，3=写操作未授权
   - 断言 expect 支持 httpStatus / jsonPath / schema（含 additionalProperties:false）/ bodyContains / bodyNotContains`);
 }
 
@@ -83,6 +123,18 @@ function makeRunId() {
 function parseCsvList(v) {
   if (v === undefined || v === null || v === true) return [];
   return String(v).split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function parseNonNegInt(v, fallback) {
+  if (v === undefined || v === true || v === '') return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
+}
+
+function parseDelayList(v, fallback) {
+  if (v === undefined || v === true || v === '') return fallback;
+  const arr = String(v).split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n >= 0);
+  return arr.length ? arr : fallback;
 }
 
 function isNonProdHost(host, extraHosts = []) {
@@ -109,12 +161,14 @@ function assertSafeUrl(label, urlStr, extraHosts, allowNonTestHost) {
   return u;
 }
 
-function classifyFailure(failures, errorMessage) {
+function classifyFailure(failures, errorMessage, context) {
   if (errorMessage) {
     if (/timeout|ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND|socket hang up/i.test(errorMessage)) return 'network';
     if (/token|未登录|验证失败|401|403|权限|accountId|encryptUserId/i.test(errorMessage)) return 'auth';
     return 'runner';
   }
+  // 先按响应体识别鉴权失败（如 token nbf 延迟导致 code=400 验证失败），避免被断言文本误判为 contract
+  if (context && context.authKind && context.authKind !== 'none' && context.res && isTokenVerifyFailure(context.res)) return 'auth';
   const text = JSON.stringify(failures || []);
   if (/"check":"httpStatus"[^}]*"actual":40[13]/.test(text)) return 'auth';
   if (/暂未登录|验证失败|没有Token|Unauthorized|没有权限|暂无权限/.test(text)) return 'auth';
@@ -129,8 +183,9 @@ function xmlEscape(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-function buildJunit(runId, results, cleanupResults, setupResults = []) {
+function buildJunit(runId, results, cleanupResults, setupResults = [], baselineResults = []) {
   const all = [
+    ...baselineResults.map((r) => ({ r, phase: 'baseline' })),
     ...setupResults.map((r) => ({ r, phase: 'setup' })),
     ...results.map((r) => ({ r, phase: 'main' })),
     ...cleanupResults.map((r) => ({ r, phase: 'cleanup' })),
@@ -144,7 +199,8 @@ function buildJunit(runId, results, cleanupResults, setupResults = []) {
   ];
   for (const { r, phase } of all) {
     const id = r.caseDef.id || '(no-id)';
-    const name = `${phase === 'cleanup' ? '[cleanup] ' : phase === 'setup' ? '[setup] ' : r.blocked ? '[blocked] ' : ''}${id} ${r.caseDef.name || ''}`.trim();
+    const phasePrefix = phase === 'cleanup' ? '[cleanup] ' : phase === 'setup' ? '[setup] ' : phase === 'baseline' ? '[baseline] ' : r.blocked ? '[blocked] ' : '';
+    const name = `${phasePrefix}${id} ${r.caseDef.name || ''}`.trim();
     const time = ((r.durationMs || 0) / 1000).toFixed(3);
     if (r.passed) {
       lines.push(`    <testcase classname="reqsop-selftest.${phase}" name="${xmlEscape(name)}" time="${time}"/>`);
@@ -356,6 +412,36 @@ function renderTemplate(value, vars) {
   return value;
 }
 
+function renderExpectValue(value, vars) {
+  if (typeof value === 'string') {
+    const exact = /^\{\{\s*([\w.-]+)\s*\}\}$/.exec(value.trim());
+    if (exact && exact[1] in vars) return vars[exact[1]];
+    return renderTemplate(value, vars);
+  }
+  if (Array.isArray(value)) return value.map((v) => renderExpectValue(v, vars));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const k of Object.keys(value)) out[k] = renderExpectValue(value[k], vars);
+    return out;
+  }
+  return value;
+}
+
+const BUILTIN_TEMPLATE_VARS = new Set(['zbId', 'accountId', 'encryptUserId', 'h5PageUrl', 'runId']);
+
+function collectTemplateVars(value, out = new Set()) {
+  if (typeof value === 'string') {
+    const re = /\{\{\s*([\w.-]+)\s*\}\}/g;
+    let m;
+    while ((m = re.exec(value))) out.add(m[1]);
+  } else if (Array.isArray(value)) {
+    for (const v of value) collectTemplateVars(v, out);
+  } else if (value && typeof value === 'object') {
+    for (const k of Object.keys(value)) collectTemplateVars(value[k], out);
+  }
+  return out;
+}
+
 function httpRequest(method, urlStr, headers, body, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     let url;
@@ -396,7 +482,7 @@ function tokenWaitMs(token) {
     const payload = JSON.parse(Buffer.from(parts[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
     const nbf = Number(payload.nbf || payload.iat || 0);
     if (!nbf) return 0;
-    return Math.max(0, nbf * 1000 + 500 - Date.now());
+    return Math.max(0, nbf * 1000 + 1500 - Date.now());
   } catch (e) { return 0; }
 }
 
@@ -414,10 +500,32 @@ function resolveH5EncryptUserId(selftest, account) {
   return String(account);
 }
 
+function resolveH5AccountLabel(selftest, encryptUserId) {
+  const h5 = (selftest.auth && selftest.auth.h5) || {};
+  const accounts = Array.isArray(h5.accounts) ? h5.accounts : [];
+  const hit = accounts.find((a) => a && String(a.encryptUserId) === String(encryptUserId));
+  return hit && hit.name ? String(hit.name) : (h5.encryptUserId && String(h5.encryptUserId) === String(encryptUserId) ? 'default' : null);
+}
+
 function createTokenProvider(selftest, zbId) {
   const cache = new Map();
   const auth = selftest.auth || {};
   const base = String(auth.baseUrl || 'https://liveauth-dev.vzan.com').replace(/\/+$/, '');
+  let rotationCursor = 0;
+
+  function pickH5Account(caseDef) {
+    const h5 = auth.h5 || {};
+    const accounts = Array.isArray(h5.accounts) ? h5.accounts.filter((a) => a && (a.name || a.encryptUserId)) : [];
+    let spec = caseDef && caseDef.account;
+    if (spec === '$auto') spec = accounts.map((a) => a.name || a.encryptUserId);
+    if (Array.isArray(spec)) {
+      if (!spec.length) throw new Error('account 轮换列表为空（$auto 需在 config selftest.auth.h5.accounts 配置账号）');
+      const ref = spec[rotationCursor % spec.length];
+      rotationCursor++;
+      return ref;
+    }
+    return spec;
+  }
 
   async function fetchAdminToken() {
     const admin = auth.admin || {};
@@ -475,23 +583,25 @@ function createTokenProvider(selftest, zbId) {
       if (!cache.has('admin')) {
         const token = await fetchAdminToken();
         const wait = tokenWaitMs(token);
-        if (wait > 0) await sleep(Math.min(wait, 15000));
+        if (wait > 0) await sleep(Math.min(wait, 20000));
         cache.set('admin', token);
       }
-      return cache.get('admin');
+      return { token: cache.get('admin'), accountLabel: null };
     }
     if (kind === 'h5') {
-      const encryptUserId = resolveH5EncryptUserId(selftest, caseDef.account);
+      const accountRef = pickH5Account(caseDef);
+      const encryptUserId = resolveH5EncryptUserId(selftest, accountRef);
       const key = 'h5:' + encryptUserId;
       if (!cache.has(key)) {
         const token = await fetchH5Token(encryptUserId);
         const wait = tokenWaitMs(token);
-        if (wait > 0) await sleep(Math.min(wait, 15000));
+        if (wait > 0) await sleep(Math.min(wait, 20000));
         cache.set(key, token);
       }
-      return cache.get(key);
+      const label = resolveH5AccountLabel(selftest, encryptUserId) || (typeof accountRef === 'string' && !/^[A-Za-z0-9_-]{16,}$/.test(accountRef) ? accountRef : null);
+      return { token: cache.get(key), accountLabel: label };
     }
-    return null;
+    return { token: null, accountLabel: null };
   }
 
   return { getToken };
@@ -680,18 +790,24 @@ async function runCase(caseDef, ctx) {
     }
     headers['content-length'] = Buffer.byteLength(body);
   }
+  let resolvedAccountLabel = null;
   if (authKind !== 'none') {
-    const token = await ctx.tokens.getToken(authKind, caseDef);
-    headers['Authorization'] = 'Bearer ' + token;
+    const authInfo = await ctx.tokens.getToken(authKind, caseDef);
+    headers['Authorization'] = 'Bearer ' + authInfo.token;
+    resolvedAccountLabel = authInfo.accountLabel || null;
   }
 
   let res;
-  let retried = false;
+  let authRetriesUsed = 0;
+  const maxAuthRetries = Number.isInteger(ctx.authRetries) ? ctx.authRetries : 3;
+  const authDelays = Array.isArray(ctx.authRetryDelay) && ctx.authRetryDelay.length ? ctx.authRetryDelay : [2000, 4000, 8000];
   for (;;) {
     res = await httpRequest(method, url, headers, body);
-    if (!retried && authKind !== 'none' && isTokenVerifyFailure(res)) {
-      retried = true;
-      await sleep(5000);
+    if (authKind !== 'none' && isTokenVerifyFailure(res) && authRetriesUsed < maxAuthRetries) {
+      const delay = authDelays[Math.min(authRetriesUsed, authDelays.length - 1)];
+      authRetriesUsed++;
+      console.warn(`[AUTH RETRY] ${caseDef.id || '(no-id)'} token 校验失败，${delay}ms 后重试 (${authRetriesUsed}/${maxAuthRetries})`);
+      await sleep(delay);
       continue;
     }
     break;
@@ -705,8 +821,10 @@ async function runCase(caseDef, ctx) {
       if (got.found) { ctx.vars[varName] = got.value; extractedKeys.push(varName); }
     }
   }
-  const failures = evaluateExpectations(caseDef, res, parsed);
+  const renderedExpect = caseDef.expect ? renderExpectValue(caseDef.expect, vars) : {};
+  const failures = evaluateExpectations({ ...caseDef, expect: renderedExpect }, res, parsed);
   const passed = failures.length === 0;
+  const failureType = passed ? null : classifyFailure(failures, null, { res, parsed, authKind });
   const evidenceName = caseDef.evidence || (String(caseDef.id || 'case') + '-response.json');
   const evidencePath = ctx.evidenceDir ? path.join(ctx.evidenceDir, evidenceName) : null;
   if (evidencePath) {
@@ -719,8 +837,10 @@ async function runCase(caseDef, ctx) {
       priority: caseDef.priority,
       tags: caseDef.tags,
       write: caseDef.write === true,
+      account: resolvedAccountLabel || undefined,
       passed,
-      failureType: passed ? null : classifyFailure(failures, null),
+      failureType,
+      authRetries: authRetriesUsed || undefined,
       durationMs: Date.now() - started,
       request: {
         method,
@@ -737,12 +857,17 @@ async function runCase(caseDef, ctx) {
     };
     fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2), 'utf8');
   }
-  return { caseDef, passed, failures, url, method, status: res.status, durationMs: Date.now() - started, evidencePath };
+  return { caseDef, passed, failures, failureType, url, method, status: res.status, durationMs: Date.now() - started, evidencePath };
 }
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
+  const { args, errors: argErrors } = parseArgs(process.argv.slice(2));
   if (args.help) { printUsage(); process.exit(0); }
+  if (argErrors.length) {
+    for (const e of argErrors) console.error('[ERROR] 参数错误: ' + e);
+    console.error("提示: 运行 --help 查看可用参数；参数名支持 kebab-case 与 camelCase（如 --zb-id / --zbId）");
+    process.exit(1);
+  }
   if (!args.cases || args.cases === true) {
     console.error('[ERROR] 缺少 --cases <cases.json>');
     printUsage();
@@ -759,7 +884,14 @@ async function main() {
     console.error('[ERROR] 配置文件缺少 selftest 段: ' + configPath);
     process.exit(1);
   }
-  const zbId = Number(args.zbId || selftest.zbId || 792271987);
+  const zbIdRaw = args['zb-id'] || selftest.zbId || 792271987;
+  const zbId = Number(zbIdRaw);
+  if (!Number.isFinite(zbId) || zbId <= 0) {
+    console.error('[ERROR] 直播间 ID 非法: ' + zbIdRaw + '（请检查 --zb-id 或 config selftest.zbId）');
+    process.exit(1);
+  }
+  const authRetries = parseNonNegInt(args['auth-retries'], 3);
+  const authRetryDelay = parseDelayList(args['auth-retry-delay'], [2000, 4000, 8000]);
   const baseUrl = args['base-url'] && args['base-url'] !== true
     ? String(args['base-url'])
     : 'http://127.0.0.1:' + Number(selftest.localApiPort || 8080);
@@ -785,13 +917,28 @@ async function main() {
     console.error('[ERROR] 用例 JSON 解析失败: ' + e.message);
     process.exit(1);
   }
-  let cases = Array.isArray(casesDoc) ? casesDoc : casesDoc.cases;
-  if (!Array.isArray(cases) || !cases.length) {
+  const runBaselineFlag = args['cleanup-only'] !== true;
+  const skipSetup = args['no-setup'] === true;
+  const skipCleanup = args['no-cleanup'] === true;
+  const cleanupOnly = args['cleanup-only'] === true;
+  if (cleanupOnly && skipCleanup) {
+    console.error('[ERROR] 参数错误: --cleanup-only 与 --no-cleanup 不能同时使用');
+    process.exit(1);
+  }
+  const allCases = Array.isArray(casesDoc) ? casesDoc : casesDoc.cases;
+  if (!Array.isArray(allCases) || !allCases.length) {
     console.error('[ERROR] 用例文件中没有 cases');
     process.exit(1);
   }
+  const baselineCases = !Array.isArray(casesDoc) && Array.isArray(casesDoc.baseline) ? casesDoc.baseline : [];
   const setupCases = !Array.isArray(casesDoc) && Array.isArray(casesDoc.setup) ? casesDoc.setup : [];
   const cleanupCases = !Array.isArray(casesDoc) && Array.isArray(casesDoc.cleanup) ? casesDoc.cleanup : [];
+  const baselineWrite = baselineCases.filter((c) => c && c.write === true);
+  if (baselineWrite.length) {
+    console.error(`[ERROR] baseline 只读基线断言不允许包含 write:true 用例 (${baselineWrite.map((c) => c.id || '(no-id)').join(', ')})`);
+    process.exit(1);
+  }
+  let cases = allCases;
   if (args.only && args.only !== true) {
     const ids = new Set(String(args.only).split(',').map((s) => s.trim()).filter(Boolean));
     cases = cases.filter((c) => ids.has(String(c.id)));
@@ -807,25 +954,92 @@ async function main() {
       return ct.some((t) => want.has(t));
     });
   }
-  if (!cases.length) {
+  if (args['rerun-failed'] && args['rerun-failed'] !== true) {
+    const prevFile = path.resolve(String(args['rerun-failed']));
+    if (!fs.existsSync(prevFile)) {
+      console.error('[ERROR] --rerun-failed 指定的 summary 不存在: ' + prevFile);
+      process.exit(1);
+    }
+    let prev;
+    try { prev = JSON.parse(fs.readFileSync(prevFile, 'utf8')); } catch (e) {
+      console.error('[ERROR] --rerun-failed summary JSON 解析失败: ' + e.message);
+      process.exit(1);
+    }
+    if (!prev || !Array.isArray(prev.results)) {
+      console.error('[ERROR] --rerun-failed summary 缺少 results 数组: ' + prevFile);
+      process.exit(1);
+    }
+    const failedIds = new Set(prev.results.filter((r) => r && !r.passed).map((r) => String(r.id)));
+    if (!failedIds.size) {
+      console.log(`[rerun-failed] 上次 summary 无失败/阻塞用例（${prevFile}），无需重跑`);
+      process.exit(0);
+    }
+    console.log(`[rerun-failed] 上次失败/阻塞用例: ${Array.from(failedIds).join(', ')}（来源 ${prevFile}）`);
+    cases = cases.filter((c) => failedIds.has(String(c.id)));
+  }
+  if (!cases.length && !cleanupOnly) {
     console.error('[ERROR] 过滤后没有可执行用例');
     process.exit(1);
   }
-  const writeCases = [...setupCases, ...cases, ...cleanupCases].filter((c) => c && c.write === true);
-  const allowWrite = args['allow-write'] === true || process.env.REQSOP_ALLOW_WRITE === '1';
-  if (writeCases.length && !allowWrite) {
-    console.error(`[SAFETY] 用例包含 write:true 写操作 (${writeCases.map((c) => c.id || '(no-id)').join(', ')})；请先获用户确认并显式传 --allow-write（或设置环境变量 REQSOP_ALLOW_WRITE=1）后再执行`);
-    process.exit(3);
+  // 变量依赖裁剪：自动补齐被选中用例所依赖的 extract 变量提供用例（保持原用例顺序）
+  const setupProvidedVars = new Set();
+  for (const c of setupCases) for (const k of Object.keys((c && c.extract) || {})) setupProvidedVars.add(k);
+  const varProviders = new Map();
+  for (const c of allCases) for (const k of Object.keys((c && c.extract) || {})) if (!varProviders.has(k)) varProviders.set(k, c);
+  {
+    const selectedIds = new Set(cases.map((c) => String(c.id)));
+    const queue = cases.slice();
+    const added = [];
+    const missingVars = new Set();
+    while (queue.length) {
+      const c = queue.shift();
+      const refs = collectTemplateVars({ path: c.path, query: c.query, headers: c.headers, body: c.body, expect: c.expect });
+      for (const v of refs) {
+        if (BUILTIN_TEMPLATE_VARS.has(v) || setupProvidedVars.has(v)) continue;
+        const provider = varProviders.get(v);
+        if (!provider) { missingVars.add(`${c.id || '(no-id)'} 引用 {{${v}}}`); continue; }
+        if (!selectedIds.has(String(provider.id))) {
+          selectedIds.add(String(provider.id));
+          added.push(`${provider.id} (提供 {{${v}}})`);
+          queue.push(provider);
+        }
+      }
+    }
+    if (added.length) {
+      cases = allCases.filter((c) => selectedIds.has(String(c.id)));
+      console.log(`[DEP] 自动加入依赖用例（extract 变量提供者）: ${added.join(', ')}`);
+    }
+    for (const m of missingVars) console.warn(`[WARN] 未找到模板变量提供用例: ${m}`);
   }
-  const evidenceDir = args['evidence-dir'] && args['evidence-dir'] !== true
-    ? path.resolve(String(args['evidence-dir']))
-    : path.resolve('test');
-  const outFile = args.out && args.out !== true ? path.resolve(String(args.out)) : null;
-  const junitFile = args.junit && args.junit !== true ? path.resolve(String(args.junit)) : null;
+  const runBaseline = runBaselineFlag;
+  const runSetup = !cleanupOnly && !skipSetup;
+  const runMain = !cleanupOnly;
+  const runCleanup = !skipCleanup;
+  const executedSetup = runSetup ? setupCases : [];
+  const executedBaseline = runBaseline ? baselineCases : [];
+  const executedMain = runMain ? cases : [];
+  const executedCleanup = runCleanup ? cleanupCases : [];
+  const writeCases = [...executedBaseline, ...executedSetup, ...executedMain, ...executedCleanup].filter((c) => c && c.write === true);
+  const allowWriteAll = args['allow-write'] === true || process.env.REQSOP_ALLOW_WRITE === '1';
+  const allowedWriteIds = new Set(parseCsvList(args['allow-write-ids']).concat(parseCsvList(process.env.REQSOP_ALLOW_WRITE_IDS)));
+  if (writeCases.length && !allowWriteAll) {
+    const unauthorized = writeCases.filter((c) => !allowedWriteIds.has(String(c.id)));
+    if (unauthorized.length) {
+      console.error(`[SAFETY] 用例包含未授权的 write:true 写操作 (${unauthorized.map((c) => c.id || '(no-id)').join(', ')})；请先获用户确认并显式传 --allow-write（全部授权）或 --allow-write-ids <ids>（按用例授权），或设置环境变量 REQSOP_ALLOW_WRITE=1 后再执行`);
+      process.exit(3);
+    }
+  }
+  const writeAuthMode = allowWriteAll ? 'all' : (allowedWriteIds.size ? 'ids' : 'none');
+  const evidenceDirArg = args['evidence-dir'];
+  const evidenceDir = evidenceDirArg && evidenceDirArg !== true && String(evidenceDirArg).toLowerCase() !== 'auto'
+    ? path.resolve(String(evidenceDirArg))
+    : path.resolve('test', runId);
+  const outFile = args.out && args.out !== true ? path.resolve(String(args.out)) : path.join(evidenceDir, 'api-summary.json');
+  const junitFile = args.junit && args.junit !== true ? path.resolve(String(args.junit)) : path.join(evidenceDir, 'api-junit.xml');
 
-  const ctx = { selftest, zbId, baseUrl, evidenceDir, runId, vars: {}, tokens: createTokenProvider(selftest, zbId) };
+  const ctx = { selftest, zbId, baseUrl, evidenceDir, runId, vars: {}, tokens: createTokenProvider(selftest, zbId), authRetries, authRetryDelay };
   console.log(`[reqsop-selftest] runId=${runId} config=${configPath}`);
-  console.log(`[reqsop-selftest] baseUrl=${baseUrl} zbId=${zbId} cases=${cases.length} setup=${setupCases.length} cleanup=${cleanupCases.length} write=${writeCases.length} evidenceDir=${evidenceDir}`);
+  console.log(`[reqsop-selftest] baseUrl=${baseUrl} zbId=${zbId} cases=${executedMain.length} baseline=${executedBaseline.length} setup=${executedSetup.length} cleanup=${executedCleanup.length} write=${writeCases.length} phases=${runBaseline ? 'baseline,' : ''}${runSetup ? 'setup,' : ''}${runMain ? 'main,' : ''}${runCleanup ? 'cleanup' : ''} evidenceDir=${evidenceDir}`);
 
   async function executeCases(list, phase) {
     const out = [];
@@ -833,7 +1047,7 @@ async function main() {
       const caseDef = { ...c, __phase: phase };
       try {
         const r = await runCase(caseDef, ctx);
-        r.failureType = r.passed ? null : classifyFailure(r.failures, null);
+        if (!r.passed && !r.failureType) r.failureType = classifyFailure(r.failures, null);
         out.push(r);
         const tag = phase === 'cleanup' ? (r.passed ? '[CLEANUP PASS]' : '[CLEANUP FAIL]') : (r.passed ? '[PASS]' : '[FAIL]');
         console.log(`${tag} ${c.id || '(no-id)'} ${c.name || ''} (${r.durationMs}ms)${r.failureType ? ' type=' + r.failureType : ''}`);
@@ -851,14 +1065,18 @@ async function main() {
     return out;
   }
 
-  const setupResults = setupCases.length ? await executeCases(setupCases, 'setup') : [];
-  const setupFailed = setupResults.filter((r) => !r.passed);
-  let results;
-  if (setupFailed.length) {
-    const failedIds = setupFailed.map((r) => r.caseDef.id || '(no-id)').join(', ');
-    const message = `前置造数 setup 失败（${failedIds}），主用例未执行`;
-    console.log(`[SETUP FAIL] ${message}`);
-    results = cases.map((c) => {
+  const baselineResults = executedBaseline.length ? await executeCases(executedBaseline, 'baseline') : [];
+  const baselineFailed = baselineResults.filter((r) => !r.passed);
+  let setupResults = [];
+  let cleanupResults = [];
+  let results = [];
+  let cleanupSkippedByBaseline = false;
+  if (baselineFailed.length) {
+    const failedIds = baselineFailed.map((r) => r.caseDef.id || '(no-id)').join(', ');
+    const message = `基线断言 baseline 失败（${failedIds}），setup 与主用例未执行`;
+    console.log(`[BASELINE FAIL] ${message}`);
+    cleanupSkippedByBaseline = true;
+    results = executedMain.map((c) => {
       const caseDef = { ...c, __phase: 'main' };
       const r = {
         caseDef,
@@ -874,17 +1092,54 @@ async function main() {
       return r;
     });
   } else {
-    results = await executeCases(cases, 'main');
+    setupResults = executedSetup.length ? await executeCases(executedSetup, 'setup') : [];
+    const setupFailed = setupResults.filter((r) => !r.passed);
+    if (setupFailed.length) {
+      const failedIds = setupFailed.map((r) => r.caseDef.id || '(no-id)').join(', ');
+      const message = `前置造数 setup 失败（${failedIds}），主用例未执行`;
+      console.log(`[SETUP FAIL] ${message}`);
+      results = executedMain.map((c) => {
+        const caseDef = { ...c, __phase: 'main' };
+        const r = {
+          caseDef,
+          passed: false,
+          blocked: true,
+          failures: [{ check: 'blocked', message }],
+          failureType: 'blocked',
+          durationMs: 0,
+          status: null,
+          evidencePath: null,
+        };
+        console.log(`[BLOCKED] ${c.id || '(no-id)'} ${c.name || ''} - ${message}`);
+        return r;
+      });
+    } else if (executedMain.length) {
+      results = await executeCases(executedMain, 'main');
+    }
+    cleanupResults = executedCleanup.length ? await executeCases(executedCleanup, 'cleanup') : [];
   }
-  const cleanupResults = cleanupCases.length ? await executeCases(cleanupCases, 'cleanup') : [];
   const passedCount = results.filter((r) => r.passed).length;
   const failedCount = results.length - passedCount;
   const blockedCount = results.filter((r) => r.blocked === true).length;
-  const setupFailedCount = setupFailed.length;
+  const baselineFailedCount = baselineFailed.length;
+  const setupFailedCount = setupResults.filter((r) => !r.passed).length;
   const cleanupFailedCount = cleanupResults.filter((r) => !r.passed).length;
-  console.log(`[SUMMARY] runId=${runId} total=${results.length} passed=${passedCount} failed=${failedCount} blocked=${blockedCount} setupFailed=${setupFailedCount} cleanupFailed=${cleanupFailedCount} evidenceDir=${evidenceDir}`);
+  console.log(`[SUMMARY] runId=${runId} total=${results.length} passed=${passedCount} failed=${failedCount} blocked=${blockedCount} baselineFailed=${baselineFailedCount} setupFailed=${setupFailedCount} cleanupFailed=${cleanupFailedCount} evidenceDir=${evidenceDir}`);
   if (outFile) {
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
+    const mapResult = (r) => ({
+      id: r.caseDef.id,
+      name: r.caseDef.name,
+      priority: r.caseDef.priority,
+      write: r.caseDef.write === true,
+      passed: r.passed,
+      blocked: r.blocked === true,
+      failureType: r.failureType || null,
+      httpStatus: r.status,
+      durationMs: r.durationMs,
+      failures: r.failures,
+      evidence: r.evidencePath ? path.relative(path.dirname(outFile), r.evidencePath) : null,
+    });
     const summary = {
       runId,
       timestamp: new Date().toISOString(),
@@ -896,52 +1151,33 @@ async function main() {
       passed: passedCount,
       failed: failedCount,
       blocked: blockedCount,
+      baseline: { total: baselineResults.length, failed: baselineFailedCount },
       setup: { total: setupResults.length, failed: setupFailedCount },
       cleanup: { total: cleanupResults.length, failed: cleanupFailedCount },
-      results: results.map((r) => ({
-        id: r.caseDef.id,
-        name: r.caseDef.name,
-        priority: r.caseDef.priority,
-        write: r.caseDef.write === true,
-        passed: r.passed,
-        blocked: r.blocked === true,
-        failureType: r.failureType || null,
-        httpStatus: r.status,
-        durationMs: r.durationMs,
-        failures: r.failures,
-        evidence: r.evidencePath ? path.relative(path.dirname(outFile), r.evidencePath) : null,
-      })),
-      setupResults: setupResults.map((r) => ({
-        id: r.caseDef.id,
-        name: r.caseDef.name,
-        write: r.caseDef.write === true,
-        passed: r.passed,
-        failureType: r.failureType || null,
-        httpStatus: r.status,
-        durationMs: r.durationMs,
-        failures: r.failures,
-        evidence: r.evidencePath ? path.relative(path.dirname(outFile), r.evidencePath) : null,
-      })),
-      cleanupResults: cleanupResults.map((r) => ({
-        id: r.caseDef.id,
-        name: r.caseDef.name,
-        write: r.caseDef.write === true,
-        passed: r.passed,
-        failureType: r.failureType || null,
-        httpStatus: r.status,
-        durationMs: r.durationMs,
-        failures: r.failures,
-        evidence: r.evidencePath ? path.relative(path.dirname(outFile), r.evidencePath) : null,
-      })),
+      options: {
+        runBaseline,
+        runSetup,
+        runMain,
+        runCleanup,
+        cleanupSkippedByBaseline,
+        writeAuthMode,
+        allowedWriteIds: allowWriteAll ? [] : Array.from(allowedWriteIds),
+        authRetries,
+        authRetryDelay,
+      },
+      results: results.map(mapResult),
+      baselineResults: baselineResults.map(mapResult),
+      setupResults: setupResults.map(mapResult),
+      cleanupResults: cleanupResults.map(mapResult),
     };
     fs.writeFileSync(outFile, JSON.stringify(summary, null, 2), 'utf8');
   }
   if (junitFile) {
     fs.mkdirSync(path.dirname(junitFile), { recursive: true });
-    fs.writeFileSync(junitFile, buildJunit(runId, results, cleanupResults, setupResults), 'utf8');
+    fs.writeFileSync(junitFile, buildJunit(runId, results, cleanupResults, setupResults, baselineResults), 'utf8');
     console.log(`[JUNIT] ${junitFile}`);
   }
-  process.exit(failedCount + setupFailedCount + cleanupFailedCount ? 1 : 0);
+  process.exit(failedCount + baselineFailedCount + setupFailedCount + cleanupFailedCount ? 1 : 0);
 }
 
 main().catch((e) => {

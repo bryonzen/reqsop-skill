@@ -1,48 +1,84 @@
 #!/usr/bin/env node
 /**
  * reqsop-selftest 证据完整性校验（零依赖）
- * 用法：node scripts/check-evidence.mjs --report <test-report.md> [--expect-run-id <runId>] [--json]
+ * 用法：node scripts/check-evidence.mjs --report <test-report.md> [--expect-run-id <runId>[,<runId>...]] [--json]
  *
  * 检查：
  *  1) 报告中反引号引用的 test/... 证据文件存在、非空；
  *  2) 图片/JSON 基本格式可读（PNG/JPEG 魔数、JSON 可解析）；
  *  3) 同一份报告里不同证据文件内容哈希不得完全相同（防止误截/复制错图，如弹窗/下拉已关闭仍当展开截图）；
- *  4) --expect-run-id 指定时，报告必须包含该 runId；
- *  5) 报告不含「证据核验」时给出 warning。
+ *  4) --expect-run-id 指定时（支持逗号分隔多个），报告必须包含每个期望的 runId；
+ *  5) 证据 JSON 深度校验：证据内 runId 必须属于 --expect-run-id 集合，或该 runId 已在报告正文中注明（历史轮证据）；
+ *     caseId 与文件名一致、证据 passed 与报告用例结果表的「通过/失败/阻塞」结论一致（防止旧证据/失败证据被写成通过）；
+ *  6) 报告不含「证据核验」时给出 warning。
+ * 参数名支持 kebab-case 与 camelCase（如 --expect-run-id / --expectRunId）；未知参数或缺少取值直接报错退出（退出码 1）。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
+const BOOLEAN_OPTIONS = new Set(['help', 'json']);
+const VALUE_OPTIONS = new Set(['report', 'expect-run-id']);
+
+function normalizeOptionKey(rawKey) {
+  return String(rawKey).replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
+}
+
 function parseArgs(argv) {
   const out = {};
+  const errors = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--help' || a === '-h') { out.help = true; continue; }
-    if (!a.startsWith('--')) continue;
+    if (a === '-h') { out.help = true; continue; }
+    if (!a.startsWith('--')) { errors.push(`无法识别的参数: ${a}`); continue; }
     const eq = a.indexOf('=');
-    if (eq > -1) { out[a.slice(2, eq)] = a.slice(eq + 1); continue; }
-    const next = argv[i + 1];
-    if (next && !next.startsWith('--')) { out[a.slice(2)] = next; i++; } else { out[a.slice(2)] = true; }
+    const rawKey = eq > -1 ? a.slice(2, eq) : a.slice(2);
+    const key = normalizeOptionKey(rawKey);
+    if (!BOOLEAN_OPTIONS.has(key) && !VALUE_OPTIONS.has(key)) { errors.push(`未知参数: --${rawKey}`); continue; }
+    if (BOOLEAN_OPTIONS.has(key)) {
+      if (eq > -1) {
+        const v = a.slice(eq + 1).trim().toLowerCase();
+        out[key] = !(v === 'false' || v === '0' || v === 'no');
+      } else {
+        out[key] = true;
+      }
+      continue;
+    }
+    let val;
+    if (eq > -1) val = a.slice(eq + 1);
+    else {
+      const next = argv[i + 1];
+      if (next !== undefined && !next.startsWith('-')) { val = next; i++; } else { errors.push(`参数 --${rawKey} 缺少取值`); continue; }
+    }
+    if (key === 'expect-run-id' && out[key]) out[key] = out[key] + ',' + val;
+    else out[key] = val;
   }
-  return out;
+  return { args: out, errors };
 }
 
 function usage() {
   console.log(`reqsop-selftest 证据完整性校验
 
 用法:
-  node scripts/check-evidence.mjs --report <需求目录>/test-report.md [--expect-run-id <runId>] [--json]
+  node scripts/check-evidence.mjs --report <需求目录>/test-report.md [--expect-run-id <runId>[,<runId>...]] [--json]
 
 检查内容:
   - 报告引用的 test/... 文件存在且非空
   - PNG/JPEG 魔数、JSON 可解析
   - 不同证据文件不得同哈希（防止截图状态不对/重复复制）
-  - 指定 --expect-run-id 时报告必须包含 runId；无「证据核验」段落给 warning`);
+  - 指定 --expect-run-id 时报告必须包含每个 runId，且证据 JSON 的 runId 必须属于期望集合或在报告正文中注明（历史轮）
+  - 证据 JSON 的 caseId 与文件名一致，passed 与报告用例结果表的通过/失败/阻塞结论一致
+  - 未知参数/缺少取值报错退出；参数名支持 kebab-case 与 camelCase`);
 }
 
-const args = parseArgs(process.argv.slice(2));
+const parsedArgs = parseArgs(process.argv.slice(2));
+const args = parsedArgs.args;
 if (args.help) { usage(); process.exit(0); }
+if (parsedArgs.errors.length) {
+  for (const e of parsedArgs.errors) console.error('[ERROR] 参数错误: ' + e);
+  console.error('提示: 运行 --help 查看可用参数');
+  process.exit(1);
+}
 if (!args.report || args.report === true) {
   console.error('[ERROR] 缺少 --report <test-report.md>');
   usage();
@@ -58,8 +94,13 @@ const markdown = fs.readFileSync(reportPath, 'utf8');
 const errors = [];
 const warnings = [];
 
+const expectRunIds = [];
 if (args['expect-run-id'] && args['expect-run-id'] !== true) {
-  const rid = String(args['expect-run-id']);
+  for (const rid of String(args['expect-run-id']).split(',').map((s) => s.trim()).filter(Boolean)) {
+    if (!expectRunIds.includes(rid)) expectRunIds.push(rid);
+  }
+}
+for (const rid of expectRunIds) {
   if (!markdown.includes(rid)) errors.push(`报告未包含期望的 runId: ${rid}`);
 }
 if (!/证据核验/.test(markdown)) warnings.push('报告未包含「证据核验」段落');
@@ -76,6 +117,24 @@ while ((m = re.exec(markdown))) {
   refs.add(raw);
 }
 if (!refs.size) warnings.push('报告中未发现 test/... 证据引用');
+
+// 解析报告中的用例结果行：id -> { resultText, refs: [] }
+const tableRowMap = new Map();
+for (const line of markdown.split(/\r?\n/)) {
+  if (!/^\s*\|/.test(line)) continue;
+  const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+  if (cells.length < 2) continue;
+  const idMatch = /^([A-Za-z]{1,4}-\d+)$/.exec(cells[0].replace(/`/g, '').trim());
+  if (!idMatch) continue;
+  const rowRefs = [];
+  for (const c of cells) {
+    const refMatch = /`(test\/[^`]+)`/.exec(c);
+    if (refMatch) rowRefs.push(refMatch[1].trim());
+  }
+  if (!rowRefs.length) continue;
+  const resultCell = cells.find((c) => /^(通过|失败|阻塞|未执行|未验证)/.test(c.replace(/\*\*/g, '').trim())) || '';
+  tableRowMap.set(idMatch[1], { resultText: resultCell.replace(/\*\*/g, '').trim(), refs: rowRefs });
+}
 
 const hashMap = new Map();
 let checked = 0;
@@ -94,7 +153,29 @@ for (const ref of refs) {
   } else if (ext === '.jpg' || ext === '.jpeg') {
     if (buf.length < 2 || buf[0] !== 0xff || buf[1] !== 0xd8) errors.push(`JPEG 文件头异常: ${ref}`);
   } else if (ext === '.json') {
-    try { JSON.parse(buf.toString('utf8')); } catch (e) { errors.push(`JSON 解析失败: ${ref} (${e.message})`); }
+    let json;
+    try { json = JSON.parse(buf.toString('utf8')); } catch (e) { errors.push(`JSON 解析失败: ${ref} (${e.message})`); json = null; }
+    if (json && typeof json === 'object' && !Array.isArray(json) && ('caseId' in json || 'runId' in json || 'passed' in json)) {
+      // runner 生成的证据 JSON：深度校验
+      const evRunId = json.runId === undefined || json.runId === null ? '' : String(json.runId);
+      if (!evRunId) {
+        errors.push(`证据缺少 runId: ${ref}`);
+      } else if (expectRunIds.length && !expectRunIds.includes(evRunId) && !markdown.includes(evRunId)) {
+        errors.push(`证据 runId 不在期望列表且未在报告正文注明: ${ref} (evidence.runId=${evRunId}, expect=${expectRunIds.join('|')})`);
+      }
+      const baseName = path.basename(ref).replace(/\.json$/i, '');
+      if (json.caseId !== undefined && json.caseId !== null) {
+        const cid = String(json.caseId);
+        if (!baseName.startsWith(cid)) errors.push(`证据文件名与 caseId 不一致: ${ref} (caseId=${cid})`);
+        const row = tableRowMap.get(cid);
+        if (row && typeof json.passed === 'boolean') {
+          const isPassRow = /^通过/.test(row.resultText);
+          const isFailRow = /^(失败|阻塞)/.test(row.resultText);
+          if (isPassRow && json.passed === false) errors.push(`报告结论为通过但证据为失败: 用例 ${cid} (${ref})`);
+          if (isFailRow && json.passed === true) errors.push(`报告结论为${row.resultText}但证据为通过: 用例 ${cid} (${ref})`);
+        }
+      }
+    }
   }
   const hash = crypto.createHash('sha256').update(buf).digest('hex');
   if (!hashMap.has(hash)) hashMap.set(hash, []);
@@ -107,7 +188,15 @@ for (const [, files] of hashMap.entries()) {
   }
 }
 
-const result = { ok: errors.length === 0, report: reportPath, checked, uniqueFiles: refs.size, errors, warnings };
+const result = {
+  ok: errors.length === 0,
+  report: reportPath,
+  checked,
+  uniqueFiles: refs.size,
+  expectRunIds,
+  errors,
+  warnings,
+};
 if (args.json) {
   console.log(JSON.stringify(result, null, 2));
 } else {

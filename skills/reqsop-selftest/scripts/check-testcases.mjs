@@ -3,7 +3,7 @@
  * reqsop-selftest 测试用例完整性校验脚本（零依赖）
  *
  * 用法：
- *   node scripts/check-testcases.mjs --file <需求目录>/test-cases.md [--json]
+ *   node scripts/check-testcases.mjs --file <需求目录>/test-cases.md [--cases <test/cases.json>] [--json]
  *
  * 校验内容（ERROR 必须修复后才能进入执行/提交报告）：
  *  1) 必备章节：验收点矩阵 / 测试用例清单 / 改动接口清单 / 测试数据来龙去脉与造数计划 / 覆盖自检 / 未覆盖/待确认项 / 用户确认记录
@@ -15,34 +15,64 @@
  *  5) 覆盖自检：六维度（正常流程/边界与校验/异常与权限/数据一致性/回归影响/幂等并发）逐项有覆盖或 N/A+原因
  *  6) 用户确认记录：已记录用户对用例范围、预期、造数计划与写操作授权的确认（强制门禁）
  *  7) 未覆盖/待确认项 章节存在且非空
+ *  8) cases.json 联动校验（默认检测同目录 test/cases.json，可用 --cases 指定）：
+ *     - JSON 结构/用例 ID 必填且不重复、method/path 必填；
+ *     - cases.json 中 TC-xxx 必须在 test-cases.md 用例清单中存在；
+ *     - 写操作标记一致性：test-cases.md 标 [写] 但 cases.json 未写 write:true 报 ERROR（绕过写门禁）；
+ *       cases.json 写 write:true 但 test-cases.md 未标 [写] 给 WARN；
+ *     - 模板变量联动：引用的 {{var}} 必须由内置变量、setup 或前序用例 extract 提供。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
+const BOOLEAN_OPTIONS = new Set(['help', 'json']);
+const VALUE_OPTIONS = new Set(['file', 'cases']);
+
+function normalizeOptionKey(rawKey) {
+  return String(rawKey).replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
+}
+
 function parseArgs(argv) {
   const out = {};
+  const errors = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--json') { out.json = true; continue; }
-    if (a === '--help' || a === '-h') { out.help = true; continue; }
-    if (!a.startsWith('--')) continue;
+    if (a === '-h') { out.help = true; continue; }
+    if (!a.startsWith('--')) { errors.push(`无法识别的参数: ${a}`); continue; }
     const eq = a.indexOf('=');
-    if (eq > -1) { out[a.slice(2, eq)] = a.slice(eq + 1); continue; }
-    const key = a.slice(2);
+    const rawKey = eq > -1 ? a.slice(2, eq) : a.slice(2);
+    const key = normalizeOptionKey(rawKey);
+    if (!BOOLEAN_OPTIONS.has(key) && !VALUE_OPTIONS.has(key)) { errors.push(`未知参数: --${rawKey}`); continue; }
+    if (BOOLEAN_OPTIONS.has(key)) {
+      if (eq > -1) {
+        const v = a.slice(eq + 1).trim().toLowerCase();
+        out[key] = !(v === 'false' || v === '0' || v === 'no');
+      } else {
+        out[key] = true;
+      }
+      continue;
+    }
+    if (eq > -1) { out[key] = a.slice(eq + 1); continue; }
     const next = argv[i + 1];
-    if (next && !next.startsWith('--')) { out[key] = next; i++; } else { out[key] = true; }
+    if (next !== undefined && !next.startsWith('-')) { out[key] = next; i++; } else { errors.push(`参数 --${rawKey} 缺少取值`); }
   }
-  return out;
+  return { args: out, errors };
 }
 
 function usage() {
   console.log(`reqsop-selftest 测试用例完整性校验
-用法: node scripts/check-testcases.mjs --file <需求目录>/test-cases.md [--json]
-退出码: 0=通过（可能有 WARN）, 1=存在 ERROR`);
+用法: node scripts/check-testcases.mjs --file <需求目录>/test-cases.md [--cases <test/cases.json>] [--json]
+退出码: 0=通过（可能有 WARN）, 1=存在 ERROR（含参数错误）`);
 }
 
-const args = parseArgs(process.argv.slice(2));
+const parsedArgs = parseArgs(process.argv.slice(2));
+const args = parsedArgs.args;
 if (args.help) { usage(); process.exit(0); }
+if (parsedArgs.errors.length) {
+  for (const e of parsedArgs.errors) console.error('[ERROR] 参数错误: ' + e);
+  console.error('提示: 运行 --help 查看可用参数');
+  process.exit(1);
+}
 if (!args.file || args.file === true) {
   console.error('[ERROR] 缺少 --file <test-cases.md>');
   usage();
@@ -169,6 +199,7 @@ const tcTable = parseFirstTable(secTC);
 if (!tcTable.header.length) err('「测试用例清单」缺少表格');
 const tcRows = [];
 const tcIdsSeen = new Set();
+const tcRowById = new Map();
 const acCoveredByTC = new Set();
 const D_REF = /D-\d+/g;
 
@@ -179,6 +210,7 @@ for (const row of tcTable.rows) {
   if (tcIdsSeen.has(id)) { err(`用例编号重复: ${id}`); continue; }
   tcIdsSeen.add(id);
   tcRows.push(row);
+  tcRowById.set(id, row);
 
   const priority = cell(row, '优先级');
   if (!/^(P0|P1|P2)$/.test(stripHtml(priority))) err(`${id} 优先级必须为 P0/P1/P2，当前: ${priority || '空'}`);
@@ -367,6 +399,85 @@ if (secConfirm) {
   }
 }
 
+// ---------- 7. cases.json 联动校验 ----------
+const BUILTIN_TEMPLATE_VARS = new Set(['zbId', 'accountId', 'encryptUserId', 'h5PageUrl', 'runId']);
+function collectTemplateVars(value, out = new Set()) {
+  if (typeof value === 'string') {
+    const re = /\{\{\s*([\w.-]+)\s*\}\}/g;
+    let m;
+    while ((m = re.exec(value))) out.add(m[1]);
+  } else if (Array.isArray(value)) {
+    for (const v of value) collectTemplateVars(v, out);
+  } else if (value && typeof value === 'object') {
+    for (const k of Object.keys(value)) collectTemplateVars(value[k], out);
+  }
+  return out;
+}
+let casesChecked = 0;
+const casesFileArg = args.cases && args.cases !== true ? String(args.cases) : null;
+const autoCasesPath = path.join(path.dirname(file), 'test', 'cases.json');
+const casesFile = casesFileArg ? path.resolve(casesFileArg) : (fs.existsSync(autoCasesPath) ? autoCasesPath : null);
+if (casesFileArg && !fs.existsSync(casesFile)) {
+  err(`--cases 指定的文件不存在: ${casesFile}`);
+} else if (casesFile && fs.existsSync(casesFile)) {
+  const relCases = path.relative(path.dirname(file), casesFile).replace(/\\/g, '/');
+  let casesDoc = null;
+  try { casesDoc = JSON.parse(fs.readFileSync(casesFile, 'utf8')); } catch (e) {
+    err(`cases.json 解析失败 (${relCases}): ${e.message}`);
+  }
+  if (casesDoc) {
+    const isArr = Array.isArray(casesDoc);
+    const phases = [
+      { name: 'baseline', list: !isArr && Array.isArray(casesDoc.baseline) ? casesDoc.baseline : [] },
+      { name: 'setup', list: !isArr && Array.isArray(casesDoc.setup) ? casesDoc.setup : [] },
+      { name: 'main', list: isArr ? casesDoc : (Array.isArray(casesDoc.cases) ? casesDoc.cases : null) },
+      { name: 'cleanup', list: !isArr && Array.isArray(casesDoc.cleanup) ? casesDoc.cleanup : [] },
+    ];
+    if (!Array.isArray(phases[2].list)) {
+      err(`cases.json 缺少 cases 数组 (${relCases})`);
+      phases[2].list = [];
+    }
+    const seenCaseIds = new Set();
+    const providedVars = new Set(BUILTIN_TEMPLATE_VARS);
+    for (const phase of phases) {
+      for (const c of phase.list) {
+        if (!c || typeof c !== 'object') { err(`cases.json 存在非对象用例 (${relCases})`); continue; }
+        const cid = c.id === undefined || c.id === null ? '' : String(c.id).trim();
+        if (!cid) { err(`cases.json 存在缺少 id 的用例 (${relCases})`); continue; }
+        casesChecked++;
+        if (seenCaseIds.has(cid)) err(`cases.json 用例 ID 重复: ${cid}`);
+        seenCaseIds.add(cid);
+        if (phase.name === 'baseline' && c.write === true) {
+          err(`cases.json baseline 用例 ${cid} 不允许 write:true（baseline 仅做只读基线断言）`);
+        }
+        if (!c.method || !c.path) err(`cases.json 用例 ${cid} 缺少 method 或 path`);
+        if (/^TC-\d+$/i.test(cid) && !tcIdsSeen.has(cid)) {
+          err(`cases.json 用例 ${cid} 在 test-cases.md 用例清单中不存在（编号不一致）`);
+        }
+        const row = tcRowById.get(cid);
+        if (row) {
+          const docWrite = /\[写\]|^是$|是/.test(cell(row, '是否写操作'));
+          if (docWrite && c.write !== true) {
+            err(`${cid} 在 test-cases.md 标为写操作，但 cases.json 未声明 "write":true（会绕过 runner 写操作门禁）`);
+          }
+          if (!docWrite && c.write === true) {
+            warn(`${cid} 在 cases.json 声明 write:true，但 test-cases.md 未标为 [写]，请同步用例文档`);
+          }
+        }
+        const refs = collectTemplateVars({ path: c.path, query: c.query, headers: c.headers, body: c.body, expect: c.expect });
+        for (const v of refs) {
+          if (!providedVars.has(v)) {
+            err(`cases.json 用例 ${cid} 引用了未提供的模板变量 {{${v}}}（需为内置变量、setup 或前序用例 extract 提供）`);
+          }
+        }
+        if (c.extract && typeof c.extract === 'object') {
+          for (const k of Object.keys(c.extract)) providedVars.add(k);
+        }
+      }
+    }
+  }
+}
+
 // ---------- 输出 ----------
 const result = {
   ok: errors.length === 0,
@@ -375,6 +486,7 @@ const result = {
     ac: acIds.length,
     tc: tcRows.length,
     data: dataRows.length,
+    cases: casesChecked,
     errors: errors.length,
     warnings: warnings.length,
   },
@@ -384,7 +496,7 @@ const result = {
 if (args.json) {
   console.log(JSON.stringify(result, null, 2));
 } else {
-  console.log(`[reqsop-selftest] check-testcases file=${relFile} ac=${result.stats.ac} tc=${result.stats.tc} data=${result.stats.data}`);
+  console.log(`[reqsop-selftest] check-testcases file=${relFile} ac=${result.stats.ac} tc=${result.stats.tc} data=${result.stats.data} cases=${result.stats.cases}`);
   for (const w of warnings) console.log('[WARN] ' + w);
   for (const e of errors) console.log('[ERROR] ' + e);
   console.log(errors.length ? `[FAIL] ${errors.length} errors` : '[OK] test-cases 完整性校验通过');

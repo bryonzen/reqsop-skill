@@ -32,8 +32,10 @@
 
 ## 其他目录
 
-- `scripts/api-test-runner.mjs`：接口测试通用执行器（token 复用、schema/字段断言、runId/脱敏证据、setup 前置造数 + cleanup 恢复、write 门禁、主机护栏、JUnit）。
-- `scripts/check-testcases.mjs`：`test-cases.md` 完整性校验（必备章节/AC↔TC 双向追踪/改动接口清单每个改动接口关联 TC/预期精确非占位/UI 入口与点击/写用例恢复/写数据基线校验清理后校验/六维度覆盖自检/用户确认记录）。
-- `scripts/check-evidence.mjs`：报告证据完整性校验（引用存在/非空/格式/重复哈希/runId/证据核验）。
+- `scripts/api-test-runner.mjs`：接口测试通用执行器（参数严格校验+别名、token 预热与多级退避重试、expect 模板变量渲染、schema/字段断言、runId/脱敏证据、默认证据目录 `test/<runId>/`、setup 前置造数 + cleanup 恢复、write 门禁、主机护栏、JUnit）。
+- `scripts/check-testcases.mjs`：`test-cases.md` 完整性校验（必备章节/AC↔TC 双向追踪/改动接口清单每个改动接口关联 TC/预期精确非占位/UI 入口与点击/写用例恢复/写数据基线校验清理后校验/六维度覆盖自检/用户确认记录；参数严格校验）+ `cases.json` 联动校验（TC 编号存在性、写标记一致性、模板变量 extract 依赖、method/path）。
+- `scripts/check-evidence.mjs`：报告证据完整性校验（引用存在/非空/格式/重复哈希/runId/证据核验；深度校验证据 runId（属于期望集合或已在报告正文注明历史轮）、caseId 与文件名一致、证据 passed 与报告结论一致；多 runId 逗号分隔）。
+- `scripts/report-backfill.mjs`：按 api-summary.json 回填 test-report.md 概览统计与证据列（`--update-result` 同时回填结果）、test-cases.md 证据列，`--snippet` 输出回归记录草稿（`--dry-run`/`--json`）。
 - `scripts/validate-skill.mjs`：技能静态校验（frontmatter/行数/内部引用/JSON/脚本语法）。
+- `scripts/install-skill.mjs`：安装/同步到本机 IDE skills 目录（默认 `~/.codebuddy/skills/reqsop-selftest`，`--target`/`--check`/`--dry-run`/`--json`；同步前自动跑 `validate-skill.mjs`）。
 - `evals/evals.json`、`evals/README.md`、`evals/results.template.json`：触发/行为评测集、评测方法与基线结果模板。
