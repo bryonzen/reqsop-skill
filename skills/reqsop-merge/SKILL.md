@@ -10,26 +10,12 @@ allowed-tools: Read,Bash,Glob,Grep,Edit,Write,WebFetch,Agent,AskUserQuestion
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
-  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
-  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
-  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
-     - bash/zsh：
-     ```bash
-     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
-     ```
-     - Windows PowerShell：
-     ```powershell
-     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
-     ```
-  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
-
-  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
-- 本文档中的「文档仓库本地路径 / 主分支」取自 config `docRepo.localPath` / `docRepo.baseBranch`，「工作区根目录」取自 config `workspace.root`。
-- **分支分级**读取 config `branch.classification`（`test` / `prod` 两组通配模式清单）：
-  - 通配符仅支持 `*`，**整串匹配**（如 `pre-*` 命中 `pre-abc`、不命中 `xpre-a`）；不含通配符的元素按分支名精确匹配；两种写法可混用。
-  - 目标分支命中 `test` → 测试分支；命中 `prod` → 线上分支；**两者都不命中 → 一律按线上分支保守处理**，并在合并报告标注「未分级」。
-  - 完全未配置 `classification` 时：交互询问一次「哪些分支算测试分支、哪些算线上分支？」，把结论回填 config 后继续（之后不再重复问）。
+- 执行 `reqsop config --cat`：输出当前目录生效的配置文件 `reqsop-config.yaml`（以下简称 config）的路径与内容。CLI 已按「环境变量 `REQSOP_CONFIG` 指定路径 → 项目级 `<项目>/.reqsop/reqsop-config.yaml`（逐级向上查找，越近优先，**整体替代**公共配置、不合并字段；含本地路径等私密信息，建议加入项目 `.gitignore`）→ 公共 `~/.reqsop/reqsop-config.yaml`」的顺序解析（命中即用）。
+- CLI 不可用时手工查找项目级配置（找不到即用公共配置；Windows PowerShell 写法见套件 README「配置文件位置与解析顺序」）：
+  ```bash
+  d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+  ```
+- 生效的配置文件不存在时，提示用户复制套件仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需创建项目级 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 
 ## 调用方式与目标分支解析
 
@@ -41,7 +27,7 @@ rpx:merge test 项目A->dev 推送     # 混合：裸分支作默认值，个别
 rpx:merge test 只推送项目A         # 过滤：仅处理指定项目（可多个）
 ```
 
-> **推送意图识别**：调用中表达推送意图的关键字不限于「推送」——`push`、`并推送`、`&& push`、`推送远端` 等同义表述一律识别为要求推送（如 `rpx:merge dev push`、`rpx:merge dev 并推送` 均等效于 `rpx:merge dev 推送`）；下文以「推送」指代该意图。
+> **推送意图识别**：调用中表达推送意图的关键字不限于「推送」——`push`、`并推送`、`&& push`、`推送远端` 等同义表述一律识别为要求推送（如 `rpx:merge dev push`、`rpx:merge dev 并推送` 均等效于 `rpx:merge dev 推送`）；下文以「推送」指代该意图。未表达推送意图时，合并通过后仍会弹窗询问一次是否推送（见 Step 5）。
 
 目标分支按以下优先级逐项目确定（高 → 低）：
 
@@ -122,7 +108,13 @@ AI 处理每个冲突块时必须在 merge.md 留审计说明：文件、冲突�
 
 ### Step 5: 推送与汇总
 
-- 仅当调用时显式表达推送意图（「推送」/`push`/`&& push` 等同义表述，见调用方式）：对五段全部通过（前置通过、无冲突或冲突已处理且编译/后置通过）的项目推送目标分支 `git push origin <目标分支>`；**禁止 force push，任何情况下都不允许**。
+- 调用时显式表达了推送意图（「推送」/`push`/`&& push` 等同义表述，见调用方式）：对五段全部通过（前置通过、无冲突或冲突已处理且编译/后置通过）的项目推送目标分支 `git push origin <目标分支>`；**禁止 force push，任何情况下都不允许**。
+- 调用时**未表达**推送意图、且存在五段全部通过的项目：不要停在本地等用户另起一轮，用 AskUserQuestion 询问一次——「以下项目已通过全部检查，是否推送？」（逐项列出项目与目标分支，线上分支/未分级分支单独标注）。选项：「全部推送」/「暂不推送」。选「全部推送」按上一条推送；选「暂不推送」保留本地合并结果，并在汇总中写明稍后说「推送」即可续推（无需重新合并）。
+- **推送被拒的处理**（`git push` 失败时先看拒绝原因，禁止用改写历史的方式绕过）：
+  - **远端有新提交**（non-fast-forward / `fetch first` / `rejected`）：`git fetch origin <目标分支>` → 在目标分支上 `git merge origin/<目标分支>`（产生新的合并提交，不改动任何既有提交）→ 已配置 `build` / `postMerge` 的项目重新执行 Step 4 → 再推送；并入时出现冲突按「分支分级与冲突策略」挂起处理。
+  - **服务端钩子拒绝**（`pre-receive` / `hook declined`）：原样记录钩子提示，该项目记 M-xxx「推送被钩子拒绝」并停止重试，由用户决定处理方式。
+  - **业务仓库的分支上一律禁止 `git rebase` / `git pull --rebase` / `git commit --amend` / `--force` 系列操作**：rebase 与 amend 会把他人提交的 committer 改写成当前操作者，触发服务端「提交人与作者不一致」校验而再次被拒，并破坏合并提交的审计记录（文档仓库同步用的 `git pull --rebase` 不受此限）。
+  - **已经误用了 rebase 时**：进行中 → `git rebase --abort`；已完成但未推送 → 用 `git reflog` 找到 rebase 前的提交，`git reset --hard <该提交>` 后按第一条重做；已推送到远端 → 停止操作并如实报告，由用户决策。
 - 有「待确认」冲突、挂起、编译失败、后置检查未过的项目一律不推送。
 - 向用户输出汇总表（同 merge.md 总览新轮次行），逐项目列：目标分支 / 前置检查 / 冲突 / 编译 / 后置检查 / 本次推送提交 / 推送 / 状态，附未处理项清单与续并指引（`rpx:merge <分支>`）。
 - 立即 commit + push merge.md 与 README 变更到文档仓库（见下方「文档维护」）。
@@ -142,7 +134,7 @@ AI 处理每个冲突块时必须在 merge.md 留审计说明：文件、冲突�
 
 ## 规则
 
-1. **禁止 force push**；回滚只允许 `git reset --hard <起点hash>`（本地）或重新合并，远端已推送的错误合并由人工决策处理。
+1. **禁止 force push、禁止 rebase**（业务仓库，含 `git pull --rebase` / `git commit --amend`，原因见 Step 5「推送被拒的处理」）；回滚只允许 `git reset --hard <起点hash>`（本地）或重新合并，远端已推送的错误合并由人工决策处理。
 2. AI 处理过的冲突状态恒为「待确认」，**不推送**，等人工复核（人工把状态改为「已复验通过」后才可在后续轮次推送）。
 3. 挂起项（复杂冲突/线上分支冲突）人工处理完成前，该项目目标分支视为未闭环。
 4. 全程不得修改业务代码，唯一的例外：简单冲突的机械合并与 postMerge 清单明确指令的修改（如版本号修正）。

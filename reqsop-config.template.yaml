@@ -64,6 +64,12 @@ merge:
     #   postMerge: <清单路径或URL>
     #   build: <编译命令>
 
+# 我的角色（reqsop-design）：本人在需求中负责的端，决定任务组负责人回填与上线清单范围。
+#   backend=只做后端；frontend=只做前端；full=前后端都做。
+#   非 full 时：其他端的对接文档照常完整生成，其他端任务组保留但负责人留空待认领，其他端项目不列入上线清单「发版项目」表。
+#   未配置时设计阶段会询问一次并回填。
+role: backend
+
 # TAPD
 tapd:
   enabled: <true / false>

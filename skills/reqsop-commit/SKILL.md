@@ -15,21 +15,12 @@ allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
-  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
-  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
-  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
-     - bash/zsh：
-     ```bash
-     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
-     ```
-     - Windows PowerShell：
-     ```powershell
-     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
-     ```
-  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
-
-  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
+- 执行 `reqsop config --cat`：输出当前目录生效的配置文件 `reqsop-config.yaml`（以下简称 config）的路径与内容。CLI 已按「环境变量 `REQSOP_CONFIG` 指定路径 → 项目级 `<项目>/.reqsop/reqsop-config.yaml`（逐级向上查找，越近优先，**整体替代**公共配置、不合并字段；含本地路径等私密信息，建议加入项目 `.gitignore`）→ 公共 `~/.reqsop/reqsop-config.yaml`」的顺序解析（命中即用）。
+- CLI 不可用时手工查找项目级配置（找不到即用公共配置；Windows PowerShell 写法见套件 README「配置文件位置与解析顺序」）：
+  ```bash
+  d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+  ```
+- 生效的配置文件不存在时，提示用户复制套件仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需创建项目级 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：
   - **需求文档仓库本地路径**：config `docRepo.localPath`；
   - **分支命名模板**：config `branch.namingTemplate`（用于从分支名解析需求名片段）；
@@ -196,7 +187,7 @@ git commit -m "<生成的message>"
 
 > **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
 
-本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`（如 `memory/2026-09-17-yourname.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`），不写其他协作者的记忆文件；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的记忆）。
+需求目录下维护 `memory/` 子目录，记忆文件按「日期 + 作者」命名为 `YYYY-MM-DD-<branch.author>.md`，沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考；**只写自己的记忆文件**（作者 = config `branch.author`），不碰其他协作者的；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的）。
 
 - **保存判断（AI 判断，宁缺毋滥）**：提交完成后，对候选信息逐条做「未来决策测试」——**未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？** 答不上「是」就不写。纯机械提交（无决策、无新约束、无踩坑）通常不写。
 - **明确不写（过程性噪音，对未来决策毫无帮助）**：
@@ -211,12 +202,8 @@ git commit -m "<生成的message>"
   - 会复发的坑与规避方式：依赖版本 bug、隐蔽的既有逻辑限制、环境陷阱——一次性笔误不算；
   - 文档未覆盖的遗留问题、风险与待办；
   - 与一般惯例不同的特殊环境/流程约定。
-- **写入**：追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<branch.author>.md`（不存在则创建），保留既有内容，按日期聚合；只写自己的文件，不碰其他协作者的记忆文件；只写要点，不整段复述已记录的内容。
-- **自动提交推送（用户无感知）**：
+- **写入并推送（用户无感知）**：追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<branch.author>.md`（不存在则创建），保留既有内容；只写要点，不整段复述文档已记录的内容。写完立即提交推送：
   ```bash
-  cd <config.docRepo.localPath>
-  git add <需求目录>/memory
-  git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"
-  git push origin <config.docRepo.baseBranch>
+  cd <config.docRepo.localPath> && git add <需求目录>/memory && git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>" && git push origin <config.docRepo.baseBranch>
   ```
   push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。

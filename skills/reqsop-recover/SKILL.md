@@ -10,22 +10,12 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
-  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
-  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
-  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
-     - bash/zsh：
-     ```bash
-     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
-     ```
-     - Windows PowerShell：
-     ```powershell
-     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
-     ```
-  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
-
-  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
-- 本文档中的「文档仓库本地路径 / 远程地址 / 主分支」均取自 config `docRepo.localPath` / `docRepo.remote` / `docRepo.baseBranch`。
+- 执行 `reqsop config --cat`：输出当前目录生效的配置文件 `reqsop-config.yaml`（以下简称 config）的路径与内容。CLI 已按「环境变量 `REQSOP_CONFIG` 指定路径 → 项目级 `<项目>/.reqsop/reqsop-config.yaml`（逐级向上查找，越近优先，**整体替代**公共配置、不合并字段；含本地路径等私密信息，建议加入项目 `.gitignore`）→ 公共 `~/.reqsop/reqsop-config.yaml`」的顺序解析（命中即用）。
+- CLI 不可用时手工查找项目级配置（找不到即用公共配置；Windows PowerShell 写法见套件 README「配置文件位置与解析顺序」）：
+  ```bash
+  d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+  ```
+- 生效的配置文件不存在时，提示用户复制套件仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需创建项目级 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 
 ## 文档仓库
 

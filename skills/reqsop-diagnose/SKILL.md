@@ -17,21 +17,12 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
-  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
-  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
-  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
-     - bash/zsh：
-     ```bash
-     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
-     ```
-     - Windows PowerShell：
-     ```powershell
-     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
-     ```
-  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
-
-  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
+- 执行 `reqsop config --cat`：输出当前目录生效的配置文件 `reqsop-config.yaml`（以下简称 config）的路径与内容。CLI 已按「环境变量 `REQSOP_CONFIG` 指定路径 → 项目级 `<项目>/.reqsop/reqsop-config.yaml`（逐级向上查找，越近优先，**整体替代**公共配置、不合并字段；含本地路径等私密信息，建议加入项目 `.gitignore`）→ 公共 `~/.reqsop/reqsop-config.yaml`」的顺序解析（命中即用）。
+- CLI 不可用时手工查找项目级配置（找不到即用公共配置；Windows PowerShell 写法见套件 README「配置文件位置与解析顺序」）：
+  ```bash
+  d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+  ```
+- 生效的配置文件不存在时，提示用户复制套件仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需创建项目级 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：文档仓库路径/远程/主分支（`docRepo`）、工作区根目录（`workspace.root`）、author（`branch.author`）、编码规范配置（`spec.common`）、TAPD 开关（`tapd.enabled`）、需求记忆开关（`docRepo.autoMemory`）。
 - `tapd.enabled=false` 时**本 skill 无法工作**（拉取与回写 Bug 均依赖 TAPD MCP），提示用户在 config 开启后再运行。
 - TAPD 工具经 ToolSearch + DeferExecuteTool 加载使用（`get_stories_or_tasks`、`get_related_bugs`、`get_bug`、`create_comments`、`update_bug`、`get_entity_relations`、`get_entity_attachments`、`get_image`、`get_workflows_status_map`、`get_workflows_all_transitions`、`get_workitem_types`、`get_entity_custom_fields` 等）。开始前确认 TAPD 连接器已连接（未连接时提示用户在连接器管理页面连接 tapd 并 Trust）。
@@ -142,18 +133,16 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 
 > **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
 
-本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`；**只写自己的记忆文件**；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的记忆）。
+需求目录下维护 `memory/` 子目录，记忆文件按「日期 + 作者」命名为 `YYYY-MM-DD-<branch.author>.md`，沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考；**只写自己的记忆文件**（作者 = config `branch.author`），不碰其他协作者的；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的）。
 
 - **保存判断（AI 判断，宁缺毋滥）**：逐条做「未来决策测试」，答不上「是」就不写。
 - **明确不写**：Bug 清单本身（bug.md 已持久化）、单次诊断过程记录、一次性误报的处理。
 - **值得写**：同类 Bug 反复出现的模式与规避方式（会复发的坑）、用户对分类口径的持续生效偏好（如某类问题一律范围外）、范围外 Bug 背后的系统级隐患（提示未来需求注意）。
-- **写入**：追加到当日自己的记忆文件；**自动提交推送**（用户无感知）：
+- **写入并推送（用户无感知）**：追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<branch.author>.md`（不存在则创建），保留既有内容；只写要点，不整段复述文档已记录的内容。写完立即提交推送：
   ```bash
-  cd <config.docRepo.localPath>
-  git add <需求目录>/memory
-  git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"
-  git push origin <config.docRepo.baseBranch>
+  cd <config.docRepo.localPath> && git add <需求目录>/memory && git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>" && git push origin <config.docRepo.baseBranch>
   ```
+  push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
 
 ## 完成后告知用户
 

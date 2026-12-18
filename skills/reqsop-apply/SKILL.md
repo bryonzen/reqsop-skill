@@ -1,7 +1,7 @@
 ---
 name: reqsop-apply
 description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程第三步——依据 reqsop-design 生成的设计文档（design.md + tasks.md 主索引 + tasks/ 组子文件，存于需求文档仓库 requirements-records）进行编码实现，编码须遵守用户指定的项目规范文档（若配置，必读），业务文档可选。默认只执行自己负责的模块（按 config branch.author 匹配主索引负责人列，未匹配到则交互询问执行范围），也支持全量（显式）/指定组或三段式序号/断点续做等执行方式，每完成一个任务立即勾选子文件并推送文档仓库。当用户要开始开发、实现设计文档、执行任务清单、继续未完成的编码，或指定只做某些组/序号任务时使用此 skill。
-allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,TaskCreate,TaskUpdate,TaskList
+allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,Skill,ToolSearch,DeferExecuteTool,TaskCreate,TaskUpdate,TaskList
 ---
 
 # reqsop-apply（需求编码）
@@ -12,21 +12,12 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
-  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
-  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
-  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
-     - bash/zsh：
-     ```bash
-     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
-     ```
-     - Windows PowerShell：
-     ```powershell
-     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
-     ```
-  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
-
-  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
+- 执行 `reqsop config --cat`：输出当前目录生效的配置文件 `reqsop-config.yaml`（以下简称 config）的路径与内容。CLI 已按「环境变量 `REQSOP_CONFIG` 指定路径 → 项目级 `<项目>/.reqsop/reqsop-config.yaml`（逐级向上查找，越近优先，**整体替代**公共配置、不合并字段；含本地路径等私密信息，建议加入项目 `.gitignore`）→ 公共 `~/.reqsop/reqsop-config.yaml`」的顺序解析（命中即用）。
+- CLI 不可用时手工查找项目级配置（找不到即用公共配置；Windows PowerShell 写法见套件 README「配置文件位置与解析顺序」）：
+  ```bash
+  d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+  ```
+- 生效的配置文件不存在时，提示用户复制套件仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需创建项目级 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：文档仓库路径/远程/主分支（`docRepo`）、工作区根目录（`workspace.root`）、author 与分支命名模板、分支分级（`branch.author` / `branch.namingTemplate` / `branch.classification`）、编码规范配置（`spec.common`）。
 
 ## 输入与前置条件
@@ -130,7 +121,9 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 6. **任务清单不含人工验证类任务**：tasks 子文件不应包含联调/人工验证/自测类任务（由 reqsop-design 侧保证，任务范围仅限 AI 可独立完成的编码工作）；历史子文件若残留此类任务，**不阻塞组状态回写**——组内其余 AI 可执行任务全部完成后，照常把主索引状态回写为「已完成」，并在汇报中注明该类任务留待人工。
 7. **变更最小化**：只改指定任务涉及的代码；不顺手重构、不添加任务之外的功能、不给未改动的代码补注释。
 8. **【复查修复】任务完成后回写 review.md**：任务描述带 `【复查修复|R-xx】` 标记的任务来自 reqsop-review 的定稿回写，执行方式与普通任务完全一致（分支校验、规范重读、编译校验均照常）；区别仅在完成后——除正常勾选推送外，**同步把需求目录 review.md 中对应问题（按 R-xx 编号）的状态改为「已修复」并一并 commit + push 文档仓库**，形成复查支线闭环。全部范围内的【复查修复】任务完成后，提示用户运行 reqsop-review（rpx:review）做增量复审。
-9. **【Bug修复】任务完成后回写 bug.md**：任务描述带 `【Bug修复|D-xx】` 标记的任务来自 reqsop-diagnose 的定案回写，执行方式与普通任务完全一致（分支校验、规范重读、编译校验均照常）；区别仅在完成后——除正常勾选推送外，**同步把需求目录 bug.md 中对应条目（按 D-xx 编号）的状态改为「已修复」、TAPD 同步记「待同步」、并把实际变更文件清单写回该条目的「变更文件」项**，一并 commit + push 文档仓库（TAPD 的评论与状态流转由下次 rpx:diagnose 统一执行）。全部范围内的【Bug修复】任务完成后，提示用户运行 reqsop-diagnose（rpx:diagnose）做 TAPD 回写与增量诊断。
+9. **【Bug修复】任务完成后回写 bug.md**：任务描述带 `【Bug修复|D-xx】` 标记的任务来自 reqsop-diagnose 的定案回写，执行方式与普通任务完全一致（分支校验、规范重读、编译校验均照常）；区别仅在完成后——除正常勾选推送外，**同步把需求目录 bug.md 中对应条目（按 D-xx 编号）的状态改为「已修复」、TAPD 同步记「待同步」、并把实际变更文件清单写回该条目的「变更文件」项**，一并 commit + push 文档仓库（TAPD 的评论与状态流转由 reqsop-diagnose 执行，时机见本条末尾）。全部范围内的【Bug修复】任务完成后，用 AskUserQuestion 询问「是否立即同步 TAPD？」，不要让用户为同步再多跑一轮：
+     - 选「立即同步」→ 调用 `Skill(reqsop-diagnose)`：需求目录已有 bug.md，它会自动进入续轮模式，第一步即对「已修复 + 待同步」条目添加修复评论并流转「已解决」，随后增量拉取新报 Bug；
+     - 选「稍后再说」→ 提示用户之后自行运行 reqsop-diagnose（rpx:diagnose）完成同步。
 
 ## 编译校验
 
@@ -142,7 +135,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 > **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
 
-本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`（如 `memory/2026-09-17-yourname.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`），不写其他协作者的记忆文件；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的记忆）。
+需求目录下维护 `memory/` 子目录，记忆文件按「日期 + 作者」命名为 `YYYY-MM-DD-<branch.author>.md`，沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考；**只写自己的记忆文件**（作者 = config `branch.author`），不碰其他协作者的；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的）。
 
 - **保存判断（AI 判断，宁缺毋滥）**：本 skill 结束时，对候选信息逐条做「未来决策测试」——**未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？** 答不上「是」就不写。
 - **明确不写（过程性噪音，对未来决策毫无帮助）**：
@@ -157,13 +150,9 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
   - 会复发的坑与规避方式：依赖版本 bug、隐蔽的既有逻辑限制、环境陷阱——一次性笔误不算；
   - 文档未覆盖的遗留问题、风险与待办；
   - 与一般惯例不同的特殊环境/流程约定。
-- **写入**：追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<branch.author>.md`（不存在则创建），保留既有内容，按日期聚合；只写自己的文件，不碰其他协作者的记忆文件；只写要点，不整段复述 design.md/tasks 已记录的内容。
-- **自动提交推送（用户无感知）**：
+- **写入并推送（用户无感知）**：追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<branch.author>.md`（不存在则创建），保留既有内容；只写要点，不整段复述文档已记录的内容。写完立即提交推送：
   ```bash
-  cd <config.docRepo.localPath>
-  git add <需求目录>/memory
-  git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"
-  git push origin <config.docRepo.baseBranch>
+  cd <config.docRepo.localPath> && git add <需求目录>/memory && git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>" && git push origin <config.docRepo.baseBranch>
   ```
   push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
 

@@ -12,27 +12,19 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
-  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
-  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
-  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
-     - bash/zsh：
-     ```bash
-     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
-     ```
-     - Windows PowerShell：
-     ```powershell
-     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
-     ```
-  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
-
-  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
+- 执行 `reqsop config --cat`：输出当前目录生效的配置文件 `reqsop-config.yaml`（以下简称 config）的路径与内容。CLI 已按「环境变量 `REQSOP_CONFIG` 指定路径 → 项目级 `<项目>/.reqsop/reqsop-config.yaml`（逐级向上查找，越近优先，**整体替代**公共配置、不合并字段；含本地路径等私密信息，建议加入项目 `.gitignore`）→ 公共 `~/.reqsop/reqsop-config.yaml`」的顺序解析（命中即用）。
+- CLI 不可用时手工查找项目级配置（找不到即用公共配置；Windows PowerShell 写法见套件 README「配置文件位置与解析顺序」）：
+  ```bash
+  d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+  ```
+- 生效的配置文件不存在时，提示用户复制套件仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需创建项目级 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
 - 本 skill 使用的 config 项：
   - **文档仓库本地路径/远程/主分支**（`docRepo.localPath` / `docRepo.remote` / `docRepo.baseBranch`）——下文所有仓库操作以此为准；
   - **author 与分支命名模板、分支分级**（`branch.author` / `branch.namingTemplate` / `branch.classification` 的 `test`+`prod` 清单，两者并集即环境分支清单）——下文「文档目录」与「功能分支填写规则」以此为准；
   - **工作区根目录**（`workspace.root`）——Step 2「规范文档解析」匹配 `spec.common` 项目路径前缀时以此为准；
   - **编码规范配置**（config `spec.common` 工作区通用规范 + 各项目级 `reqsop/config.yaml`）——Step 2「规范文档解析」以此为准；
   - **TAPD 开关**（`tapd.enabled`）——enabled=true 且 TAPD MCP 可用时核实需求完整 ID（workspace 从用户提供的 TAPD 链接或需求 ID 中解析，实际工作可能涉及多个 TAPD 空间，不做配置）；enabled=false 时需求 ID 由用户在对话中提供，直接采用。
+  - **我的角色**（`role`：`backend` / `frontend` / `full`）——决定任务组负责人回填与上线清单范围，见 Step 2「我的角色确认」；未配置或值不合法时按该节询问并回填。
 
 ## PRD/原型获取（含 JS 渲染站点）
 
@@ -97,7 +89,14 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
   3. 两处路径均支持本地路径（相对/绝对）与 http(s) 网络地址，网络地址用 WebFetch 抓取阅读；读取后提取与本次设计相关的条款（命名/分层/异常与错误码/日志/注释/灰度配置等），design.md 中的代码级实现（方法命名、异常写法、日志格式、配置结构）必须与这些条款对齐，无法对齐处注明偏离原因。
 - **需求信息交叉对照**：承接探索阶段时，将探索结论与原始需求文档交叉对照，识别需求侧缺口——探索结论与 PRD 是否一致、用户约束是否完整、关键代码事实是否有模块/接口级出处、影响范围与盲区是否有确认结论。发现缺口时**先补齐再生设计**：需求侧缺口用 AskUserQuestion 定向澄清，代码侧缺口用 Explore agent 补扫描；**不得以探索结论简略为由按默认假设生成**。
 - 存在重大歧义或关键信息缺失时，先用 AskUserQuestion 澄清，**不要带着重大假设直接生成**；小问题按合理默认生成并标注待确认——**但凡属于原始需求文档与探索结论均未明确覆盖的需求侧信息（用户约束、边界、决策理由），不适用"按默认生成"，必须澄清或补查**。
-- **源分支确认（必须在设计过程中、生成文档前完成）**：涉及项目清单确定后，对每个涉及项目执行 `git branch --show-current`，结合 config `branch.classification`（`test`+`prod` 清单并集）判断是否需新建功能分支（当前在环境分支 → 需按模板新建；当前已在功能分支 → 直接沿用）。对「需新建」的项目，在与其他关键设计决策相同的 AskUserQuestion 轮次中逐项目确认**源分支**（从哪拉取：`classification` 分级内的环境分支或其他功能分支；无需新建分支的项目跳过不问）。确认结果随 README.md 直接生成「源分支」列，**禁止先生成「待确认」占位再事后回填、也不留给用户手动修改**。设计迭代中新增涉及项目时，同样先确认源分支再更新 README。
+- **源分支确认（必须在设计过程中、生成文档前完成）**：涉及项目清单确定后，对每个涉及项目执行 `git branch --show-current`，结合 config `branch.classification`（`test`+`prod` 清单并集）判断是否需新建功能分支——**是否沿用当前分支按「文档规范 → README.md → 功能分支填写规则」中主项目的判定执行**（当前分支符合命名模板且其中的需求名与本次需求一致才沿用；环境分支、他人的功能分支、`test-*` 之类的历史分支一律视为「需新建」）。对「需新建」的项目，在与其他关键设计决策相同的 AskUserQuestion 轮次中逐项目确认**源分支**（从哪拉取：`classification` 分级内的环境分支或其他功能分支；无需新建分支的项目跳过不问）。确认结果随 README.md 直接生成「源分支」列，**禁止先生成「待确认」占位再事后回填、也不留给用户手动修改**。设计迭代中新增涉及项目时，同样先确认源分支再更新 README。
+- **我的角色确认（首次生成前必须完成；更新模式且需求目录已有文档时跳过）**：读取 config `role`——`backend` 只负责后端、`frontend` 只负责前端、`full` 前后端都做。未配置或值不合法时，在关键设计决策的 AskUserQuestion 轮次中一并询问，并把结论回填到生效配置文件的 `role` 后继续（之后不再重复问）；用户在对话中明确说明的角色与 config 不一致时，以本次说明为准。
+  - `role` 为 `full`：各端任务均按常规回填负责人。
+  - `role` 不是 `full`：非本人负责的端按「对接方」处理，区分「我不做」与「需求不含」——
+    1. `design.md` 不为该端编写实现级伪代码，只保留接口、字段与交互约定；
+    2. 该端的对接文档（如 `apidoc-frontend.md`）**照常完整生成**——该端由他人开发，这份文档正是他们的对接依据，不得因为「我不做前端/后端」而删除或精简；
+    3. 该端的任务组保留在主索引与子文件中（模块对齐详细设计），负责人留空待该端开发认领，不回填本人；
+    4. 该端的项目不列入 README 上线清单「发版项目」表（该表只收录我方发版内容，也是 reqsop-merge 的合并范围），改在「其他配置」写明「`<项目>` 由 `<前端/后端>` 团队自行发版，对接文档见 `<对应文档>`」。
 
 ### Step 3a: 新建——首次生成
 
@@ -159,7 +158,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 - **按模块分组**：每个模块一个组一个子文件，模块对齐 design.md「详细设计」的 `### 6.x` 小节；**分模块时尽量保证模块与模块之间相互独立**（各自可独立编码、编译与验证，不交叉依赖），确实无法独立的必须在主索引「依赖」列标明依赖关系（依赖哪一组/模块及接口形式），并按依赖顺序排组；组内任务分层自底向上：枚举与实体层 → Mapper 层 → Service 层 → 接入层（Controller/Kafka Consumer/Job）。
 - **任务序号三段式**：`<组号>.<层级号>.<序号>`（如 `2.1.1` = 组 2、实体层、第 1 项），全局唯一；任务格式 `- [ ] <组号>.<层级号>.<序号> <任务描述>`，完成后 `- [x]`。序号供用户指定部分执行（如「只做组 2」「只做 2.3.1」）。
 - **工时标准**：0.5 天粒度、最小 0.5；口径 = **AI 编码 + 人工审核**。参考：简单任务（单表 CRUD/枚举）0.5 天，中等（跨表逻辑/接口对接）1 天，复杂（复杂业务规则/数据迁移/跨服务交互/性能敏感）1-2 天；组工时 = 组内合计。
-- **负责人与依赖**：负责人可回填可留空——指定了名单 → 按分配结果回填名单；仅指定人数或未指定名单 → 当前开发（config `branch.author`）登记为负责人、其余组负责人留空；用户明确说明当前人员不参与开发 → 负责人全部留空。留空的负责人待人工填写或在 reqsop-apply 执行时认领回填。负责人填写协作者的分支前缀名（与各人 config `branch.author` 一致），供 `rpx:apply 执行我负责的` 自动匹配；跨模块依赖显式标注在主索引「依赖」列；多人分配按依赖拓扑 + 工作量均衡（各人工时差距尽量小，强依赖链避免拆到两人并行）。
+- **负责人与依赖**：负责人可回填可留空——指定了名单 → 按分配结果回填名单；仅指定人数或未指定名单 → 当前开发（config `branch.author`）登记为负责人、其余组负责人留空；config `role` 不是 `full` 时，非本人负责的端的任务组一律留空，不登记本人；用户明确说明当前人员不参与开发 → 负责人全部留空。留空的负责人待人工填写或在 reqsop-apply 执行时认领回填。负责人填写协作者的分支前缀名（与各人 config `branch.author` 一致），供 `rpx:apply 执行我负责的` 自动匹配；跨模块依赖显式标注在主索引「依赖」列；多人分配按依赖拓扑 + 工作量均衡（各人工时差距尽量小，强依赖链避免拆到两人并行）。
 - **任务范围（强制）**：任务必须基于 design.md 详细设计列举，且**每条都是 reqsop-apply 中 AI 可独立完成的编码工作**——写代码/改代码、编译校验、代码级一致性核对（如「确认未改动 xx」）。**禁止生成任何需要启动服务、环境验证、联调或人工自测的任务**（如「行为验证：xx 场景返回 yy」「页面验证」「接口联调」）——这类内容属于开发者 review 代码与 QA 测试环节，不进任务清单，验证要点可写入 design.md 对应章节。设计完成后自检：子文件中不允许存在 AI 无法独立勾选的任务，保证**全部任务勾选完即整组完成**，主索引状态可立即回写「已完成」。
 - 模板：`references/tasks-template.md`。
 
@@ -184,7 +183,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
 1. **需求简介**：2~5 句话描述需求背景与主要改动点（为什么做、涉及哪些系统/模块、大致改了什么），由 AI 依据 PRD/探索结论起草；用户可手动修订，后续更新本文档时保留用户已修订的内容（仅在需求本身变更时同步修订）。**简介必须以 `TAPD 需求 ID：<完整ID>。` 开头**（TAPD enabled 时完整 ID 经 TAPD MCP 核实，禁止凭短 ID 拼接；TAPD 未启用或确无 TAPD 需求时写明需求来源，如 `需求来源：PRD <链接>。`），供 reqsop-commit skill 提交时自动匹配分支与需求。
 
-2. **上线清单**（**仅收录我方上线需要执行/配置的内容**；其他端/其他角色负责的部分不列入清单，仅在「其他配置」中说明协作事项）：发版项目及对应**功能分支与源分支**（表格：项目/仓库/分支/源分支/说明）、DDL 配置（sql 代码块，按执行顺序）、Nacos 配置（yaml 代码块，注明 dataId/group）、Kafka 配置（表格：Topic/作用描述/分区/保留/消费配置/备注）、Job 配置（表格：JobHandler/Cron/参数/路由策略）、其他配置（含上线操作步骤）。均不涉及时如实写「无」。
+2. **上线清单**（**仅收录我方上线需要执行/配置的内容**；其他端/其他角色负责的部分不列入清单，仅在「其他配置」中说明协作事项；config `role` 不是 `full` 时，非本人负责的端的项目同样不进「发版项目」表，见 Step 2「我的角色确认」）：发版项目及对应**功能分支与源分支**（表格：项目/仓库/分支/源分支/说明）、DDL 配置（sql 代码块，按执行顺序）、Nacos 配置（yaml 代码块，注明 dataId/group）、Kafka 配置（表格：Topic/作用描述/分区/保留/消费配置/备注）、Job 配置（表格：JobHandler/Cron/参数/路由策略）、其他配置（含上线操作步骤）。均不涉及时如实写「无」。
 
    **范围界定（强制）**：
    - **DDL 配置**：只列**我方在发版流程中需要执行**的 DDL。大数据/数仓表（StarRocks、Hive、ads/dim 库等）由大数据同事创建——**不得把大数据表的 DDL 列进来**，改在「其他配置」写明「需告知大数据创建 `<表名>`」及我方使用的源表/结构依据；
@@ -195,7 +194,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
    **功能分支填写规则**（不是发版/环境分支；**同一需求各项目优先使用相同分支名**——以下主/副项目概念仅用于生成分支名时的内部判断，不写入文档）：
    - 生成 README 时用 `git branch --show-current` 查每个涉及项目的当前分支；
-   - **主项目**（需求主要修改项目，一般为当前对话所在项目）：当前分支**不是** config `branch.classification`（`test`+`prod` 清单并集）中的分支时，直接用当前分支；是环境分支时按 config `branch.namingTemplate` 生成（模板中 `{author}` 替换为 config `branch.author`，如 `{author}/{feature|hotfix}_{yyyyMMdd}_{需求名称}`，类型一般取 `feature` 或 `hotfix`，日期取需求设计当日）；
+   - **主项目**（需求主要修改项目，一般为当前对话所在项目）：当前分支**同时满足**以下两条才视为本需求已有的功能分支并直接沿用——① 分支结构符合 config `branch.namingTemplate`（含分支类型段与需求名段）；② 分支中的需求名与本次需求名一致（仅精简名/别名差异时先向用户确认）。**「当前分支不是环境分支」不能作为沿用理由**：工作区可能停留在他人的功能分支或 `test-*` 之类的历史分支上，把它登记为功能分支会让后续 reqsop-apply / reqsop-commit / reqsop-merge 全部在错误分支上进行。不满足时按 config `branch.namingTemplate` 生成（模板中 `{author}` 替换为 config `branch.author`，如 `{author}/{feature|hotfix}_{yyyyMMdd}_{需求名称}`，类型一般取 `feature` 或 `hotfix`，日期取需求设计当日）；
    - **副项目**：优先沿用主项目的功能分支名——当前已是同名分支直接填；当前在环境分支（或其他分支）时，填主项目分支名；
    - 例外：副项目已有本需求的功能分支（名字不同）时可用现有分支，不必强行统一。
    - **表格呈现**：项目列只写项目名（不标注主/副项目），**说明列只写发版内容**——用顿号连接的短语表达（30 字内为宜，禁止多分句长句），「需新建」「沿用主项目分支名」「当前在 xx 分支」等一律不写，这些由 reqsop-apply 运行时依据 config 与仓库实际分支情况自动判断。
@@ -213,7 +212,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
 > **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
 
-本需求在需求目录下维护 `memory/` 子目录，按日期 + 作者分文件：`YYYY-MM-DD-<branch.author>.md`（如 `memory/2026-09-21-yourname.md`），沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。
+需求目录下维护 `memory/` 子目录，记忆文件按「日期 + 作者」命名为 `YYYY-MM-DD-<branch.author>.md`，沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考；**只写自己的记忆文件**（作者 = config `branch.author`），不碰其他协作者的；**读取时读 `memory/*.md` 全部**（按日期倒序，含其他协作者的）。
 
 - **保存判断（AI 判断，宁缺毋滥）**：本 skill 结束时，对候选信息逐条做「未来决策测试」——**未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？** 答不上「是」就不写。
 - **明确不写（过程性噪音，对未来决策毫无帮助）**：
@@ -228,13 +227,9 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
   - 会复发的坑与规避方式：依赖版本 bug、隐蔽的既有逻辑限制、环境陷阱——一次性笔误不算；
   - 文档未覆盖的遗留问题、风险与待办；
   - 与一般惯例不同的特殊环境/流程约定。
-- **写入**：追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<branch.author>.md`（不存在则创建；作者 = config `branch.author`，**只写自己的记忆文件，不写其他协作者的**），保留既有内容；**读取**时读 `memory/*.md` 全部（按日期倒序，含其他协作者的记忆）。只写要点，不整段复述 design.md/tasks.md 已记录的内容。
-- **自动提交推送（用户无感知）**：
+- **写入并推送（用户无感知）**：追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<branch.author>.md`（不存在则创建），保留既有内容；只写要点，不整段复述文档已记录的内容。写完立即提交推送：
   ```bash
-  cd <config.docRepo.localPath>
-  git add <需求目录>/memory
-  git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"
-  git push origin <config.docRepo.baseBranch>
+  cd <config.docRepo.localPath> && git add <需求目录>/memory && git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>" && git push origin <config.docRepo.baseBranch>
   ```
   push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
 

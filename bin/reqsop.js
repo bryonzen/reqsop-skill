@@ -115,7 +115,7 @@ async function chooseTarget() {
 
 // ---------- 配置模板填充 ----------
 function parseBackupDefaults(backupFile) {
-  const d = { localPath: '', remote: '', baseBranch: 'main', root: '', author: '', tapd: 'true', lang: 'zh-CN', autoMemory: 'true' };
+  const d = { localPath: '', remote: '', baseBranch: 'main', root: '', author: '', tapd: 'true', lang: 'zh-CN', autoMemory: 'true', role: 'backend' };
   try {
     const c = fs.readFileSync(backupFile, 'utf8').split(/\r?\n/);
     const pick = (re) => { const m = c.find((l) => re.test(l)); return m ? m.replace(re, '').trim() : undefined; };
@@ -129,6 +129,7 @@ function parseBackupDefaults(backupFile) {
     const v6 = pick(/^\s*lang:/); if (v6 !== undefined) d.lang = v6;
     const v7 = pick(/^\s*autoMemory:/); if (v7 !== undefined) d.autoMemory = v7;
     if (c.some((l) => /^\s*enabled:\s*true/.test(l))) d.tapd = 'true';
+    const v8 = pick(/^\s*role:/); if (['backend', 'frontend', 'full'].includes(v8)) d.role = v8;
   } catch { /* 忽略备份解析失败，用内置默认 */ }
   return d;
 }
@@ -148,6 +149,7 @@ function renderTemplate(values) {
     l = rep(l, 'author', values.author);
     l = rep(l, 'enabled', values.tapd);
     l = rep(l, 'autoMemory', values.autoMemory);
+    l = rep(l, 'role', values.role);
     l = l.replace(/^lang:.*$/, () => `lang: ${values.lang}`);
     return l;
   }).join('\n');
@@ -156,7 +158,7 @@ function renderTemplate(values) {
 async function configureConfig(configFile, backupFile) {
   // 「需求文档仓库主分支」（默认 main）、「启用 TAPD」（默认 true）与「文档语言」（默认 zh-CN）有默认值，其余项不设默认值
   const d = backupFile ? parseBackupDefaults(backupFile)
-    : { localPath: '', remote: '', baseBranch: 'main', root: '', author: '', tapd: 'true', lang: 'zh-CN', autoMemory: 'true' };
+    : { localPath: '', remote: '', baseBranch: 'main', root: '', author: '', tapd: 'true', lang: 'zh-CN', autoMemory: 'true', role: 'backend' };
 
   log('环境配置交互填入（主分支默认 main、启用 TAPD 默认 true、文档语言默认 zh-CN，其余项回车将留空、需填写实际值；编码规范默认不配置，可稍后编辑配置文件的 spec.common，方法见文件内注释）');
   const localPath = (await ask('需求文档仓库本地路径', d.localPath)) || d.localPath;
@@ -168,8 +170,10 @@ async function configureConfig(configFile, backupFile) {
   const lang = (await ask('文档语言', d.lang)) || d.lang;
   // autoMemory 静默回填（默认 true），不新增交互提问
   const autoMemory = d.autoMemory || 'true';
+  const roleInput = (await ask('我的角色（backend 只做后端 / frontend 只做前端 / full 前后端都做）', d.role) || d.role).trim();
+  const role = ['backend', 'frontend', 'full'].includes(roleInput) ? roleInput : 'backend';
 
-  const content = renderTemplate({ localPath, remote, baseBranch, root, author, tapd, lang, autoMemory });
+  const content = renderTemplate({ localPath, remote, baseBranch, root, author, tapd, lang, autoMemory, role });
   fs.writeFileSync(configFile, content, 'utf8');
   fs.writeFileSync(`${configFile}.hash`, md5File(TEMPLATE_FILE), 'utf8');
 }

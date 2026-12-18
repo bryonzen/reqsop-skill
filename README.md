@@ -165,11 +165,23 @@ reqsop uninstall          # 仅移除 skills 与 /rpx 命令别名（保留公�
 
 ### 配置文件位置与解析顺序
 
-配置文件为 YAML 格式（从 `reqsop-config.template.yaml` 生成），**与 agent 产品解耦**——所有产品读取同一套配置。各 reqsop-* skill 执行前按以下顺序解析（命中即用）：
+配置文件为 YAML 格式（从 `reqsop-config.template.yaml` 生成），**与 agent 产品解耦**——所有产品读取同一套配置。各 reqsop-* skill 执行前先运行 `reqsop config --cat`（输出生效配置的路径与内容），该命令按以下顺序解析（命中即用）：
 
 1. **环境变量 `REQSOP_CONFIG`**：显式指定配置文件路径时直接使用（调试用）；
-2. **逐级向上查找配置**（从当前工作目录到文件系统根，越近优先级越高）：
+2. **逐级向上查找项目级配置**（从当前工作目录到文件系统根，越近优先级高），找到 `<目录>/.reqsop/reqsop-config.yaml` 即用它；
 3. **公共配置兜底**：`~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
+
+CLI 不可用时（例如 clone 仓库后未全局安装），可手工执行下面的脚本得到生效的配置文件路径，再直接读取该文件：
+
+```bash
+# bash / zsh
+d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
+```
+
+```powershell
+# Windows PowerShell
+$d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
+```
 
 **项目级配置**：在任意目录放置 `.reqsop/reqsop-config.yaml` 即对该目录（及其子目录）生效，**整体替代**公共配置（不做字段合并，项目级文件需写全所需配置项）。适合不同工作区使用不同 `workspace.root` / `branch.author` 等场景。项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。
 
@@ -189,6 +201,7 @@ reqsop uninstall          # 仅移除 skills 与 /rpx 命令别名（保留公�
 | `commit.format` / `commit.types` | `reqsop-commit` 的 message 规范与 type 枚举 | 默认 `{type}: {需求名} #{短ID}-{描述}`，枚举 `feat/fix/docs/style/refactor/perf/test/chore/revert` |
 | `spec.common` | 工作区通用编码规范（键=项目路径前缀，值=规范文档路径） | **默认不配置，不读规范直接编码**；详见「编码规范文档说明」 |
 | `tapd.enabled` | `true` 时经 TAPD MCP 核实需求完整 ID、拉取 PRD，并供 `reqsop-diagnose` 拉取 Bug 清单与回写评论/状态 | false/未配置时跳过 TAPD，需求 ID/PRD 由用户直接提供；`reqsop-diagnose` 无法工作 |
+| `role` | 我的角色：本人在需求中负责的端，`rpx:design` 据此决定任务组负责人回填与上线清单范围（`backend` 只做后端 / `frontend` 只做前端 / `full` 前后端都做） | `backend`；未配置时设计阶段询问一次并回填 |
 | `lang` | 五份需求文档的输出语言 | 中文 |
 
 > `spec.common` 与 `merge.custom` 的完整配置方法分别见「核心功能」中的「编码规范文档说明」与「分支合并配置与说明」。
@@ -273,6 +286,8 @@ rpx:design 会员积分商城              # 直接开始设计（可跳过探�
 - 「用户补充」章节由你手写维护，更新时完整保留，内容视为最高优先级约束。
 - 已完成任务（`- [x]`）不重置；任务序号稳定（插入用点号扩展，如 `2.1.1.1`）；模块组稳定。
 - 源分支确认结果随 README「源分支」列直接生成最终值，不留「待确认」占位。
+- **功能分支不会凭「当前不在环境分支」就沿用**：当前分支符合命名模板、且分支中的需求名与本次需求一致才沿用；工作区停在别人的分支或 `test-*` 之类的历史分支时，一律按模板新建并向你确认。
+- **按 config `role` 区分「我不做」与「需求不含」**：`role` 不是 `full` 时，其他端的对接文档照常完整生成、任务组保留但负责人留空待认领、其他端项目不列入上线清单「发版项目」表（改记在「其他配置」）。
 
 ### rpx:apply 需求编码
 
@@ -380,12 +395,13 @@ rpx:merge test 只推送项目A          # 过滤：仅处理指定项目
 2. 合并前校验（逐项目）：工作区干净、无未推送提交、当前分支正确、记录目标分支合并前 commit 作为回滚锚点、执行 preMerge 清单。
 3. 执行合并（`git merge --no-ff origin/<功能分支>`，多项目可并行）：冲突按分级处理——测试分支允许 AI 处理「简单冲突」并留审计说明（状态「待确认」不推送），线上分支及复杂冲突一律挂起待人。
 4. 编译验证（`merge.custom.build`）+ 后置检查清单（未过视同合并失败）。
-5. 显式指定推送（「推送」/`push`/`&& push` 等同义表述均可识别）时对五段全过的项目推送；结果汇总进 `merge.md`（首次合并时在 README「文档索引 → 生成文档」追加 `- 合并记录：[merge.md](merge.md)` 索引行）。
+5. 推送：调用时带推送意图（「推送」/`push`/`&& push` 等同义表述均可识别）则对五段全过的项目直接推送；未带推送意图时弹窗询问一次「是否推送」，不必停在本地再另起一轮。结果汇总进 `merge.md`（首次合并时在 README「文档索引 → 生成文档」追加 `- 合并记录：[merge.md](merge.md)` 索引行）。
 
 **注意事项**：
 
 - 目标分支解析优先级：调用参数 > 交互询问；每轮合并闭环后回填 README「已合并分支」列（仅作速览，进度以 `merge.md` 为准）。
 - 全程禁止 force push；AI 处理过的冲突状态恒为「待确认」，人工复核前不推送。
+- 推送被拒时不改写历史：远端有新提交 → fetch 后用 `git merge` 并入再推；服务端钩子拒绝 → 记录提示并停止。业务仓库的分支上禁止 `rebase` / `pull --rebase` / `commit --amend`，它们会改写他人提交的提交人，触发服务端校验再次被拒。
 - 挂起项人工处理后再跑 `rpx:merge <分支>` 即从 `merge.md` 断点续并；`rpx:recover` 不读取 `merge.md`。
 
 ### 分支合并配置与说明
@@ -426,7 +442,7 @@ merge:
 
 ### rpx:diagnose 缺陷诊断与定案
 
-**作用**：需求开发流程第六步，提测后的缺陷关卡。基于 TAPD 拉取需求关联的待解决/重新打开 Bug（支持需求链接、单个 Bug 链接或按需求 README 的 TAPD ID 拉取），以 reqsop 文档（design.md / tasks.md / 变更文件清单）为修复边界基准三分类——✅ 范围内待修复 / ⚠️ 需业务确认 / ❌ 范围外，按三分类批量定案后回写 bug.md 与 tasks（插入【Bug修复】任务）再走 `rpx:apply` 执行修复；修复完成后再次运行时先同步 TAPD（评论 + 流转已解决，处理人由 TAPD 工作流规则决定，绝不改处理人）、核对已复现、增量拉取新报 Bug，支持多轮循环。范围外 Bug 只评论建议不修复不流转。
+**作用**：需求开发流程第六步，提测后的缺陷关卡。基于 TAPD 拉取需求关联的待解决/重新打开 Bug（支持需求链接、单个 Bug 链接或按需求 README 的 TAPD ID 拉取），以 reqsop 文档（design.md / tasks.md / 变更文件清单）为修复边界基准三分类——✅ 范围内待修复 / ⚠️ 需业务确认 / ❌ 范围外，按三分类批量定案后回写 bug.md 与 tasks（插入【Bug修复】任务）再走 `rpx:apply` 执行修复；修复完成后再次运行时先同步 TAPD（`rpx:apply` 完成【Bug修复】任务时会询问是否立即同步，选「立即同步」即自动进入续轮）（评论 + 流转已解决，处理人由 TAPD 工作流规则决定，绝不改处理人）、核对已复现、增量拉取新报 Bug，支持多轮循环。范围外 Bug 只评论建议不修复不流转。
 
 **使用示例**：
 
