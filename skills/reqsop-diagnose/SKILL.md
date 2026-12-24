@@ -1,6 +1,6 @@
 ---
 name: reqsop-diagnose
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程第六步——提测后缺陷诊断与定案：基于 TAPD 拉取需求关联的待解决/重新打开 Bug（支持需求链接、单个 Bug 链接或不带链接按需求 README 的 TAPD ID 拉取），以 reqsop 文档（design.md / tasks.md / 变更文件清单）为修复边界基准，把 Bug 三分类（✅范围内待修复 / ⚠️需业务确认 / ❌范围外），定案前先推送 bug.md（确认弹窗只写简短描述，详细分析引导用户查看文档）、按三分类批量定案后回写 bug.md 与 tasks（插入【Bug修复】任务）再走 reqsop-apply 执行修复编码；修复完成后再次运行时先同步 TAPD（已修复 Bug 评论+流转已解决，处理人由 TAPD 工作流规则决定，不改动）、再增量拉取新报 Bug，支持多轮循环；范围外 Bug 只评论建议不修复不流转。本 skill 不修改业务代码。当用户说 rpx:diagnose、诊断 bug、分析 bug、TAPD bug 定案、修复需求下的 bug、拉取 bug 清单等时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程第六步——提测后缺陷诊断与定案：基于 TAPD 拉取需求关联的待解决/重新打开 Bug（支持需求链接、单个 Bug 链接或不带链接按需求 README 的 TAPD ID 拉取），以 reqsop 文档（design.md / tasks.md / 变更文件清单）为修复边界基准，把 Bug 三分类（✅范围内待修复 / ⚠️需业务确认 / ❌范围外），定案前先推送 bug.md（确认弹窗只写简短描述，详细分析引导用户查看文档）、按三分类批量定案后回写 bug.md 与 tasks（插入【Bug修复】任务）再走 reqsop-apply 执行修复编码；根因判定须先做数据取证（部署/MySQL/Redis/日志）还原时间线，排查要查日志：先用 OperateLog MCP 查操作日志，OperateLog 查不到再用 ywes MCP 查服务日志关键信息，禁止仅凭截图推断；修复完成后再次运行时先同步 TAPD（已修复 Bug 评论+流转已解决，处理人由 TAPD 工作流规则决定，不改动）、再增量拉取新报 Bug，支持多轮循环；范围外 Bug 只评论建议不修复不流转。本 skill 不修改业务代码。当用户说 rpx:diagnose、诊断 bug、分析 bug、TAPD bug 定案、修复需求下的 bug、拉取 bug 清单等时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,DeferExecuteTool
 ---
 
@@ -14,6 +14,7 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 - **修复边界来自 reqsop 文档**（与 tapd 全自动修 bug 的本质区别）：design.md 详细设计 + tasks.md 勾选范围 + 变更文件清单共同构成「边界基准」——Bug 落在本次需求的实现范围内才修复，范围外的一律不动手。
 - **bug.md 是诊断进度的唯一事实**：Bug 分类、状态、TAPD 同步状态全部以 bug.md 文件为准（不凭会话记忆），这也是跨会话多轮诊断的基础。
 - **TAPD 字段纪律（铁律）**：本 skill 对 TAPD 只做两类写操作——**添加评论**与**流转状态**；**绝不修改处理人（current_owner）**，流转后的处理人由 TAPD 项目自身的工单流转规则决定；也不修改其他任何字段。
+- **先取证再定论（铁律）**：截图与描述只是线索，根因必须用目标环境的真实数据（部署记录、MySQL、Redis、操作日志、服务日志）与代码分支逐条验证；排查要查日志——先用 OperateLog MCP，OperateLog 查不到再用 ywes MCP 查服务日志关键信息；未经验证的推断只能标「假设（待验证）」并写出验证方式，不得写成结论；推断被数据推翻时必须更正结论并说明依据。
 
 ## 环境配置（Step 0，最先执行）
 
@@ -127,6 +128,26 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 
 ### Step 5: 三分类判定
 
+**先做数据取证与时间线还原（根因判定强制）**：
+
+- **部署/分支确认**（排除代码未生效）：对涉及项目 `git fetch origin <环境分支>` 检查环境分支是否包含功能分支 commit（`git merge-base --is-ancestor <feature HEAD> origin/<env>`）；devops MCP `list_builds` 核对环境最新构建时间/分支/commit，若构建早于问题时间点先按环境/部署问题处理。
+- **MySQL（配置/流水/快照）**：MySQL MCP `list_servers` → `show_databases` 确认哪台 server 是目标环境库（同名/命名相近不一定对应，如测试积分库在 `tdMinisns`、其 `live` 库无积分表），再查：配置表（如 `integral_basic.extra_info` 的配置值与更新时间戳）、流水表（按代码分表规则定位，如 `userId % 256` 取 `integral_record_<suffix>`，看 `create_time`、`exchange_type`、消耗/退回记录）、快照表（如 `table_snapshot_record` 可还原历史配置值）。只允许 SELECT/SHOW/DESCRIBE/EXPLAIN，禁止写 SQL。
+- **Redis（计数器/缓存）**：Redis MCP `list_servers` 确认业务 server（默认 `redis` 可能不是业务库，如积分在 `redis-big`），`get` 取值 + `ttl` + `execute TIME` 校准服务端时间；按代码中的 TTL 常量反推 key 创建时间（注意实现可能与设计不一致，如 `86400+300` 而非到次日 0 点+300）。只读命令，不写 Redis。
+- **操作日志（日志排查第一优先，先查 OperateLog MCP）**：调用 OperateLog MCP `query_operate_log`（`zbId` 对应 `tenantid`、`env=test`/`dev`/`prod`、`startTime/endTime`、`operateContext` 用 message 前缀如「编辑积分单日使用上限」，可按 `operateUserId`/`module`/`actType`/`terminal` 收窄）还原配置变更/后台操作序列（旧值→新值、操作人、精确时间）；重试后仍查不到再降级调用 `POST /datalive/v1/admin/live/operateLog`（注意 token 绑定租户，跨租户查不到，token 不入库）。涉及配置变更、后台操作、用户操作的 Bug 一律先走这一步。
+- **服务日志（OperateLog 查不到时再查 ywes MCP）**：操作日志未配置/查无结果，或问题不在操作日志覆盖范围（接口报错/异常堆栈、Feign 与 StarRocks 等下游调用失败、Kafka 消费、异步线程池、定时任务/Job、缓存异常等）时，用 ywes MCP 检索服务日志取关键信息：
+  - **索引与字段**：先 `mcp__ywes__list_index_patterns` 确认可用索引（缺省 `codelog_json-*`），必要时 `mcp__ywes__get_fields` 确认字段名（常见 `@timestamp`、`level`、`logger`、`message`、`traceid` 及服务/应用标识字段）。
+  - **检索方式**：`mcp__ywes__search` 用 `q`（Lucene query_string，如 `level:ERROR AND message:"投诉列表批量查询订单失败"`）或 `query`（原始 ES DSL）+ `filters` 组合检索；`sourceIncludes` 只取必要字段、`size` 合理控制（≤200）；**单个时间范围控制在 1 天内**（跨天按天拆查）。
+  - **时间窗口与业务锚点**：按 Bug 发生时间点前后放宽数分钟到半小时取窗口；检索词要带业务锚点——traceid、接口路径/方法、日志关键字（优先用 README「上线观察项」或代码里的日志文案，如 `投诉列表批量查询订单失败`、`批量查询订单异常！`）、zbId、userId、订单号、异常类名等；禁止前导通配符查询（如 `*foo`）。
+  - **留痕口径**：只把关键日志行（时间、level、traceid、logger、message 关键片段）写入 bug.md「排查证据」，敏感信息脱敏；OperateLog 与 ywes 均未查到时如实记录「操作日志与服务日志均未查到相关记录（含检索条件与时间窗）」，不得编造。
+- **TAPD 截图/评论/附件**：作为线索与业务预期来源，不单独作为事实结论。
+- **还原方法**：把「配置变更（操作日志/快照）+ 业务流水（DB）+ 缓存状态（Redis 值/TTL 反推）+ 代码判定分支（白名单/开关/分支）」放在同一时间轴逐笔推演；对比「业务口径（如 DB 当日消耗−退回）」与「实现口径（如 Redis 日净额）」差值定位到具体哪笔未计入/被误减；多假设并行（首次启用未回填、中途切换无上限、退回误减、缓存/部署、并发等）逐条用数据证伪/证实，不能证实的写入「未验证项」；区分主因与次生隐患，修复方案覆盖已证实的全部链路（如回填 + 退回仅返还已计入的消耗），并同步设计文档边界。
+- **MCP 未安装/不可用时的降级（不得静默跳过、不得编造数据）**：
+  1. **先探测再使用**：取证前用 ToolSearch 探测 `mcp__MySQL__*`、`mcp__Redis__*`、`mcp__OperateLog__*`、`mcp__ywes__*`（以及 devops 等）是否可用；未探测到/未连接时不要反复调用不存在的工具。
+  2. **缺失时用 AskUserQuestion 让用户选**：① 安装/连接对应 MCP 后继续（推荐）；② 由用户提供只读访问方式（MySQL 只读连接串放环境变量、Redis 只读连接、操作日志接口临时 token 等，仅内存使用）；③ 跳过该项取证，按代码与已有证据输出并明确标注「未验证」。
+  3. **受控替代手段（仅在用户明确提供/授权时）**：MySQL 可用只读客户端执行 SELECT/SHOW/DESCRIBE/EXPLAIN；Redis 可用只读命令 GET/TTL/TIME（禁止 SET/DEL 等写命令）；操作日志可走 `POST /datalive/v1/admin/live/operateLog`（需目标租户管理员 token，只存内存、不落盘、不写入 bug.md/评论）；服务日志用 ywes MCP 检索（不可用时经用户确认后走 Kibana 检索）。
+  4. **仍无法取证的输出纪律**：bug.md「排查证据」写「未验证（缺少 XX MCP/权限）」，「问题分析」区分「已证实」与「假设（待验证）」；**不得仅凭假设判 ✅ 范围内待修复**，应归 ⚠️ 需业务确认或先与用户确认补证方案；定案弹窗提示该项需补证。
+  5. **禁止**：编造查询结果、用 dev 数据冒充测试环境数据、把 token/连接串写入文档或命令历史、未经用户确认擅自安装 MCP 或改动用户环境。
+
 对每个新 Bug，对照边界基准判定归属：
 
 | 分类 | 判定条件 | 定案后动作 |
@@ -135,7 +156,7 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 | ⚠️ 需业务确认 | 在范围内但预期行为不明确、需求逻辑存疑、需产品拍板 | 评论分析 + @需求创建者确认，不动 TAPD 状态 |
 | ❌ 范围外 | 误报、旧逻辑既有问题（代码不在变更清单且与本次实现无关）、属于其他需求/其他端的问题 | 评论给出建议方向（前端建议 / 后端建议 / 产品建议），不修复、不流转、不改任何 TAPD 字段 |
 
-**判定纪律**：每个判定必须写明依据（变更文件清单命中情况 / design.md 章节 / 代码事实）；描述模糊且无截图、无法定位代码的 Bug 归入 ⚠️ 而非硬猜；修复涉及设计级改动（改流程/改表结构/跨模块）的 ✅ Bug 注明「建议升级 rpx:design 更新模式」，不内联硬修。
+**判定纪律**：每个判定必须写明依据（变更文件清单命中情况 / design.md 章节 / 代码事实 / 数据取证结果）；根因判定必须引用具体数据证据（表名与关键字段值/时间、Redis key 值与 TTL、操作日志原文时间、服务日志关键行与 traceid、部署构建等），不能仅凭截图或代码猜测直接判 ✅；涉及日志排查的 Bug 必须按「先 OperateLog MCP，查不到再 ywes MCP」的顺序取过证，或在排查证据中写明两者均未查到（附检索条件与时间窗）；描述模糊且无截图、无法定位代码的 Bug 归入 ⚠️ 而非硬猜；修复涉及设计级改动（改流程/改表结构/跨模块）的 ✅ Bug 注明「建议升级 rpx:design 更新模式」，不内联硬修。
 
 ### Step 6: 生成/更新 bug.md 与定案
 
@@ -171,6 +192,7 @@ reqsop 套件的缺陷关卡：**提测之后**执行。主线流程：探索 �
 7. **范围外不动手也不强行闭环**：❌ Bug 评论建议后即完成，不等待、不追问、不改状态。
 8. **排版基线**：bug.md 排版遵循套件 README「文档排版基线」——定案依据/问题分析/修复方案/建议方向等长单元格用 `<br>` 分行、行首「<短语>：」引导语加粗、轮次记录倒序、bullet 一事一条；**续轮更新时必须保留既有排版，不得把既有分行内容合并成整段**。
 9. **敏感信息脱敏（强制）**：bug.md 与 TAPD 评论涉及秘钥、密码、token、手机号、身份证号、邮箱、内网 IP、账号等敏感信息时**必须先脱敏再写入**（秘钥/密码只写引用方式不写明文；个人标识打码如 `138****5678`；示例值用明显的假数据）。文档仓库会推送远端，明文敏感信息一旦入库即泄露。
+10. **取证只读且留痕**：MySQL/Redis 只执行只读查询，禁止 UPDATE/DELETE/DDL/SET/DEL；OperateLog 与 ywes 只做只读检索；查询结果只把关键值（配置值、流水关键行、key 值与 TTL、操作日志/服务日志关键行与时间、traceid）写入 bug.md，不整表倾倒、不写连接串/账号密码/token；工具查不到目标环境数据时（如 MCP server 不含测试库、token 租户不匹配、日志索引无数据）如实记录「未查到/需某环境凭据」，不得用其他环境数据冒充或跳过验证。
 
 ## 需求记忆（memory/）
 
