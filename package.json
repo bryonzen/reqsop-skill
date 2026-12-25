@@ -10,6 +10,7 @@
     "bin/",
     "skills/",
     "commands/",
+    "teams/",
     "reqsop-config.template.yaml",
     "README.md"
   ],

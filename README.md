@@ -53,6 +53,10 @@ rpx:explore rpx:design rpx:apply rpx:review rpx:selftest rpx:commit rpx:merge rp
 
 > skill 全名为 `reqsop-*`，对话中说 `rpx:design` 等缩写即可触发对应 skill（由 AI 语义识别）。安装脚本同时会在目标产品的 commands 目录安装 `rpx/` 命令别名，输入 `/rpx:` 即可看到补全提示，`/rpx:design` 回车为确定性触发（推荐）。
 
+### 团队模式（Agent Teams，可选）
+
+WorkBuddy Code IDE 5.0+ 可使用团队模式：仓库内置 `reqsop-team` 团队（主理人 + 探索员/设计师/开发/复查员/测试员，分别对应 explore/design/apply/review/selftest 阶段），在设置「团队」页导入 `teams/plugins/reqsop-team`，或把 `teams` 目录添加为本地团队市场源后安装。详见 [teams/plugins/reqsop-team/README.md](teams/plugins/reqsop-team/README.md)。
+
 ## 快速开始
 
 ### 前置要求

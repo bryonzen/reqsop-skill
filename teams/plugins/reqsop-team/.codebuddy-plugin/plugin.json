@@ -1,0 +1,116 @@
+{
+  "name": "reqsop-team",
+  "version": "1.0.0",
+  "description": "reqsop development team: explorer, designer, developer, reviewer and tester collaborate along the reqsop workflow (explore -> design -> apply -> review -> selftest)",
+  "author": {
+    "name": "reqsop-skill",
+    "email": ""
+  },
+  "expertType": "team",
+  "agentName": "reqsop-team-lead",
+  "agents": [
+    "./agents/reqsop-team-lead.md",
+    "./agents/reqsop-explorer.md",
+    "./agents/reqsop-designer.md",
+    "./agents/reqsop-developer.md",
+    "./agents/reqsop-reviewer.md",
+    "./agents/reqsop-tester.md"
+  ],
+  "teamInfo": {
+    "leadAgent": "reqsop-team-lead",
+    "memberAgents": [
+      "reqsop-explorer",
+      "reqsop-designer",
+      "reqsop-developer",
+      "reqsop-reviewer",
+      "reqsop-tester"
+    ]
+  },
+  "members": [
+    {
+      "id": "reqsop-team-lead",
+      "name": {
+        "en": "Flow",
+        "zh": "流程主理人"
+      },
+      "profession": {
+        "en": "Delivery Orchestrator",
+        "zh": "交付统筹"
+      },
+      "role": "lead"
+    },
+    {
+      "id": "reqsop-explorer",
+      "name": {
+        "en": "Tanu",
+        "zh": "探索员"
+      },
+      "profession": {
+        "en": "Requirement Explorer",
+        "zh": "需求探索"
+      },
+      "role": "member"
+    },
+    {
+      "id": "reqsop-designer",
+      "name": {
+        "en": "Lan",
+        "zh": "设计师"
+      },
+      "profession": {
+        "en": "Solution Designer",
+        "zh": "方案设计"
+      },
+      "role": "member"
+    },
+    {
+      "id": "reqsop-developer",
+      "name": {
+        "en": "Ma",
+        "zh": "开发"
+      },
+      "profession": {
+        "en": "Software Engineer",
+        "zh": "编码实现"
+      },
+      "role": "member"
+    },
+    {
+      "id": "reqsop-reviewer",
+      "name": {
+        "en": "Tiao",
+        "zh": "复查员"
+      },
+      "profession": {
+        "en": "Code Reviewer",
+        "zh": "质量复查"
+      },
+      "role": "member"
+    },
+    {
+      "id": "reqsop-tester",
+      "name": {
+        "en": "Yan",
+        "zh": "测试员"
+      },
+      "profession": {
+        "en": "QA Engineer",
+        "zh": "开发自测"
+      },
+      "role": "member"
+    }
+  ],
+  "displayName": {
+    "en": "reqsop Team",
+    "zh": "reqsop 研发团队"
+  },
+  "profession": {
+    "en": "reqsop Development Team",
+    "zh": "reqsop 研发团队"
+  },
+  "displayDescription": {
+    "en": "Multi-agent team following reqsop: explorer investigates, designer drafts design & tasks, developer implements per tasks, reviewer checks, tester validates with evidence.",
+    "zh": "按 reqsop 流程协作的多智能体研发团队：探索员调研、设计师出设计与任务清单、开发按任务实现、复查员把关质量、测试员产出自测报告。"
+  },
+  "categoryId": "02-Engineering"
+}

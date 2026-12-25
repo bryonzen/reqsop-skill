@@ -1,0 +1,16 @@
+{
+  "name": "reqsop-market",
+  "owner": {
+    "name": "reqsop-skill",
+    "email": ""
+  },
+  "description": "reqsop 团队市场（本地源，包含 reqsop-team）",
+  "plugins": [
+    {
+      "name": "reqsop-team",
+      "source": "./plugins/reqsop-team",
+      "description": "reqsop 研发团队：按 explore → design → apply → review → selftest 阶段协作的 5 成员多智能体团队",
+      "version": "1.0.0"
+    }
+  ]
+}
