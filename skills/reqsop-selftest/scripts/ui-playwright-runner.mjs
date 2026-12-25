@@ -31,7 +31,7 @@ import { pathToFileURL } from 'node:url';
 import { ensurePlaywright, findChromeExecutable } from './lib/playwright-detect.mjs';
 import { buildAdminTicket } from './lib/liveticket.mjs';
 
-const BOOLEAN_OPTIONS = new Set(['help', 'json', 'headed', 'fail-on-fail', 'no-auto-install']);
+const BOOLEAN_OPTIONS = new Set(['help', 'json', 'headed', 'fail-on-fail', 'no-auto-install', 'keep-open']);
 const VALUE_OPTIONS = new Set(['script', 'out', 'evidence-dir', 'evidence-prefix', 'run-id', 'config', 'zb-id', 'project', 'cdp', 'executable-path', 'timeout', 'only']);
 
 function normalizeOptionKey(rawKey) {
@@ -77,6 +77,7 @@ function usage() {
   --zb-id <id>           测试直播间 ID（默认 config selftest.zbId 或 792271987）
   --project <dir>        优先解析 playwright-core 的项目目录（默认 cwd；同时自动探测全局安装/NODE_PATH/@playwright/cli 等）
   --no-auto-install      未找到 playwright-core 时不自动安装（默认自动安装到 ~/.reqsop/playwright）
+  --keep-open            执行结束后不关闭浏览器（人工输入两阶段 prepare 阶段配合 --cdp/--headed 保留页面）
   --cdp <url>            连接已有 Chrome CDP（如 http://127.0.0.1:9222），与 launch 二选一
   --executable-path <p>  本机 Chrome 可执行文件（launch 模式；也读 CHROME_PATH）
   --headed               有头启动（launch 模式）
@@ -458,6 +459,25 @@ try {
     }
   }
 
+  /**
+   * 人工输入/人工操作等待：打印指引并等待页面达到条件（如支付成功/验证码通过后的元素或接口）。
+   * agent 需配合 AskUserQuestion 告知用户在已打开的浏览器中完成操作；敏感值不进入脚本/日志。
+   */
+  async function waitForManual(message, waitFn, opts = {}) {
+    const timeout = Number(opts.timeout) > 0 ? Number(opts.timeout) : 300000;
+    console.log(`[manual] 等待人工操作: ${message}`);
+    const started = Date.now();
+    try {
+      if (typeof waitFn === 'function') await waitFn({ timeout, page, context });
+      else throw new Error('waitForManual 需要 waitFn({ timeout, page, context })');
+      const waitedMs = Date.now() - started;
+      console.log(`[manual] 人工操作完成，等待 ${Math.round(waitedMs / 1000)}s`);
+      return { ok: true, waitedMs };
+    } catch (e) {
+      throw new Error(`等待人工操作失败/超时（${timeout}ms）：${message}；${e && e.message ? e.message : e}`);
+    }
+  }
+
   const mod = await import(pathToFileURL(scriptPath).href);
   const runFn = mod.default || mod.run;
   if (typeof runFn !== 'function') throw new Error('脚本必须 export default async function run(ctx)');
@@ -465,6 +485,7 @@ try {
     page, context, browser, config, runId, date: dateStr, zbId, baseUrls, evidenceDir,
     auth: { loginAdmin, loginH5, h5Accounts },
     recordCase, runCase, check, screenshot, getText, waitForText, tableRows, waitForApi, watchApi, locator: loc,
+    waitForManual,
     only: (id) => !onlyIds || onlyIds.has(String(id)),
     log: (...a) => console.log('[script]', ...a),
   };
@@ -510,6 +531,6 @@ try {
   console.error('[ERROR] ui-playwright-runner 执行失败: ' + (e && e.message ? e.message : e));
   exitCode = 1;
 } finally {
-  try { if (browser) await browser.close(); } catch (e) { /* ignore close error */ }
+  try { if (browser && !args['keep-open']) await browser.close(); } catch (e) { /* ignore close error */ }
 }
 process.exit(exitCode);

@@ -38,6 +38,7 @@ node scripts/preflight-dev.mjs --mode dev
 - 示例步骤：`打开管理台 https://live-dev.vzan.com/admin/index.html?zbid=792271987#/Asset/AfterSalesComplaint → 勾选列表 id=410 行 → 点击「批量退款」（[data-testid="complaint-batch-refund-btn"]） → 读取弹窗标题与回复区按钮状态`。
 - 未登录按 `references/env/auth-and-token.md` 注入 Cookie/H5 `zbvz_userid`；无法自动登录时写清需用户手动登录，不得伪造登录态。
 - 关键交互建议一次 `browser_evaluate` 批量读多个 DOM 值（文本/属性/按钮 disabled），减少逐项 snapshot/截图轮次；验证性 Toast 用 `.van-toast` DOM 文本断言并写入证据 JSON。
+- **用户输入与人工环节**：涉及文本/下拉/勾选/上传/日期等用户输入用例，测试步骤需写明完整输入过程与可定位选择器，并用真实浏览器交互执行；涉及验证码/支付密码/扫码/人脸/真实付款的步骤，设计时标注「人工输入环节」与成功态/接口断言，按 `references/templates/ui-script-runner.template.md` 的 `waitForManual`（同页暂停）或 `prepare.mjs → verify.mjs` 两阶段方案执行；敏感输入不写入用例数据/脚本/证据。
 - 关键状态截图保存到工作区 `.playwright-mcp/`，再统一复制到 `<需求目录>/test/<runId>/`；报告中用相对路径引用。
 
 ## 四、UI 证据规划与校验命令

@@ -59,6 +59,7 @@
 
 - **先预检再写用例**：`node scripts/preflight-dev.mjs --mode dev` 一次确认管理台/H5 token 与页面可达性；管理台 `accountId` 过期立即用 `AskUserQuestion` 请用户处理或跳过，不要反复注入/重试旧 Cookie。
 - **H5 自动登录/切账号**：Cookie `zbvz_userid=<encryptUserId>` + `localStorage.zbvz_userid`，清 `localStorage.Authorization` 与 `sessionStorage.myUserInfo` 后重载；具体见 `references/env/auth-and-token.md` §八。
+- **用户输入/人工环节**：普通输入用真实交互（fill/click/selectOption/setInputFiles/keyboard）；验证码/支付密码/扫码/人脸/真实付款不得绕过或代填，按 `references/templates/ui-script-runner.template.md`「人工输入与两阶段脚本」用 `ctx.waitForManual` 同页暂停（headed/CDP 后台运行+AskUserQuestion）或 `prepare.mjs → 用户操作 → verify.mjs` 两阶段验证；敏感值不落脚本/日志/截图/报告，`notes`/报告标注「人工输入」。
 - **少读源码多读 DOM**：先用一次 `browser_evaluate` 批量获取 `[data-testid]`、`input/textarea` 的 placeholder/parent testid 与按钮文案，再决定定位；只对不确定的业务逻辑切片查前端代码，不 `git show` 整包 SFC。
 - **批量只读断言**：同一页面多个只读断言合并到一次 `browser_evaluate`（返回文本/属性数组）；关键状态才截图。
 - **Toast 断言**：Vant Toast 消失很快，用 `browser_evaluate` 读 `.van-toast` innerText 记录到 `ui-summary.json`，不在每条 Toast 后单独截图（常截不到且浪费轮次）。

@@ -93,6 +93,104 @@ export default async function run(ctx) {
 }
 ```
 
+## 自动输入与交互（真实浏览器操作）
+
+| 场景 | 推荐写法 |
+|------|----------|
+| 输入框/文本域 | `page.locator('[data-testid="xxx"] input, [data-testid="xxx"] textarea').first().fill('值')`；Vant 外层 testid 需定位后代 `input`/`textarea`；输入后按需 `press('Enter')`/`blur()` |
+| 下拉/选择器 | 点击触发器（`[data-testid="xxx"]`/`.el-select`），等待选项可见后点击文案（`.el-select-dropdown__item`、`.van-picker__confirm` 等）；避免固定 sleep |
+| 勾选/单选/开关 | 优先点击可操作 label 或原生 `input`；用 `isChecked()`/`isDisabled()` 断言状态再操作 |
+| 文件上传 | 临时文件用 `page.locator('input[type=file]').setInputFiles(临时路径)`，用完清理；不要把敏感文件/真实证件入库 |
+| 日期/范围选择 | 点击输入框 → 在日期面板点击具体日期/年份或直接 fill 可见格式；断言请求参数与回显 |
+| 键盘/弹窗/新窗口 | `page.keyboard.press(...)`；`page.on('dialog', d => d.accept())`；`context.waitForEvent('page')`；iframe 用 `frameLocator` |
+| Toast/校验提示 | 读 `.van-toast` / `.el-message` 文本断言，不截短暂 Toast 图 |
+
+**脚本 API 易错点**
+- `page.waitForRequest(pred)` 的 `pred` 收到 `Request`（用 `r.method()`）；`page.waitForResponse(pred)` 收到 `Response`（用 `r.request().method()`）。
+- `response.json()` 是 Promise，必须 `await`（多次读取请先缓存结果）。
+- 等待动作优先用 `waitForApi`/`waitForResponse`/`locator.waitFor`；操作前先等目标可见。
+- 隐藏操作列/悬浮按钮（如 `.is-hidden` 内按钮）常规点击可能不触发，可先确认可见性，不得已用 `locator.evaluate(el => el.click())` 兜底并在 notes 说明。
+
+## 人工输入与两阶段脚本
+
+**适用**：短信/图形验证码、支付密码、扫码、人脸/第三方授权、真实付款等不能自动化、也不得绕过/伪造的输入；**优先使用测试环境固定验证码/沙箱账号/测试支付**；涉及付款、密码或用户确认时按约定停下来找用户，敏感值绝不写入脚本、日志、截图、报告。
+
+**规则**
+- 人工输入只发生在用户自己的浏览器窗口；脚本不读取/不打印/不保存输入的敏感值，敏感页面不截图（或打码）。
+- 用例 `notes` 必须标注：`人工输入：<环节> 由用户在浏览器完成，脚本仅等待成功态并校验结果`；report 中同样区分「自动输入 / 人工输入 / 未覆盖」。
+- 等待人工操作使用条件等待（成功页/URL/接口响应或指定元素出现），不用固定 sleep。
+
+### 方式 A：同页人工暂停（推荐，会话状态不丢失）
+
+用 `ctx.waitForManual(message, waitFn, { timeout })`：脚本自动填完前置步骤后在人工输入环节暂停等待；agent 以 `--headed`（或 `--cdp` 连接用户调试 Chrome）在后台运行脚本，立即用 `AskUserQuestion` 提示用户在已打开的浏览器中操作；用户完成后脚本自动继续并记录证据。
+
+```js
+await runCase({ id: 'TC-060', name: '支付/短信验证（人工输入）' }, async () => {
+  // 1) 脚本自动完成前置输入与点击（真实浏览器操作）
+  await page.locator('[data-testid="xxx-input"] input').first().fill('测试值');
+  await page.locator('[data-testid="xxx-next-btn"]').click();
+  // 2) 停在人工输入环节：用户在已打开的浏览器中输入验证码/支付密码
+  const manual = await ctx.waitForManual(
+    '请在已打开的浏览器中完成短信验证码/支付密码输入，完成后页面将自动继续',
+    async ({ page, timeout }) => {
+      await page.locator('[data-testid="pay-success"]').first().waitFor({ state: 'visible', timeout });
+    },
+    { timeout: 300000 },
+  );
+  // 3) 只断言语义结果与接口状态，不读取/记录敏感输入
+  const detail = await ctx.waitForApi('/v1/.../detail', () => page.reload({ waitUntil: 'domcontentloaded' }));
+  return {
+    checks: [ctx.check('支付后状态', '已支付', detail.json?.dataObj?.statusStr)],
+    notes: `人工输入：短信验证码/支付密码由用户在浏览器输入（等待 ${Math.round(manual.waitedMs / 1000)}s）；脚本仅校验结果`,
+  };
+});
+```
+
+- 运行（后台/有头，保证 agent 等待期间可与用户对话）：`--headed`（或先按你的 Chrome 调试模式规则启动 `--remote-debugging-port=9222 --remote-allow-origins=* --user-data-dir=<profile>` 后加 `--cdp http://127.0.0.1:9222`；每次启动外部 Chrome 前先按规则用 AskUserQuestion 选 profile）。使用 `--cdp` 时默认结束会 `browser.close()`，可加 `--keep-open` 保留浏览器窗口。
+- 脚本运行在后台时，agent 随后用 `AskUserQuestion` 告知用户「浏览器已打开，请完成 xxx，完成后告诉我」，不要自行向脚本发送密码/验证码。
+
+### 方式 B：两阶段脚本（prepare → 用户操作 → verify）
+
+适合人工环节耗时较长、跨页面操作或用户需使用自己的浏览器/手机场景；服务端状态持久化后，第二阶段重新登录做只读验证。
+
+**阶段 1 `prepare.mjs`**：自动登录/填写前置内容并停在人工输入前（不尝试输入验证码/密码；结果仅作交接证据，不上报为 TC 最终结论）：
+```js
+export default async function run(ctx) {
+  const { page } = ctx;
+  await ctx.auth.loginAdmin(); // 或 auth.loginH5()
+  await page.goto('https://live-dev.vzan.com/...'); // 打开并填到人工环节之前
+  await page.locator('[data-testid="xxx-input"] input').first().fill('测试值');
+  // 把页面留在人工输入前；若脚本无法保持浏览器，请用 --cdp 连接用户调试 Chrome 并加 --keep-open
+  console.log('PREP_READY: 请在浏览器中完成短信验证码/支付密码输入，然后运行 verify.mjs');
+  ctx.recordCase({
+    id: 'TC-060', type: 'UI', name: '准备阶段（人工输入前）',
+    passed: false, status: '阻塞', blocked: true,
+    notes: '准备阶段完成，等待用户人工输入；最终结果以 verify.mjs/ui-summary.json 为准',
+  });
+}
+```
+运行：`node scripts/ui-playwright-runner.mjs --script .../prepare.mjs --cdp http://127.0.0.1:9222 --keep-open --out .../prepare-summary.json --run-id <runId>-prep ...`（或 `--headed` 在后台配合 `ctx.waitForManual`）。
+**人工步骤**：agent 用 `AskUserQuestion` 告知用户在浏览器完成输入，用户确认完成（本地敏感输入不落盘）。
+**阶段 2 `verify.mjs`**：全新登录，只读打开成功页或查询接口，断言服务端结果并写入正式 `ui-summary.json`：
+```js
+export default async function run(ctx) {
+  const { page, runCase, check, waitForApi } = ctx;
+  await ctx.auth.loginAdmin(); // 重新登录，不依赖上一阶段浏览器
+  await runCase({ id: 'TC-060', name: '人工输入后结果验证' }, async () => {
+    const detail = await waitForApi('/v1/.../detail', () => page.goto('https://live-dev.vzan.com/...'));
+    const body = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+    return {
+      checks: [
+        check('接口业务码', 0, detail.json?.code),
+        check('页面展示成功状态', true, body.includes('支付成功') || body.includes('已支付')),
+      ],
+      notes: '人工输入：短信验证码/支付密码由用户在浏览器完成；本阶段仅只读验证结果',
+    };
+  });
+}
+```
+运行：`node scripts/ui-playwright-runner.mjs --script .../verify.mjs --out <需求目录>/test/<runId>/ui-summary.json --evidence-dir <需求目录>/test/<runId> --evidence-prefix test/<runId> --run-id <runId> ...`，然后 `report-backfill.mjs` 回填。
+
 ## 约定
 
 - 用例编号全局递增，与 `test-cases.md` 一致；汇总 `ui-summary.json` 后运行 `scripts/report-backfill.mjs` 回填报告。
