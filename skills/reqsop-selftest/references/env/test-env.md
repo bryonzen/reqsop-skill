@@ -48,8 +48,7 @@ selftest:
       securityLiveTicket: "<本地配置填写 dev AES 密钥，敏感，禁止提交仓库>"
       # 配置 securityLiveTicket 后动态生成 liveticket；未配置时 accountId 视为静态 liveticket（48h 过期）
       origin: https://live-dev.vzan.com
-      # dev 页面自动登录 Cookie：liveticket=<当前可用liveticket>；UserCookieNew=userCookieNew
-      userCookieNew: "<本地配置填写，敏感，禁止提交仓库>"
+      # dev 页面自动登录 Cookie：liveticket=<当前可用liveticket>；UserCookieNew=accountId（同值，无需额外配 userCookieNew）
     h5:
       tokenPath: /api/v1/login/get_wx_token
       origin: https://wx-dev.vzan.com

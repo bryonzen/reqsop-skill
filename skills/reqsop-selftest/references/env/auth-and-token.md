@@ -25,7 +25,7 @@
 >       accountId: "<原始 accountId（UUID，与 UserCookieNew 同值）>"
 >       securityLiveTicket: "<dev AES 密钥，敏感，仅本地配置>"
 > ```
-> 配置 `securityLiveTicket` 后，`scripts/preflight-dev.mjs` / `scripts/api-test-runner.mjs` / `scripts/liveticket.mjs` 会自动动态生成当前可用 `liveticket`。
+> 配置 `securityLiveTicket` 后，`scripts/preflight-dev.mjs` / `scripts/api-test-runner.mjs` / `scripts/liveticket.mjs` 会自动动态生成当前可用 `liveticket`；`UserCookieNew` 与 `accountId` 同值，无需额外配置 `userCookieNew`（仅旧版静态快照模式两者不同才需配）。
 > **兼容旧配置**：只有 `accountId`（无 `securityLiveTicket`）时，`accountId` 视为静态 `liveticket` 快照，48h 后过期需重新复制登录态 Cookie。
 
 ## 二、H5 测试账号清单
@@ -90,10 +90,10 @@ curl -sS -X POST "${AUTH_BASE}/api/v1/login/get_wx_token" \
 ## 五、浏览器自动登录与登录态注入
 
 - **dev 页面自动登录 Cookie（优先）**：打开 dev 页面后用 `browser_evaluate` 注入 config `selftest.auth.admin` 对应的登录 Cookie：
-  - 若配置了 `securityLiveTicket`：先用 `node scripts/liveticket.mjs --json` 生成**当前** `liveticket`（`json.liveticket`）与 `userCookieNew`（`json.userCookieNew`）；
+  - 若配置了 `securityLiveTicket`：先用 `node scripts/liveticket.mjs --json` 生成**当前** `liveticket`（`json.liveticket`）与 `userCookieNew`（`json.userCookieNew`，默认等于 `accountId`）；
   - `document.cookie = 'liveticket=' + liveticket + ';path=/;'`
-  - `document.cookie = 'UserCookieNew=' + userCookieNew + ';path=/;'`
-  - 兼容旧配置无 `securityLiveTicket` 时：`liveticket` 即 `selftest.auth.admin.accountId` 静态快照（48h 过期）；`userCookieNew` 取 `selftest.auth.admin.userCookieNew`。注入后刷新或重新打开目标页面（停在 `#/login` 时需重新导航到目标 URL）即可自动登录。
+  - `document.cookie = 'UserCookieNew=' + userCookieNew + ';path=/;'`（推荐模式下 `userCookieNew` 即 `selftest.auth.admin.accountId`）
+  - 兼容旧配置无 `securityLiveTicket` 时：`liveticket` 即 `selftest.auth.admin.accountId` 静态快照（48h 过期）；`userCookieNew` 取 `selftest.auth.admin.userCookieNew`（未配则默认同 `accountId`）。注入后刷新或重新打开目标页面（停在 `#/login` 时需重新导航到目标 URL）即可自动登录。
   - 若目标页面在其它子域（如 H5 的 `wx-dev.vzan.com`），需在该子域页面同样注入或复用该域已有会话 Cookie，仍被拦截再请用户手动登录。
   - Cookie 值（含 `liveticket.mjs` 输出）只写入浏览器，禁止打印/写入报告、证据或命令输出记录。
 - **其它登录态注入**：用户提供 Cookie/Token 时优先经环境变量/临时变量传入，不写入仓库、报告、脚本：前端 localStorage/sessionStorage 的 token 用 `browser_evaluate` 写入后刷新校验；Header Token（如 `Authorization`）用 HTTP 脚本/带 Header 的请求验证接口并单独标注页面断言未执行；**HttpOnly Cookie 无法用 `document.cookie` 注入**，请用户在该浏览器实例内手动登录或由客户端用 storageState 配置复用。扫码登录页提示用户扫码完成，不自动绕过。不得伪造登录态。
@@ -118,7 +118,7 @@ curl -sS -X POST "${AUTH_BASE}/api/v1/login/get_wx_token" \
 
 1. 打开目标页面 URL → `browser_evaluate` 检查 `location.hash` 是否被重定向到 `#/login`。
 2. 未登录则注入 config `selftest.auth.admin` 的 Cookie：
-   - 推荐配置（`accountId` 原始 UUID + `securityLiveTicket`）：运行 `node scripts/liveticket.mjs --json` 取当前 `liveticket` 与 `userCookieNew`；
+   - 推荐配置（`accountId` 原始 UUID + `securityLiveTicket`）：运行 `node scripts/liveticket.mjs --json` 取当前 `liveticket` 与 `userCookieNew`（默认=accountId）；
    - 兼容旧配置（仅静态 `accountId` 快照，48h 过期）：`liveticket=accountId`、`userCookieNew=userCookieNew`；
    - `document.cookie = 'liveticket=' + liveticket + ';path=/;'` 与 `document.cookie = 'UserCookieNew=' + userCookieNew + ';path=/;'`；
    - 重新导航到目标 URL（hash 变化不会自动刷新时直接 `browser_navigate` 到完整 URL）。
