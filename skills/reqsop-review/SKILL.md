@@ -1,6 +1,6 @@
 ---
 name: reqsop-review
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:commit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程第四步——复查（编码之后、提交之前的质量关卡）：重新读取需求文档审查实际编码是否符合需求（design.md/PRD/tasks 勾选与实际代码三方对照）、重新读取规范文档审查 SQL 与代码是否符合规范，并审查代码隐患（正确性 bug、边界、并发、幂等、性能、安全、数据一致性、上线清单完备性、兼容与回滚），产出 review.md 审查报告到需求目录并索引进 README。问题分级（🔴阻断/🟡严重/🟢建议）、逐条采纳或忽略（忽略须留理由且跨轮粘性）、附修复方案并在 review.md 内多轮迭代定稿；定稿后回写 design.md 与 tasks（插入【复查修复】任务）再走 reqsop-apply 执行修复；复审为增量模式（只验证已修复项+扫描增量代码）。review.md 持久化于需求文档仓库，跨会话自动续审。当用户说 rpx:review、复查/审查代码、code review、检查编码是否符合需求、复审上次的审查报告时使用此 skill。
+description: reqsop 套件 skill（支持 rpx:review 等 rpx 缩写）。需求开发流程第四步——编码后、提交前的复查质量关卡：对照 design.md/PRD/tasks 与规范审查代码正确性、边界、并发、幂等、性能、安全、数据一致性、操作资格/状态前提、上线清单与兼容回滚，产出 review.md 并追加 README 索引；问题分级（🔴阻断/🟡严重/🟢建议）、逐条采纳或忽略（忽略留理由且跨轮粘性）、定稿回写 design/tasks 后走 reqsop-apply 修复，支持增量复审。当用户说 rpx:review、复查/审查代码/code review 或复审上次审查报告时使用。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion
 ---
 
@@ -16,31 +16,15 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
-  1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
-  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
-  3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
-     - bash/zsh：
-     ```bash
-     d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done
-     ```
-     - Windows PowerShell：
-     ```powershell
-     $d = (Get-Location).Path; while ($true) { $c = Join-Path $d ".reqsop\reqsop-config.yaml"; if (Test-Path $c) { $c; break }; $p = Split-Path $d; if ($p -eq $d) { Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml"; break }; $d = $p }
-     ```
-  4. 兜底：直接读取公共配置 `~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
- 5. **兼容旧路径**（仅当前 4 步均未命中时尝试）：当前项目根 `.codebuddy/reqsop/reqsop-config.yaml`、`reqsop/reqsop-config.yaml`，以及全局 `~/.codebuddy/reqsop/reqsop-config.yaml`、`~/.claude/reqsop/reqsop-config.yaml`；命中即用，**禁止用 Glob / grep / find / 递归遍历搜索配置文件**。
-
-  **合并语义**：命中项目级配置（`<项目>/.reqsop/reqsop-config.yaml`）即整体替代公共配置，不做字段合并；项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。配置不存在时提示用户复制 skill 仓库根目录的 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或按需在项目下创建 `.reqsop/reqsop-config.yaml`）并填写，**未配置前不得继续**。
-- 本 skill 使用的 config 项：文档仓库路径/远程/主分支（`docRepo`）、工作区根目录（`workspace.root`）、author（`branch.author`）、编码规范配置（`spec.common`）、需求记忆开关（`docRepo.autoMemory`）。
+- 读取 `reqsop-config.yaml`（config），**解析顺序（命中即用）**：`REQSOP_CONFIG` → `reqsop config`（CLI 未全局安装用 `node ~/.reqsop/bin/reqsop.js config`）→ 从 cwd 向上查找 `.reqsop/reqsop-config.yaml` → `~/.reqsop/reqsop-config.yaml` → 兼容旧路径（`.codebuddy/reqsop/`、`reqsop/`、`~/.claude/reqsop/`）。项目级配置整体替代公共配置不做字段合并；**禁止 Glob/Grep/find 递归搜索配置**；不存在时提示复制仓库根 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`，未配置不得继续。
+- 本 skill 使用 config：`docRepo`（路径/远程/主分支）、`workspace.root`、`branch.author`、`spec.common`（+ 项目级 `reqsop/config.yaml`）、`docRepo.autoMemory`。
 
 ## 上下文与读取纪律（省上下文，强制）
 
-- **禁止整文件通读大文档**（design.md / apidoc-*.md / 历史 review.md 等可能上百 KB）：先 `reqsop digest <需求目录>`（`reqsop` 未全局安装时用 `node ~/.reqsop/bin/reqsop.js` 等价调用） 看摘要与章节目录，再按 `reqsop section <文件> "<标题关键词>"` 或 Grep 标题定位 + Read(offset/limit) 只读目标小程序段；CLI 不可用时用 `sed -n` / PowerShell 切片。
-- 本 skill 的读取范围：design.md「用户补充」+ 关键设计决策/涉及项目清单 + **仅目标模块的详细设计小节**；tasks 主索引 + 范围内组子文件；review.md 的概览、问题状态清单、「用户补充」与最近一轮复审记录，单个问题明细按 R-xx 用 `reqsop section review.md "R-xxx"` 切片读取，**不把问题明细全文与历轮记录整篇塞进上下文**；待审代码按 diff 清单挑重点读。
-- 同一文件的已读片段复用，不重复 Read；不把长文档原文回贴到对话，汇报只给结论与文件/问题编号指针。
-- 需求记忆读取：`docRepo.autoMemory` 为 false 时跳过；优先读最近 2 个 `memory/*.md`，更早记忆按需再读。
-- 收尾必须更新需求目录 `state.md` 交接卡（结构见下），随 review.md 一并 commit + push。
+- **禁止整文件通读大文档**：先 `reqsop digest <需求目录>` 看摘要与目录，再按 `reqsop section <文件> "<标题>"` 或 Grep 标题 + Read(offset/limit) 只读目标章节（CLI 不可用用 `sed -n`/PowerShell）。读取范围：design.md「用户补充」+ 关键设计决策/涉及项目清单 + 目标模块详细设计（含《操作资格判定表》）；tasks 主索引 + 范围内子文件；review.md 概览/问题状态清单/用户补充/最近一轮复审（问题明细按 R-xx 切片）；待审代码按 diff 挑重点。
+- 同一片段复用不重复 Read；不回贴原文，汇报只给结论与文件/问题编号。
+- 记忆读取：`docRepo.autoMemory=false` 跳过；优先最近 2 个 `memory/*.md`。
+- 收尾必须覆盖更新 `state.md` 交接卡（≤80 行），随 review.md 一并 commit + push。
 
 ## state.md 交接卡（收尾必须维护）
 
@@ -168,38 +152,24 @@ reqsop 套件的质量关卡：**编码之后、提交之前**执行。主线流
 
 ## 执行规则（重要）
 
-1. **只读代码**：本 skill 不修改业务代码；修复一律走定稿回写 → reqsop-apply（含功能分支校验铁律）。
-2. **design.md 是唯一事实来源**：review.md 方案未回写前不得编码；回写时按「先改设计文档再编码」的套件纪律执行。
-3. **忽略粘性**：已忽略问题（有理由）跨复审轮次不再提出；翻案只能由用户主动发起。
-4. **「用户补充」不可覆盖**：design.md 与 review.md 的「用户补充」章节均由用户手写维护，更新时完整保留，内容最高优先级。
-5. **立即推送**：review.md 与回写文档的每次变更立即 commit + push 文档仓库，不攒批、不询问。
-6. **报告有据**：每个问题必须写明依据出处（design 章节/PRD/规范条款/文件行号）；无法给出依据的疑虑写进「复审记录」备查，不进问题清单。
-7. **范围克制**：默认只查自己负责的模块；🟢 建议只针对本次变更代码；不借审查扩散重构范围。
-8. **排版基线**：review.md 排版遵循套件 README「文档排版基线」——问题描述/修复方案/影响范围等长单元格用 `<br>` 分行、行首「<短语>：」引导语加粗、轮次记录倒序、bullet 一事一条；**续审更新时必须保留既有排版，不得把既有分行内容合并成整段**。
-9. **敏感信息脱敏（强制）**：review.md 涉及秘钥、密码、token、手机号、身份证号、邮箱、内网 IP、账号等敏感信息时**必须先脱敏再写入**（秘钥/密码只写引用方式不写明文；个人标识打码如 `138****5678`；示例值用明显的假数据）。文档仓库会推送远端，明文敏感信息一旦入库即泄露。
+1. **只读代码**：不直接改业务代码；修复走定稿回写 → reqsop-apply（含功能分支铁律）。
+2. **design.md 是唯一事实来源**：review.md 方案未回写前不得编码；回写须先改 design。
+3. **忽略粘性**：已忽略（有理由）问题复审不重提，仅用户主动翻案。
+4. **「用户补充」不可覆盖**：design.md 与 review.md 的「用户补充」由用户手写维护，内容最高优先级。
+5. **立即推送**：review.md 与回写文档每次变更立即 commit + push，不攒批不询问。
+6. **报告有据**：问题写明依据出处（design 章节/PRD/规范条款/文件行号）；无依据疑虑写进复审记录，不进问题清单。
+7. **范围克制**：默认只查自己负责模块；🟢 只针对本次变更代码，不借审查扩散重构。
+8. **排版基线**：遵循套件 README「文档排版基线」——长单元格 `<br>` 分行、行首「短语：」加粗、轮次倒序、bullet 一事一条；续审保留既有排版。
+9. **敏感信息脱敏（强制）**：秘钥/密码/token 只写引用方式，手机号/身份证打码，示例用假数据，禁止明文入库。
 
 ## 需求记忆（memory/）
 
-> **开关**：本机制受 config `docRepo.autoMemory` 控制（**默认 true，未配置即视为开启**）；为 false 时跳过本节全部记忆保存动作。
+受 `docRepo.autoMemory` 控制（默认开启，false 跳过）。需求目录 `memory/YYYY-MM-DD-<branch.author>.md`（只写自己的文件），追加保存、保留既有内容，优先读最近 2 个 `memory/*.md`。
 
-本需求在需求目录下维护 `memory/` 子目录，按「日期 + 作者」命名记忆文件 `YYYY-MM-DD-<branch.author>.md`，沉淀跨会话的关键上下文，供后续 reqsop 会话（尤其 reqsop-recover）参考。**只写自己的记忆文件**（作者 = config `branch.author`）；**读取时优先读最近 2 个 `memory/*.md`**（按日期倒序，含其他协作者），更早记忆按需读取。
-
-- **保存判断（AI 判断，宁缺毋滥）**：本 skill 结束时，对候选信息逐条做「未来决策测试」——**未来新会话做决策时，没有这条会导致决策变差或重复踩坑吗？** 答不上「是」就不写。
-- **明确不写（过程性噪音）**：问题清单本身（review.md 已持久化）、单次审查的过程记录、已被修复且无复发意义的一次性问题、与已记录文档重复的信息、与本需求无关的对话。
-- **值得写（会影响未来决策）**：
-  - 审查发现会复发的坑与规避方式（同类代码反复出现的隐患模式、项目级陷阱）；
-  - 用户对审查的持续生效偏好（分级口径、哪些维度重点关注、采纳倾向）；
-  - 被忽略问题背后的取舍理由（为什么可以忽略——避免未来误判）；
-  - 需求侧缺口：PRD 本身的模糊点与澄清结论。
-- **写入**：追加到当日自己的记忆文件 `memory/YYYY-MM-DD-<branch.author>.md`（不存在则创建），保留既有内容；只写要点，不整段复述已记录内容。
-- **自动提交推送（用户无感知）**：
-  ```bash
-  cd <config.docRepo.localPath>
-  git add <需求目录>/memory
-  git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"
-  git push origin <config.docRepo.baseBranch>
-  ```
-  push 失败先 `git pull --rebase origin <config.docRepo.baseBranch>` 再重试。
+- **判断标准**：未来新会话缺这条会导致决策变差/重复踩坑才写（宁缺毋滥）。
+- **不写**：问题清单/过程流水、一次性问题、与已记录文档重复内容、无关对话。
+- **值得写**：会复发的坑与规避方式、用户审查偏好/分级口径/采纳倾向、忽略问题的取舍理由、PRD 模糊点与澄清结论。
+- **自动提交**：`git add <需求目录>/memory` → `git commit -m "docs: <需求名>-记忆<YYYY-MM-DD>"` → `git push origin <config.docRepo.baseBranch>`（失败先 pull --rebase 再重试）。
 
 ## 完成后告知用户
 
