@@ -121,12 +121,18 @@ selftest:
     # 管理后台 admin 接口（对应 userlive 项目）：POST {admin.tokenPath}，body {accountId, liveId}
     admin:
       tokenPath: /api/v1/login/get_token
-      accountId: "<本地配置填写，敏感，禁止提交仓库>"
+      # 推荐：accountId 填原始 accountId（UUID，与 UserCookieNew 同值）+ securityLiveTicket（dev AES 密钥）；
+      # skill 动态生成 liveticket=AES/ECB/PKCS5Padding(accountId + "/" + 当前毫秒, securityLiveTicket) 的 Base64（与 vzan-live-service LoginBapiServiceImpl#setLoginCookie 一致）
+      # 兼容旧方式：不配 securityLiveTicket 时，accountId 可填静态 liveticket 快照（userlive dev 有效期 48h，过期会返回「凭证已过期」）
+      accountId: "<本地配置填写原始 accountId/或旧版 liveticket，敏感，禁止提交仓库>"
+      securityLiveTicket: "<本地配置填写 dev securityLiveTicket 密钥，敏感，禁止提交仓库>"
       # origin/referer 域名
       origin: https://live-dev.vzan.com
       # 浏览器打开 dev 环境自动登录 Cookie（敏感，仅本地配置，禁止提交仓库/写入报告）：
-      # 注入方式：document.cookie='liveticket='+accountId+';path=/;' 与 document.cookie='UserCookieNew='+userCookieNew+';path=/;'
-      userCookieNew: "<本地配置填写，敏感，禁止提交仓库>"
+      # 注入方式：document.cookie='UserCookieNew='+accountId+';path=/;' 与 document.cookie='liveticket='+当前可用liveticket+';path=/;'
+      # 推荐模式（accountId 原始 UUID）下 UserCookieNew 与 accountId 同值，无需单独配置 userCookieNew；
+      # 仅旧版兼容模式（accountId 为 liveticket 快照）如与 UserCookieNew 不同才需配置 userCookieNew
+      # userCookieNew: "<仅旧版兼容且与 accountId 不同时才配；敏感，禁止提交仓库>"
     # H5 页面 / h5 接口（对应 livepage / imliveweb 项目）：POST {h5.tokenPath}，body {encryptUserId}
     h5:
       tokenPath: /api/v1/login/get_wx_token

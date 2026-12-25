@@ -3,16 +3,22 @@
  * reqsop-selftest 测试用例完整性校验脚本（零依赖）
  *
  * 用法：
- *   node scripts/check-testcases.mjs --file <需求目录>/test-cases.md [--cases <test/cases.json>] [--json]
+ *   node scripts/check-testcases.mjs --file <需求目录>/test-cases.md [--cases <test/cases.json>] [--mode api|ui] [--fix|--scaffold] [--strict] [--json]
+ *
+ * 选项：
+ *   --mode api|ui   默认 api（严格接口自测）；ui 为 dev 浏览器 UI 自测（不要求「改动接口清单」章节）
+ *   --fix/--scaffold 对缺章节的旧文件自动追加缺失章节骨架（如覆盖自检/用户确认记录/改动接口清单/未覆盖项），随后继续校验提示待填项
+ *   --strict        关闭旧版格式兼容（旧文件缺章节仍报 ERROR）
  *
  * 校验内容（ERROR 必须修复后才能进入执行/提交报告）：
  *  1) 必备章节：验收点矩阵 / 测试用例清单 / 改动接口清单 / 测试数据来龙去脉与造数计划 / 覆盖自检 / 未覆盖/待确认项 / 用户确认记录
+ *  1.5) 旧版兼容：同时缺少「改动接口清单」「覆盖自检」「用户确认记录」且已有矩阵/用例/数据的旧版文件，缺节降级为 WARN（可用 --fix 补骨架）；--strict 关闭
  *  2) AC 与 TC 双向追踪：每个 AC 至少关联 1 条 TC；每条 TC 至少关联 1 个已存在 AC；编号不重复、格式正确
- *  2.5) 改动接口清单：git diff 改动的每个接口都必须登记并关联已存在 TC（无接口改动须写明原因）
+ *  2.5) 改动接口清单：git diff 改动的每个接口都必须登记并关联已存在 TC（无接口改动须写明原因；--mode ui 不要求）
  *  3) TC 字段完整：优先级(P0/P1/P2)、预期结果精确非占位（禁止略/待补充/同上/TBD/空）、步骤非空；
  *     UI 用例必须写到入口/可定位操作；[写] 用例必须有恢复方式且写入「写操作与数据恢复计划」
- *  4) 测试数据计划：D-xxx 被用例引用必须存在；写数据项必须有造数前基线、造数方法、造数后校验、恢复/清理、清理后校验
- *  5) 覆盖自检：六维度（正常流程/边界与校验/异常与权限/数据一致性/回归影响/幂等并发）逐项有覆盖或 N/A+原因
+ *  4) 测试数据计划：D-xxx 被用例引用必须存在；写数据项必须有造数前基线、造数方法、造数后校验、恢复/清理、清理后校验（旧版数据表缺新列时降级 WARN）
+ *  5) 覆盖自检：六维度（正常流程/边界与校验/异常与权限/数据一致性/回归影响/幂等并发）逐项有覆盖或 N/A+原因；检测到操作资格/状态前提判定但缺「操作资格/状态前提」行时给出 WARN 提示
  *  6) 用户确认记录：已记录用户对用例范围、预期、造数计划与写操作授权的确认（强制门禁）
  *  7) 未覆盖/待确认项 章节存在且非空
  *  8) cases.json 联动校验（默认检测同目录 test/cases.json，可用 --cases 指定）：
@@ -25,8 +31,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const BOOLEAN_OPTIONS = new Set(['help', 'json']);
-const VALUE_OPTIONS = new Set(['file', 'cases']);
+const BOOLEAN_OPTIONS = new Set(['help', 'json', 'fix', 'scaffold', 'strict']);
+const VALUE_OPTIONS = new Set(['file', 'cases', 'mode']);
 
 function normalizeOptionKey(rawKey) {
   return String(rawKey).replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
@@ -61,7 +67,11 @@ function parseArgs(argv) {
 
 function usage() {
   console.log(`reqsop-selftest 测试用例完整性校验
-用法: node scripts/check-testcases.mjs --file <需求目录>/test-cases.md [--cases <test/cases.json>] [--json]
+用法: node scripts/check-testcases.mjs --file <需求目录>/test-cases.md [--cases <test/cases.json>] [--mode api|ui] [--fix|--scaffold] [--strict] [--json]
+参数:
+  --mode <api|ui>  校验模式，默认 api；ui（dev 浏览器自测）不要求「改动接口清单」章节
+  --fix/--scaffold 自动补齐缺失章节骨架（覆盖自检/用户确认记录/改动接口清单/未覆盖项）后继续校验
+  --strict         关闭旧版用例格式兼容（缺章节按 ERROR，不给 WARN 降级）
 退出码: 0=通过（可能有 WARN）, 1=存在 ERROR（含参数错误）`);
 }
 
@@ -73,6 +83,12 @@ if (parsedArgs.errors.length) {
   console.error('提示: 运行 --help 查看可用参数');
   process.exit(1);
 }
+const modeArg = args.mode && args.mode !== true ? String(args.mode).toLowerCase() : 'api';
+if (!['api', 'ui'].includes(modeArg)) {
+  console.error(`[ERROR] --mode 仅支持 api|ui，当前: ${args.mode}`);
+  process.exit(1);
+}
+const uiMode = modeArg === 'ui';
 if (!args.file || args.file === true) {
   console.error('[ERROR] 缺少 --file <test-cases.md>');
   usage();
@@ -83,7 +99,7 @@ if (!fs.existsSync(file)) {
   console.error('[ERROR] 文件不存在: ' + file);
   process.exit(1);
 }
-const text = fs.readFileSync(file, 'utf8');
+let text = fs.readFileSync(file, 'utf8');
 const errors = [];
 const warnings = [];
 const relFile = path.basename(file);
@@ -92,22 +108,64 @@ function err(msg) { errors.push(msg); }
 function warn(msg) { warnings.push(msg); }
 
 // ---------- 解析章节与表格 ----------
-const lines = text.split(/\r?\n/);
-const sections = [];
-let cur = { title: '', lines: [] };
-for (const line of lines) {
-  const m = /^#{1,4}\s+(.*)$/.exec(line.trim());
-  if (m) {
-    if (cur.title) sections.push(cur);
-    cur = { title: m[1].trim(), lines: [] };
-  } else {
-    cur.lines.push(line);
+function parseSections(rawText) {
+  const lines = rawText.split(/\r?\n/);
+  const out = [];
+  let cur = { title: '', lines: [] };
+  for (const line of lines) {
+    const m = /^#{1,4}\s+(.*)$/.exec(line.trim());
+    if (m) {
+      if (cur.title) out.push(cur);
+      cur = { title: m[1].trim(), lines: [] };
+    } else {
+      cur.lines.push(line);
+    }
   }
+  if (cur.title) out.push(cur);
+  return out;
 }
-if (cur.title) sections.push(cur);
+
+let sections = parseSections(text);
 
 function findSection(keyword) {
   return sections.find((s) => s.title.includes(keyword)) || null;
+}
+
+// ---------- 0. 旧版用例 --fix/--scaffold：补齐缺失章节骨架 ----------
+const SCAFFOLD_SECTIONS = [
+  {
+    keyword: '改动接口清单',
+    skip: uiMode,
+    content: '## 改动接口清单\n\n待补充：按 git diff 逐个登记改动接口并关联 TC；本轮确无接口改动时写「无改动接口（原因：...）」。\n',
+  },
+  {
+    keyword: '覆盖自检',
+    content: '## 四、覆盖自检\n\n| 覆盖维度 | 覆盖用例或 N/A 原因 |\n|----------|---------------------|\n| 正常流程 | 待补充：TC-xxx |\n| 边界与校验 | 待补充：TC-xxx |\n| 异常与权限 | 待补充：TC-xxx |\n| 数据一致性 | 待补充：TC-xxx |\n| 回归影响 | 待补充：TC-xxx |\n| 幂等/并发 | 待补充：TC-xxx（如涉及重复提交/并发，可写 N/A（原因：...）） |\n',
+  },
+  {
+    keyword: '用户确认记录',
+    content: '## 八、用户确认记录（强制）\n\n| 确认时间 | 确认方式 | 确认范围（用例/预期/造数计划/写操作授权） | 用户调整与授权范围 |\n|----------|----------|------------------------------------------|--------------------|\n| 待补充（YYYY-MM-DD HH:mm） | AskUserQuestion | 待补充：TC-xxx / AC-xxx / D-xxx 造数计划 / 写操作授权 | 待补充 |\n',
+  },
+  {
+    keyword: '未覆盖',
+    content: '## 九、未覆盖/待确认项\n\n待补充：列出未覆盖项及原因；无则写「无」。\n',
+  },
+];
+if (args.fix || args.scaffold) {
+  const added = [];
+  const nl = /\r\n/.test(text) ? '\r\n' : '\n';
+  for (const s of SCAFFOLD_SECTIONS) {
+    if (s.skip) continue;
+    if (!findSection(s.keyword)) {
+      text = text.replace(/\s*$/, '') + nl + nl + s.content.replace(/\n/g, nl);
+      added.push(s.keyword);
+    }
+  }
+  if (added.length) {
+    fs.writeFileSync(file, text, 'utf8');
+    sections = parseSections(text);
+    warn(`[SCAFFOLD] 已自动补齐章节骨架: ${added.join('、')}（请填写其中待补充项后重新运行校验）`);
+  }
 }
 
 function splitRow(line) {
@@ -154,7 +212,11 @@ function isEmptyValue(v) {
 
 function hasPlaceholder(v) {
   const s = String(v || '').replace(/<br\s*\/?>/gi, '');
-  return /<[^>]*[\u4e00-\u9fa5A-Za-z0-9]/.test(s) || /待补充|待填写|TBD|TODO|同上|略/i.test(s);
+  const anglePlaceholder = /<[^>\n]{0,40}(?:待补充|待填写|待确认|待定|请填写|示例|xxx|TBD|TODO)[^>\n]{0,40}>/i.test(s);
+  const keywordPlaceholder = /待补充|待填写|\bTBD\b|\bTODO\b/i.test(s);
+  // 仅匹配作为独立词的「略/同上」，避免「省略」「策略」等词误报
+  const shorthandPlaceholder = /(?:^|[；;，,。\s：])(?:\*\*)?(?:略|同上)(?:\*\*)?(?=$|[；;，,。\s])/i.test(s);
+  return anglePlaceholder || keywordPlaceholder || shorthandPlaceholder;
 }
 
 const VAGUE_RE = /^(页面正常|页面正常显示|正常显示|正常|功能正常|功能可用|无异常|符合预期|工作正常|展示正常|正常加载|OK)$/;
@@ -170,13 +232,29 @@ const secConfirm = findSection('用户确认');
 const secWritePlan = findSection('写操作与数据恢复');
 const secUiPath = findSection('UI 页面入口');
 
+// 旧版格式：已有验收点/用例/数据三件套，但整体缺少新版三节（改动接口清单/覆盖自检/用户确认记录）
+const legacyDetected = !args.strict && !!(secAC && secTC && secData) && !secCoverage && !secConfirm && !secChanges;
+if (legacyDetected) {
+  warn('[LEGACY] 检测到旧版用例格式（缺少改动接口清单/覆盖自检/用户确认记录），缺节按 WARN 兼容；建议运行 --fix 补齐章节骨架或在下一轮补齐（--strict 可强制按 ERROR）');
+}
+
 if (!secAC) err('缺少章节「一、验收点矩阵」');
 if (!secTC) err('缺少章节「二、测试用例清单」');
-if (!secChanges) err('缺少章节「改动接口清单」（本地接口自测须按 git diff 逐个登记改动接口并关联 TC；确实无接口改动则写「无改动接口（原因：...）」）');
+if (!secChanges) {
+  if (uiMode) warn('UI 模式不要求章节「改动接口清单」（页面/UI 自测可不涉及接口改动）');
+  else if (legacyDetected) warn('[LEGACY] 缺少章节「改动接口清单」（旧版格式 WARN 兼容；--fix 可补骨架）');
+  else err('缺少章节「改动接口清单」（本地接口自测须按 git diff 逐个登记改动接口并关联 TC；确实无接口改动则写「无改动接口（原因：...）」；仅 dev UI 自测可用 --mode ui 跳过）');
+}
 if (!secData) err('缺少章节「三、测试数据来龙去脉与造数计划」');
-if (!secCoverage) err('缺少章节「四、覆盖自检」（六维度逐项说明覆盖或 N/A+原因）');
+if (!secCoverage) {
+  if (legacyDetected) warn('[LEGACY] 缺少章节「四、覆盖自检」（旧版格式 WARN 兼容；--fix 可补骨架）');
+  else err('缺少章节「四、覆盖自检」（六维度逐项说明覆盖或 N/A+原因）');
+}
 if (!secUncovered) err('缺少章节「未覆盖/待确认项」');
-if (!secConfirm) err('缺少章节「用户确认记录」（用例与造数计划必须经用户确认后执行）');
+if (!secConfirm) {
+  if (legacyDetected) warn('[LEGACY] 缺少章节「用户确认记录」（旧版格式 WARN 兼容；--fix 可补骨架）');
+  else err('缺少章节「用户确认记录」（用例与造数计划必须经用户确认后执行）');
+}
 
 // ---------- 2. AC / TC 双向追踪 ----------
 const acTable = parseFirstTable(secAC);
@@ -309,6 +387,7 @@ if (secChanges) {
 
 // ---------- 3. 测试数据计划 ----------
 const dataTable = parseFirstTable(secData);
+const legacyDataTable = legacyDetected && dataTable.header.length > 0 && !dataTable.header.some((h) => h.includes('基线'));
 const dataIds = new Set();
 const dataRows = [];
 for (const row of dataTable.rows) {
@@ -333,9 +412,15 @@ for (const row of dataTable.rows) {
     if (isEmptyValue(how)) err(`${id} 标记为写操作造数，但未写造数方法（步骤/接口/页面 + 入参 + 账号）`);
     if (!(hasPlaceholder(how) === false && !isEmptyValue(how))) err(`${id} 造数方法含占位符`);
     if (isEmptyValue(afterCheck)) err(`${id} 缺少「造数后校验」`);
-    if (isEmptyValue(baseline)) err(`${id} 为写操作造数，缺少「造数前基线（脱敏）」（用于恢复核对）`);
+    if (isEmptyValue(baseline)) {
+      if (legacyDataTable) warn(`[LEGACY] ${id} 旧版数据表缺「造数前基线（脱敏）」列（按 WARN 兼容；后续请使用最新模板列）`);
+      else err(`${id} 为写操作造数，缺少「造数前基线（脱敏）」（用于恢复核对）`);
+    }
     if (isEmptyValue(cleanup)) err(`${id} 为写操作造数，缺少「恢复/清理」方式`);
-    if (isEmptyValue(cleanupCheck)) err(`${id} 为写操作造数，缺少「清理后校验」`);
+    if (isEmptyValue(cleanupCheck)) {
+      if (legacyDataTable) warn(`[LEGACY] ${id} 旧版数据表缺「清理后校验」列（按 WARN 兼容；后续请使用最新模板列）`);
+      else err(`${id} 为写操作造数，缺少「清理后校验」`);
+    }
   }
 }
 
@@ -373,6 +458,13 @@ if (secCoverage) {
       err(`「覆盖自检」维度「${dim}」写 N/A/不适用 时必须写明原因`);
     }
     if (/待补|TBD|TODO/i.test(body)) err(`「覆盖自检」维度「${dim}」含待补充内容`);
+  }
+  // 资格/状态前提类用例提醒：不强制旧文件补行，但提示按 design.md《操作资格判定表》覆盖正反例
+  if (/可勾选|可提交|可操作|可编辑|可删除|可审核|可流转|仅[^。；\n]{0,24}可(?:操作|勾选|提交|编辑|删除|审核|流转|退款)/.test(text)) {
+    const hasQualRow = cov.rows.some((r) => /操作资格|状态前提|资格判定/.test(r.__cells.join(' ')));
+    if (!hasQualRow) {
+      warn('检测到操作资格/状态前提判定：建议在「覆盖自检」补充「操作资格/状态前提」维度，并按 design.md《操作资格判定表》覆盖各状态维度正例+反例（取消/未付款/关闭/过期/无权限等）');
+    }
   }
 }
 

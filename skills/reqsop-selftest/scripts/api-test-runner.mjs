@@ -48,8 +48,9 @@ import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
 import https from 'node:https';
+import { buildAdminTicket } from './lib/liveticket.mjs';
 
-const SENSITIVE_KEY = /^(authorization|cookie|set-cookie|token|.*token.*|password|passwd|pwd|secret|.*secret.*|accountid|encryptuserid|usercookienew|liveticket|phone|mobile|email)$/i;
+const SENSITIVE_KEY = /^(authorization|cookie|set-cookie|token|.*token.*|password|passwd|pwd|secret|.*secret.*|accountid|securityliveticket|encryptuserid|usercookienew|liveticket|phone|mobile|email)$/i;
 
 const BOOLEAN_OPTIONS = new Set(['help', 'allow-write', 'allow-non-test-host', 'no-setup', 'no-cleanup', 'cleanup-only']);
 const VALUE_OPTIONS = new Set([
@@ -529,19 +530,25 @@ function createTokenProvider(selftest, zbId) {
 
   async function fetchAdminToken() {
     const admin = auth.admin || {};
-    const accountId = admin.accountId;
-    if (!accountId || String(accountId).startsWith('<')) {
-      throw new Error('config 缺少 selftest.auth.admin.accountId');
+    let ticket;
+    try {
+      ticket = buildAdminTicket(admin);
+    } catch (e) {
+      throw new Error('生成 admin liveticket 失败: ' + e.message + '（请检查 selftest.auth.admin.accountId / securityLiveTicket）');
+    }
+    const credential = String(ticket.liveticket || '').trim();
+    if (!credential || credential.startsWith('<')) {
+      throw new Error('config 缺少 selftest.auth.admin.accountId（推荐填原始 accountId + securityLiveTicket 动态生成 liveticket；或兼容填静态 liveticket）');
     }
     const origin = String(admin.origin || selftest.webBaseUrl || 'https://live-dev.vzan.com').replace(/\/+$/, '');
     const tokenPath = admin.tokenPath || '/api/v1/login/get_token';
-    const payload = JSON.stringify({ accountId: String(accountId), liveId: Number(zbId) });
+    const payload = JSON.stringify({ accountId: credential, liveId: Number(zbId) });
     const headers = {
       'accept': 'application/json, text/plain, */*',
       'content-type': 'application/json;charset=UTF-8',
       'origin': origin,
       'referer': origin + '/',
-      'buid': String(accountId),
+      'buid': credential,
       'lid': String(zbId),
       'zbid': String(zbId),
       'content-length': Buffer.byteLength(payload),
@@ -747,9 +754,11 @@ function isTokenVerifyFailure(res) {
 async function runCase(caseDef, ctx) {
   const started = Date.now();
   const selftest = ctx.selftest;
+  let adminTicketValue = '';
+  try { adminTicketValue = buildAdminTicket((selftest.auth && selftest.auth.admin) || {}).liveticket || ''; } catch (e) { adminTicketValue = ''; }
   const vars = {
     zbId: ctx.zbId,
-    accountId: (selftest.auth && selftest.auth.admin && selftest.auth.admin.accountId) || '',
+    accountId: adminTicketValue || (selftest.auth && selftest.auth.admin && selftest.auth.admin.accountId) || '',
     encryptUserId: (selftest.auth && selftest.auth.h5 && selftest.auth.h5.encryptUserId) || '',
     h5PageUrl: (selftest.auth && selftest.auth.h5 && selftest.auth.h5.pageUrl) || '',
     runId: ctx.runId || '',

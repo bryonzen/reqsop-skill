@@ -1,0 +1,39 @@
+{
+  "description": "reqsop-selftest UI 浏览器形态汇总证据（一份替代逐条手写 TC-xxx-ui-evidence.json）：保存为 <需求目录>/test/<runId>/ui-summary.json；由 scripts/ui-playwright-runner.mjs 生成或手工汇总。不得写入 Cookie/Token/手机号明文。报告在证据列或执行说明引用 test/<runId>/ui-summary.json 后 check-evidence 会逐条校验 results。",
+  "kind": "ui-summary",
+  "runId": "<runId>",
+  "date": "YYYY-MM-DD",
+  "executionMode": "playwright-core|playwright-mcp",
+  "script": "test/ui/<spec>.mjs（MCP 手工执行时可为空）",
+  "environment": "<环境与测试直播间 zbId、脱敏账号说明>",
+  "total": 4,
+  "passed": 4,
+  "failed": 0,
+  "blocked": 0,
+  "notExecuted": 0,
+  "results": [
+    {
+      "id": "TC-001",
+      "type": "UI",
+      "name": "<用例标题>",
+      "passed": true,
+      "status": "通过",
+      "pageUrl": "https://wx-dev.vzan.com/live/page/violation/fillInTheInfo?zbid=792271987&type=0",
+      "checks": [
+        { "name": "空订单提交提示", "expected": "请选择订单", "actual": "请选择订单", "passed": true }
+      ],
+      "network": [
+        { "url": "https://live-gw-dev.vzan.com/generic/v1/...", "method": "POST", "httpStatus": 200, "code": 0, "keyFields": { "dataObj.id": 420 } }
+      ],
+      "consoleErrors": [],
+      "evidence": "test/<runId>/TC-001-ui-evidence.json",
+      "screenshots": ["test/<runId>/TC-001.png"],
+      "notes": "<可选项/待确认项；无则省略>"
+    }
+  ],
+  "evidenceReview": {
+    "reviewer": "独立Agent|单Agent自检",
+    "runId": "<runId>",
+    "notes": "已核对 P0 证据/截图与正反向断言；关键接口业务 code 已核对"
+  }
+}

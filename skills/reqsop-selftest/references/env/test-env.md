@@ -44,11 +44,11 @@ selftest:
     baseUrl: https://liveauth-dev.vzan.com
     admin:
       tokenPath: /api/v1/login/get_token
-      accountId: "<本地配置填写 accountId，敏感，禁止提交仓库>"
+      accountId: "<本地配置填写原始 accountId（UUID，与 UserCookieNew 同值）；兼容旧版 liveticket 快照>"
+      securityLiveTicket: "<本地配置填写 dev AES 密钥，敏感，禁止提交仓库>"
+      # 配置 securityLiveTicket 后动态生成 liveticket；未配置时 accountId 视为静态 liveticket（48h 过期）
       origin: https://live-dev.vzan.com
-      # dev 页面自动登录 Cookie（敏感，仅本地配置，禁止提交仓库/写报告）：
-      # liveticket=accountId；UserCookieNew=userCookieNew
-      userCookieNew: "<本地配置填写，敏感，禁止提交仓库>"
+      # dev 页面自动登录 Cookie：liveticket=<当前可用liveticket>；UserCookieNew=accountId（同值，无需额外配 userCookieNew）
     h5:
       tokenPath: /api/v1/login/get_wx_token
       origin: https://wx-dev.vzan.com
@@ -83,3 +83,30 @@ selftest:
 
 - 按 README「发版项目」/design「涉及项目」确认前端是否由独立子需求负责、是否在本次发版范围/已部署。
 - 若前端不在本次发版范围或尚未上线，UI 缺口/失败在报告中标注「阻塞/待前端上线」并注明前端子需求 ID，不当作本次后端代码缺陷。
+
+## 七、环境配置解析与预检（Step 0 配套）
+
+**config 解析顺序（命中即用）**：
+1. 环境变量 `REQSOP_CONFIG` 指定的路径；
+2. 套件 CLI 可用时 `reqsop config` 输出的路径；
+3. 从当前工作目录逐级向上查找 `.reqsop/reqsop-config.yaml`（越近优先级越高）：
+   - bash/zsh：`d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done`
+   - Windows PowerShell：`$d=(Get-Location).Path; while($true){$c=Join-Path $d ".reqsop\reqsop-config.yaml"; if(Test-Path $c){$c;break}; $p=Split-Path $d; if($p -eq $d){Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml";break}; $d=$p}`
+4. 兜底 `~/.reqsop/reqsop-config.yaml`；
+5. 仅以上均未命中时兼容旧路径：`<项目>/.codebuddy/reqsop/reqsop-config.yaml`、`reqsop/reqsop-config.yaml`、`~/.codebuddy/reqsop/reqsop-config.yaml`、`~/.claude/reqsop/reqsop-config.yaml`。**禁止用 Glob/Grep/find 递归搜索配置文件**。
+
+**预检脚本（执行前先跑，避免写完整用例后才发现登录/环境阻塞）**：
+
+```bash
+node scripts/preflight-dev.mjs [--mode dev|api|both] [--zb-id <id>] [--admin-url <url>] [--h5-url <url>] [--skip-admin] [--skip-h5] [--json]
+```
+
+- `--mode dev`（默认）：读 config → 生成 admin `liveticket`（配置了 `securityLiveTicket` 则动态生成，否则用静态 `accountId`）并 POST `get_token` 校验、POST `get_wx_token` 校验 `selftest.auth.h5.encryptUserId`，检查 `playwrightRunner` 是否可解析 playwright-core（缺失时自动 `npm install playwright-core` 到 `~/.reqsop/playwright`，仅 npm 包不下载浏览器；`--no-auto-install` 禁用），并 GET 管理台/H5 页面 URL 是否可达。
+- `--mode api`：额外/单独检查 `http://127.0.0.1:<selftest.localApiPort>`（默认 8080）是否监听。
+- `--mode both`：dev + api 全量。
+- 输出只含 `[OK]/[WARN]/[BLOCKED]/[SKIP]` 与中文提示，**不打印 accountId/token/userCookieNew**；存在阻塞项退出码 1。
+- 使用建议：在 Step 2 读文档/写 `test-cases.md` **之前**运行；管理台 `BLOCKED: 凭证已过期` 时：
+  - 旧版静态 `accountId` 快照（48h 过期）→ 请用户改为 `accountId`（原始 UUID）+ `securityLiveTicket`（dev 密钥，敏感仅本地配置），或重新复制当前登录态 liveticket；
+  - 已配置 `securityLiveTicket` 仍失败 → 请用户核对 `accountId`/`securityLiveTicket` 是否属于当前 dev 环境；或确认「本轮跳过管理台」。
+- 当前 `liveticket` 也可用 `node scripts/liveticket.mjs --json`（默认读 config）按 `setLoginCookie` 规则生成，用于浏览器 Cookie 注入或调试 get_token（敏感，禁止写入报告/证据）。
+

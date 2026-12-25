@@ -131,7 +131,6 @@ for (const line of markdown.split(/\r?\n/)) {
     const refMatch = /`(test\/[^`]+)`/.exec(c);
     if (refMatch) rowRefs.push(refMatch[1].trim());
   }
-  if (!rowRefs.length) continue;
   const resultCell = cells.find((c) => /^(通过|失败|阻塞|未执行|未验证)/.test(c.replace(/\*\*/g, '').trim())) || '';
   tableRowMap.set(idMatch[1], { resultText: resultCell.replace(/\*\*/g, '').trim(), refs: rowRefs });
 }
@@ -154,26 +153,65 @@ for (const ref of refs) {
     if (buf.length < 2 || buf[0] !== 0xff || buf[1] !== 0xd8) errors.push(`JPEG 文件头异常: ${ref}`);
   } else if (ext === '.json') {
     let json;
-    try { json = JSON.parse(buf.toString('utf8')); } catch (e) { errors.push(`JSON 解析失败: ${ref} (${e.message})`); json = null; }
-    if (json && typeof json === 'object' && !Array.isArray(json) && ('caseId' in json || 'runId' in json || 'passed' in json)) {
-      // runner 生成的证据 JSON：深度校验
+    try { json = JSON.parse(buf.toString('utf8').replace(/^\uFEFF/, '')); } catch (e) { errors.push(`JSON 解析失败: ${ref} (${e.message})`); json = null; }
+    if (json && typeof json === 'object' && !Array.isArray(json) && ('results' in json || 'cases' in json || 'caseId' in json || 'runId' in json || 'passed' in json)) {
+      const isUiEvidenceName = /ui-(?:evidence|summary)/i.test(path.basename(ref));
+      const isUiSummaryKind = String(json.kind || '').toLowerCase().includes('ui');
+      const looksLikeUiSummary = (Array.isArray(json.results) || Array.isArray(json.cases)) && (
+        isUiSummaryKind || isUiEvidenceName
+        || (Array.isArray(json.cases) && json.cases.some((c) => c && typeof c === 'object' && ('checks' in c || 'domAssertions' in c)))
+        || (Array.isArray(json.results) && json.results.some((c) => c && typeof c === 'object' && ('checks' in c || 'screenshots' in c)))
+      );
+      const looksLikeSingleEvidence = 'caseId' in json && ('passed' in json || 'runId' in json);
+      const looksLikeRunnerEvidence = 'runId' in json && 'passed' in json;
+      // 只对证据 JSON 深度校验，避免把 test/cases.json 等用例配置或 api-summary 轮次摘要误当 UI 汇总证据
+      if (!looksLikeUiSummary && !looksLikeSingleEvidence && !looksLikeRunnerEvidence && !('runId' in json)) {
+        // 非证据 JSON（如 cases.json）：不参与证据 runId/passed 校验
+      } else {
+      // runner / ui-summary / ui-evidence 生成的证据 JSON：深度校验
       const evRunId = json.runId === undefined || json.runId === null ? '' : String(json.runId);
       if (!evRunId) {
         errors.push(`证据缺少 runId: ${ref}`);
       } else if (expectRunIds.length && !expectRunIds.includes(evRunId) && !markdown.includes(evRunId)) {
         errors.push(`证据 runId 不在期望列表且未在报告正文注明: ${ref} (evidence.runId=${evRunId}, expect=${expectRunIds.join('|')})`);
       }
-      const baseName = path.basename(ref).replace(/\.json$/i, '');
-      if (json.caseId !== undefined && json.caseId !== null) {
-        const cid = String(json.caseId);
-        if (!baseName.startsWith(cid)) errors.push(`证据文件名与 caseId 不一致: ${ref} (caseId=${cid})`);
+      const checkEntryAgainstRow = (cid, entry, where) => {
         const row = tableRowMap.get(cid);
-        if (row && typeof json.passed === 'boolean') {
-          const isPassRow = /^通过/.test(row.resultText);
-          const isFailRow = /^(失败|阻塞)/.test(row.resultText);
-          if (isPassRow && json.passed === false) errors.push(`报告结论为通过但证据为失败: 用例 ${cid} (${ref})`);
-          if (isFailRow && json.passed === true) errors.push(`报告结论为${row.resultText}但证据为通过: 用例 ${cid} (${ref})`);
+        if (!row) {
+          errors.push(`${where} 用例 ${cid} 在报告结果表中不存在 (${ref})`);
+          return;
         }
+        if (typeof entry.passed === 'boolean') {
+          const isPassRow = /^通过/.test(row.resultText);
+          const isFailRow = /^(失败|阻塞|未执行|未验证)/.test(row.resultText);
+          if (isPassRow && entry.passed === false) errors.push(`报告结论为通过但证据为失败: 用例 ${cid} (${ref})`);
+          if (isFailRow && entry.passed === true) errors.push(`报告结论为${row.resultText}但证据为通过: 用例 ${cid} (${ref})`);
+        } else {
+          errors.push(`${where} 用例 ${cid} 缺少 passed 布尔值 (${ref})`);
+        }
+      };
+      // A) 汇总格式：ui-summary.json（results[]）或旧模板 ui-evidence.json（cases[]）
+      if (looksLikeUiSummary) {
+        const list = Array.isArray(json.results) ? json.results : json.cases;
+        if (!list.length) errors.push(`汇总证据 ${ref} 的 results/cases 为空数组`);
+        const seenIds = new Set();
+        for (const item of list) {
+          if (!item || typeof item !== 'object') { errors.push(`汇总证据 ${ref} 存在非对象条目`); continue; }
+          const cid = String(item.id || item.caseId || '').trim();
+          if (!cid) { errors.push(`汇总证据 ${ref} 存在缺少 id/caseId 的条目`); continue; }
+          if (seenIds.has(cid)) errors.push(`汇总证据 ${ref} 用例编号重复: ${cid}`);
+          seenIds.add(cid);
+          checkEntryAgainstRow(cid, item, '汇总证据');
+        }
+      } else {
+        // B) 单用例证据 JSON：caseId + passed
+        const baseName = path.basename(ref).replace(/\.json$/i, '');
+        if (json.caseId !== undefined && json.caseId !== null) {
+          const cid = String(json.caseId);
+          if (!baseName.startsWith(cid)) errors.push(`证据文件名与 caseId 不一致: ${ref} (caseId=${cid})`);
+          if (tableRowMap.has(cid)) checkEntryAgainstRow(cid, json, '单用例证据');
+        }
+      }
       }
     }
   }
