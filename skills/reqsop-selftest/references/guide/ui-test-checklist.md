@@ -65,7 +65,7 @@
 - **Vant 表单 testid 在外层**：`[data-testid="..."]` 可能是 `van-field` 外层 div，输入请定位后代 `textarea`/`input`（如 `[data-testid="xxx"] textarea`）。
 - **预填与前置校验**：H5 表单可能被 `getLastRecord` 预填姓名/手机号；重复投诉可能在订单弹窗确认时由 `topicHasCompaint` 前置拦弹（不一定到提交接口 `code=12`）。按实际页面行为记录观察，别误判缺陷。
 - **证据文件轻量**：多条 UI 用例优先汇总为一个 `test/<runId>/ui-summary.json`（格式见 `references/templates/ui-summary.template.json`；含 `runId`、`results[]` 及每条 `id/passed/status/checks/network/screenshots/evidence`），替代逐条手写 `TC-xxx-ui-evidence.json`；报告证据列或执行说明引用该文件后由 `scripts/check-evidence.mjs` 逐条校验 `runId/passed` 与报告结论一致。截图保存到工作区 `.playwright-mcp/` 后统一复制到 `test/<runId>/`，避免多次往返。
-- **有 `playwright-core` 时优先单脚本执行**：先检查可用性（如 `node -e "try{require.resolve('playwright-core');console.log('yes')}catch(e){console.log('no')}"`，或在项目下 `npm ls playwright-core`）。可用时按 `references/templates/ui-script-runner.template.md` 写一个脚本（一次跑完多条用例/断言，`recordCase` 汇总结果），运行：
+- **有 `playwright-core` 时优先单脚本执行**：先跑 `preflight-dev.mjs --mode dev`，`playwrightRunner` 为 `[OK]` 即用（runner 自动探测项目/全局/NODE_PATH/@playwright/cli 等位置，无需 cwd `require.resolve` 成功）。按 `references/templates/ui-script-runner.template.md` 写一个脚本（`ctx.auth.loginAdmin/loginH5` 注入登录态，`ctx.runCase` 隔离单用例失败并自动截图，`ctx.waitForApi/watchApi` 抓接口断言，`ctx.tableRows/getText/waitForText` 读 DOM），运行：
   ```bash
   node scripts/ui-playwright-runner.mjs --script <需求目录>/test/ui/<spec>.mjs \
     --out <需求目录>/test/<runId>/ui-summary.json --evidence-dir <需求目录>/test/<runId> \

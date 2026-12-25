@@ -94,7 +94,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 - 按 `references/guide/ui-test-checklist.md` 逐项检查；先看预检结果，再打开目标页面核对登录态（管理台：配置 `securityLiveTicket` 时先用 `node scripts/liveticket.mjs --json` 取当前 `liveticket`，再注入 `liveticket`+`UserCookieNew`；旧配置直接 `liveticket=accountId`；H5 用 `zbvz_userid` Cookie+localStorage，详见 `references/env/auth-and-token.md` §五、§八）。
 - 路径：打开 URL → 确认路由/标题 → 读取首屏/关键元素（可一次 `browser_evaluate` 批量取 testid/文本/disabled）→ 按用例点击/输入/切页 → 抓包核对关键接口业务 `code`/`dataObj`（`browser_network_request`，不只看 HTTP 200/文案）→ 关键稳定态截图存 `.playwright-mcp/` 后复制到 `test/<runId>/`。
 - 提速与易坑：
-  - **有 `playwright-core`/`playwright` 时优先单脚本执行**：先检查依赖（如 `node -e "try{require.resolve('playwright-core');console.log('yes')}catch(e){console.log('no')}"`）；可用则按 `references/templates/ui-script-runner.template.md` 写一个脚本一次跑完多条用例/断言，运行 `node scripts/ui-playwright-runner.mjs --script <spec> --out <需求目录>/test/<runId>/ui-summary.json --evidence-dir <需求目录>/test/<runId> --evidence-prefix test/<runId> --run-id <runId>`（退出码 3 = 依赖不可用，降级 MCP）。一次脚本执行替代数十次 MCP 往返。
+  - **优先单脚本执行**：先跑 `preflight-dev.mjs --mode dev` 看 `playwrightRunner` 是否为 `[OK]`（runner 会自动探测项目本地/全局/NODE_PATH/@playwright/cli 等位置的 playwright-core/playwright，不再要求 `require.resolve` 在 cwd 成功）；可用时按 `references/templates/ui-script-runner.template.md` 写一个脚本一次跑完多条用例/断言，运行 `node scripts/ui-playwright-runner.mjs --script <spec> --out <需求目录>/test/<runId>/ui-summary.json --evidence-dir <需求目录>/test/<runId> --evidence-prefix test/<runId> --run-id <runId>`（退出码 3 = 依赖不可用，降级 MCP）。一次脚本执行替代数十次 MCP 往返。脚本可直接用 `ctx.auth.loginAdmin()/loginH5()`、`ctx.runCase()`（失败隔离+异常自动截图）、`ctx.waitForApi()/watchApi()`、`ctx.tableRows()/getText()/waitForText()`。
   - 无依赖时用 Playwright MCP：交互优先正常点击/输入（`browser_click`/`browser_type`/`browser_fill_form`，明确 ref/稳定 selector）；大 snapshot 用 `browser_evaluate` 提取文本/数组做断言，不逐断言反复 snapshot。
   - **Toast 一律读 `.van-toast` DOM 文本**（`browser_evaluate`）写入证据，不逐 Toast 截图（停留短常截不到）；只截关键稳定态。
   - Vant 表单的 `data-testid` 常在外层 `div`，输入定位其后代 `textarea`/`input`；H5 表单可能被 `getLastRecord` 预填姓名/电话；重复投诉可能在前端订单弹窗确认时前置拦弹（`topicHasCompaint`），按实际行为记录。
@@ -116,7 +116,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 
 - 按 `references/templates/test-report-template.md` 写 `<需求目录>/test-report.md`（测试概览/用例结果与验收点覆盖/缺陷清单/回归记录/测试数据与恢复/用户补充）；首次同时把 `test-cases.md`、`test-report.md` 加入 README 文档索引（保留用户已有内容）。
 - 回归：用例证据列更新为最新 `test/<runId>/...`（历史证据保留）；本轮回归记录**倒序插入最前**；测试概览更新为最新轮次/日期/统计/结论；完整保留「用户补充」与既有排版。
-- **自动回填（减少手改 Edit）**：`node scripts/report-backfill.mjs --summary <test/<runId>/ui-summary.json 或 api-summary.json> --report <test-report.md> --test-cases <test-cases.md> [--state <state.md>] [--update-result] [--round <N>] [--evidence-prefix test/<runId>] [--dry-run]`：自动更新概览统计（按回填后的报告结果表统计）、结果表证据/结果列并追加缺失用例行、倒序插入/替换本轮回归记录、更新 `state.md`（最后更新/阶段轮次/未关闭项测试结果；存在或 `--state` 指定）。先 `--dry-run` 预览再执行，提交前复跑 `check-testcases.mjs` 与 `check-evidence.mjs`；用户补充/排版保持完整。
+- **自动回填（减少手改 Edit）**：`node scripts/report-backfill.mjs --summary <test/<runId>/ui-summary.json 或 api-summary.json> --report <test-report.md> --test-cases <test-cases.md> [--state <state.md>] [--update-result] [--round <N>] [--evidence-prefix test/<runId>] [--dry-run]`：自动更新概览统计（按回填后的报告结果表统计）、结果表证据/结果列并追加缺失用例行、倒序插入/替换本轮回归记录（已有更详细同轮记录会保留，`--force-round-record` 强制覆盖）、更新 `state.md`（最后更新/阶段轮次/未关闭项测试结果；存在或 `--state` 指定）。批量写缺陷/任务同样用它：`--defects <defects.json>` 批量新增/更新缺陷块并按缺陷清单自动重算「缺陷级别」汇总表；`--task-spec <task.json> --tasks <tasks.md>` 幂等回写任务索引行与任务子文件 `- [ ] <id> 【测试修复|T-xxx】...`（保留已勾选状态）。JSON 结构见 `references/README.md` 脚本说明；只改缺陷/任务时用 `--skip-round-record` 避免动回归记录。先 `--dry-run` 预览再执行，提交前复跑 `check-testcases.mjs` 与 `check-evidence.mjs`；用户补充/排版保持完整。
 - 需求自测新增/更新当天记忆 `memory/YYYY-MM-DD-<branch.author>.md`（只写可复用环境/定位/踩坑/约定，不写用例流水；敏感凭证只写获取方式）。
 - **收尾同步**：覆盖更新 `<需求目录>/state.md` 交接卡（≤80 行），连同 `test-cases.md`、`test-report.md`、`README.md`、`test/`、`memory/` 一并 commit + push（仅 `git add <需求目录>/...`，不 STAGE 其他改动；`git pull --rebase --autostash origin <baseBranch>` 冲突时停下问用户）：
   ```bash
@@ -130,7 +130,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 
 - 先向用户汇报概览（总数/通过/失败/阻塞/未执行、缺陷分级、遗留数据），再用 `AskUserQuestion` 让用户定案缺陷：`待确认 → 采纳（待修复）/ 忽略（留理由，跨轮粘性）/ 已修复`。用户也可直接改 `test-report.md` 缺陷状态后说「继续」。
 - 分级：🔴 阻断（功能错误/需求未实现/数据不一致/核心流程不可用）/ 🟡 严重（边界、权限、幂等、性能、异常提示）/ 🟢 建议（文案/交互/优化）/ ⚠️ 环境或预期待确认（非代码缺陷）。
-- 采纳后回写：设计级改动先按 reqsop-design 更新 design.md 对应小节（注明来源 T-xx）；其余在对应 tasks 组子文件插入修复任务（沿用点号扩展序号，格式 `- [ ] 2.1.1.1 【测试修复|T-001】<描述>`）；commit `docs: <需求名>-测试修复设计回写（T-001…）`。然后提示用 `rpx:apply` 执行修复。
+- 采纳后回写：设计级改动先按 reqsop-design 更新 design.md 对应小节（注明来源 T-xx）；其余在对应 tasks 组子文件插入修复任务（沿用点号扩展序号，格式 `- [ ] 2.1.1.1 【测试修复|T-001】<描述>`），可用 `report-backfill.mjs --task-spec <task.json> --tasks <tasks.md>` 一次回写；commit `docs: <需求名>-测试修复设计回写（T-001…）`。然后提示用 `rpx:apply` 执行修复。
 - 每个采纳缺陷关联/新增永久回归 `TC-xxx` 并保持红→绿证据：修复前至少有一次 FAIL 记录（断言/响应/截图），修复后 `--only <ids>` 回归 PASS；禁止放宽/删除断言或未复现就标已修复。修复尝试 >3 轮仍失败停止并交用户决策；flake 用例注明并按 `references/templates/flaky-ledger.template.json` 登记。
 
 ## Step 7：回归模式（续测）

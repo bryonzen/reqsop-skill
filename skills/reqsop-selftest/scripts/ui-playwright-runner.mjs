@@ -2,7 +2,8 @@
 /**
  * reqsop-selftest UI 脚本执行器（可选 playwright-core，一次脚本完成多条 UI 用例）
  *
- * 当环境可解析到 playwright-core / playwright（本地项目 node_modules、NODE_PATH 等）时，
+ * 当环境可解析到 playwright-core / playwright（项目 node_modules、全局安装、NODE_PATH、
+ * @playwright/cli 等嵌套目录，自动探测见 scripts/lib/playwright-detect.mjs）时，
  * 用一次性 Node 脚本执行多条 UI 用例，避免 Playwright MCP 每步一次往返；结果写为
  * <out>/ui-summary.json（results 数组），可直接交给 scripts/report-backfill.mjs 回填报告。
  *
@@ -15,7 +16,10 @@
  * 脚本约定（CommonJS 或 ESM 均可，推荐 ESM）：
  *   export default async function run(ctx) { ... }
  *   ctx = { page, context, browser, config, runId, date, zbId, baseUrls, evidenceDir,
- *           recordCase(entry), check(name, expected, actual, passed), screenshot(target, filename), log }
+ *           auth: { loginAdmin(opts), loginH5(account, opts), h5Accounts() },
+ *           recordCase(entry), runCase(meta, fn), check(name, expected, actual, passed),
+ *           screenshot(target, filename), getText(target, timeout), waitForText(target, expected, timeout),
+ *           tableRows(target), waitForApi(matcher, action, opts), watchApi(matcher, opts), locator(target), log }
  *
  * 退出码：0=执行完成并写出 summary；1=参数/脚本执行错误；3=未找到 playwright-core/playwright（请降级 Playwright MCP）
  * 输出只包含状态，不打印 token/Cookie/accountId 明文。
@@ -23,8 +27,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { loadPlaywright, findChromeExecutable } from './lib/playwright-detect.mjs';
+import { buildAdminTicket } from './lib/liveticket.mjs';
 
 const BOOLEAN_OPTIONS = new Set(['help', 'json', 'headed', 'fail-on-fail']);
 const VALUE_OPTIONS = new Set(['script', 'out', 'evidence-dir', 'evidence-prefix', 'run-id', 'config', 'zb-id', 'project', 'cdp', 'executable-path', 'timeout']);
@@ -70,7 +75,7 @@ function usage() {
   --run-id <id>          runId（默认当前时间 YYYYMMDD-HHmmss）
   --config <file>        reqsop-config.yaml（传给脚本 ctx.config）
   --zb-id <id>           测试直播间 ID（默认 config selftest.zbId 或 792271987）
-  --project <dir>        解析 playwright-core 的项目目录（默认 cwd）
+  --project <dir>        优先解析 playwright-core 的项目目录（默认 cwd；同时自动探测全局安装/NODE_PATH/@playwright/cli 等）
   --cdp <url>            连接已有 Chrome CDP（如 http://127.0.0.1:9222），与 launch 二选一
   --executable-path <p>  本机 Chrome 可执行文件（launch 模式；也读 CHROME_PATH）
   --headed               有头启动（launch 模式）
@@ -116,44 +121,12 @@ const evidenceDir = args['evidence-dir'] && args['evidence-dir'] !== true ? path
 fs.mkdirSync(evidenceDir, { recursive: true });
 
 // ---------- 可选依赖 playwright-core ----------
-function loadPlaywright(projectDir) {
-  const candidates = Array.from(new Set([projectDir, process.cwd(), path.dirname(scriptPath)].filter(Boolean)));
-  for (const dir of candidates) {
-    try {
-      const req = createRequire(path.join(dir, 'package.json'));
-      for (const modName of ['playwright-core', 'playwright']) {
-        try {
-          const mod = req(modName);
-          if (mod && (mod.chromium || mod.chrome)) return { mod, from: dir, modName };
-        } catch (e) { /* try next */ }
-      }
-    } catch (e) { /* invalid dir */ }
-  }
-  return null;
-}
 const projectDir = args.project && args.project !== true ? path.resolve(String(args.project)) : process.cwd();
-const loaded = loadPlaywright(projectDir);
+const loaded = loadPlaywright({ projectDir, scriptDir: path.dirname(scriptPath) });
 if (!loaded) {
-  console.error('[WARN] 未解析到 playwright-core/playwright（可 npm i -D playwright-core 或在 --project 指定已安装项目；也可设置 NODE_PATH）');
+  console.error('[WARN] 未解析到 playwright-core/playwright（已探测项目/node全局/NODE_PATH/@playwright/cli 等位置；可 npm i playwright-core 或设置 --project/NODE_PATH）');
   console.error('提示: 降级使用 Playwright MCP 执行，并按 ui-summary.template.json 汇总 test/<runId>/ui-summary.json');
   process.exit(3);
-}
-
-function findChromeExecutable() {
-  if (args['executable-path'] && args['executable-path'] !== true) return path.resolve(String(args['executable-path']));
-  const envPath = process.env.CHROME_PATH || process.env.PW_CHROME_PATH || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
-  if (envPath && fs.existsSync(envPath)) return envPath;
-  const candidates = [];
-  if (process.platform === 'win32') {
-    candidates.push('C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe');
-    if (process.env.LOCALAPPDATA) candidates.push(path.join(process.env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe'));
-    if (process.env.LOCALAPPDATA) candidates.push(path.join(process.env.LOCALAPPDATA, 'Chromium/Application/chrome.exe'));
-  } else if (process.platform === 'darwin') {
-    candidates.push('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium');
-  } else {
-    candidates.push('/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser');
-  }
-  return candidates.find((p) => fs.existsSync(p)) || '';
 }
 
 // ---------- 配置（简版 YAML 映射解析，只传脚本用） ----------
@@ -167,20 +140,57 @@ function parseScalar(raw) {
 }
 function parseLiteYaml(text) {
   const root = {};
-  const stack = [{ indent: -1, obj: root }];
+  const stack = [{ indent: -1, obj: root, key: null, parent: null }];
   for (const raw of String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/)) {
     if (!raw.trim() || raw.trim().startsWith('#')) continue;
     const indent = raw.match(/^ */)[0].length;
     const line = raw.slice(indent);
-    if (line.startsWith('- ')) continue;
+    if (line.startsWith('- ') || line === '-') {
+      while (stack.length > 1 && indent <= stack[stack.length - 1].indent) stack.pop();
+      let frame = stack[stack.length - 1];
+      if (!Array.isArray(frame.obj)) {
+        const arr = [];
+        if (frame.parent && frame.key !== null) frame.parent[frame.key] = arr;
+        else if (frame.obj && typeof frame.obj === 'object') {
+          // 根层列表不支持，跳过
+          continue;
+        }
+        frame.obj = arr;
+      }
+      const rest = line === '-' ? '' : line.slice(2).trim();
+      if (!rest) {
+        const item = {};
+        frame.obj.push(item);
+        stack.push({ indent, obj: item, key: null, parent: null });
+        continue;
+      }
+      const itemMatch = !/^https?:\/\//i.test(rest) && rest.match(/^([^:#][^:]*):(?:\s*(.*))?$/);
+      if (itemMatch) {
+        const item = {};
+        const key = itemMatch[1].trim();
+        const val = (itemMatch[2] || '').trim();
+        item[key] = val === '' ? {} : parseScalar(/^["']/.test(val) ? val : val.replace(/\s+#.*$/, ''));
+        frame.obj.push(item);
+        stack.push({ indent, obj: item, key: null, parent: null });
+      } else {
+        frame.obj.push(parseScalar(/^["']/.test(rest) ? rest : rest.replace(/\s+#.*$/, '')));
+      }
+      continue;
+    }
     const m = line.match(/^([^:#][^:]*):(?:\s*(.*))?$/);
     if (!m) continue;
     const key = m[1].trim();
     const val = (m[2] || '').trim();
     while (stack.length > 1 && indent <= stack[stack.length - 1].indent) stack.pop();
-    const parent = stack[stack.length - 1];
-    if (val === '') { parent.obj[key] = {}; stack.push({ indent, obj: parent.obj[key] }); }
-    else parent.obj[key] = parseScalar(/^["']/.test(val) ? val : val.replace(/\s+#.*$/, ''));
+    const frame = stack[stack.length - 1];
+    if (Array.isArray(frame.obj)) continue;
+    if (val === '') {
+      const child = {};
+      frame.obj[key] = child;
+      stack.push({ indent, obj: child, key, parent: frame.obj });
+    } else {
+      frame.obj[key] = parseScalar(/^["']/.test(val) ? val : val.replace(/\s+#.*$/, ''));
+    }
   }
   return root;
 }
@@ -243,7 +253,7 @@ try {
   if (args.cdp && args.cdp !== true) {
     browser = await chromium.connectOverCDP(String(args.cdp));
   } else {
-    const executablePath = findChromeExecutable();
+    const executablePath = findChromeExecutable(args['executable-path'] && args['executable-path'] !== true ? String(args['executable-path']) : '');
     if (!executablePath) throw new Error('未找到本机 Chrome/Chromium，可用 --executable-path 或 CHROME_PATH 指定，或改用 --cdp');
     browser = await chromium.launch({ headless: !args.headed, executablePath });
   }
@@ -253,12 +263,179 @@ try {
   page.setDefaultTimeout(timeoutMs);
   page.setDefaultNavigationTimeout(timeoutMs);
 
+  const selftestCfg = (config && config.selftest && typeof config.selftest === 'object') ? config.selftest : {};
+  const authCfg = (selftestCfg.auth && typeof selftestCfg.auth === 'object') ? selftestCfg.auth : {};
+  const adminCfg = (authCfg.admin && typeof authCfg.admin === 'object') ? authCfg.admin : {};
+  const h5Cfg = (authCfg.h5 && typeof authCfg.h5 === 'object') ? authCfg.h5 : {};
+
+  function joinUrl(base, suffix) {
+    if (!base) return '';
+    if (!suffix) return base;
+    if (/^https?:\/\//i.test(suffix)) return suffix;
+    return String(base).replace(/\/+$/, '') + '/' + String(suffix).replace(/^\/+/, '');
+  }
+  function sameHost(a, b) {
+    try { return new URL(a).host === new URL(b).host; } catch (e) { return false; }
+  }
+
+  async function loginAdmin(opts = {}) {
+    const webBase = selftestCfg.webBaseUrl || '';
+    const targetUrl = opts.url || (webBase && sameHost(page.url(), webBase) && !/#\/login(\?|$)/.test(page.url())
+      ? page.url()
+      : joinUrl(webBase, selftestCfg.adminEntry || ''));
+    if (!targetUrl) throw new Error('loginAdmin 需要 opts.url 或 config selftest.webBaseUrl');
+    const ticket = buildAdminTicket(adminCfg, Date.now());
+    const credential = String(ticket.liveticket || '').trim();
+    if (!credential) throw new Error('loginAdmin 无法生成 liveticket：请在 config 配置 selftest.auth.admin.accountId（推荐同时配置 securityLiveTicket）');
+    const u = new URL(targetUrl);
+    await context.addCookies([
+      { name: 'liveticket', value: credential, domain: u.hostname, path: '/' },
+      { name: 'UserCookieNew', value: ticket.userCookieNew || ticket.accountId || credential, domain: u.hostname, path: '/' },
+    ]);
+    await page.goto(targetUrl, { waitUntil: 'domcontentloaded' });
+    // 整页 reload 让前端模块重新捕获 buid（仅 hash 跳转可能拿到 old/undefined buid）
+    await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+    if (/#\/login(\?|$)/.test(page.url())) {
+      throw new Error('管理台自动登录失败：仍停留在 #/login（请先运行 scripts/preflight-dev.mjs 或检查 config selftest.auth.admin）');
+    }
+    return { ok: true, dynamic: !!ticket.dynamic, url: page.url() };
+  }
+
+  function h5Accounts() {
+    return (Array.isArray(h5Cfg.accounts) ? h5Cfg.accounts : [])
+      .filter((a) => a && typeof a === 'object')
+      .map((a) => ({ name: a.name, role: a.role, userId: a.userId }));
+  }
+
+  async function loginH5(account, opts = {}) {
+    let chosen = account && typeof account === 'object' ? account : null;
+    let meta = null;
+    let encryptUserId = '';
+    if (chosen) {
+      encryptUserId = String(chosen.encryptUserId || '').trim();
+      meta = chosen;
+    } else if (account) {
+      const key = String(account);
+      const accounts = Array.isArray(h5Cfg.accounts) ? h5Cfg.accounts : [];
+      const found = accounts.find((a) => a && typeof a === 'object'
+        && (String(a.name) === key || String(a.userId) === key || String(a.encryptUserId) === key));
+      if (found) { meta = found; encryptUserId = String(found.encryptUserId || '').trim(); }
+      else encryptUserId = key;
+    } else {
+      encryptUserId = String(h5Cfg.encryptUserId || '').trim();
+    }
+    if (!encryptUserId) throw new Error('loginH5 缺少 encryptUserId（config selftest.auth.h5.encryptUserId/accounts 或传账号名）');
+    const h5Base = selftestCfg.h5BaseUrl || h5Cfg.origin || '';
+    const bootUrl = h5Base || (opts.url ? new URL(opts.url).origin + '/' : '');
+    if (!bootUrl) throw new Error('loginH5 需要 config selftest.h5BaseUrl 或 opts.url');
+    if (!sameHost(page.url(), bootUrl)) await page.goto(bootUrl, { waitUntil: 'domcontentloaded' });
+    let host = '';
+    try { host = new URL(bootUrl).hostname; } catch (e) { /* ignore */ }
+    if (host) await context.addCookies([{ name: 'zbvz_userid', value: encryptUserId, domain: host, path: '/' }]);
+    await page.evaluate((v) => {
+      try { document.cookie = 'zbvz_userid=' + v + ';path=/'; } catch (e) { /* ignore */ }
+      try { localStorage.setItem('zbvz_userid', v); localStorage.removeItem('Authorization'); } catch (e) { /* ignore */ }
+      try { sessionStorage.removeItem('myUserInfo'); } catch (e) { /* ignore */ }
+    }, encryptUserId);
+    const targetUrl = opts.url || page.url();
+    await page.goto(targetUrl, { waitUntil: 'domcontentloaded' });
+    return { ok: true, account: meta ? (meta.name || 'custom') : 'custom', userId: meta ? meta.userId : undefined, url: page.url() };
+  }
+
+  // ---------- 常用 DOM / 接口 / 用例辅助 ----------
+  const loc = (target) => (typeof target === 'string' ? page.locator(target) : target);
+  async function getText(target, timeout = 3000) {
+    const l = loc(target).first();
+    const t = await l.innerText({ timeout }).catch(() => null);
+    if (t !== null) return String(t).trim();
+    const c = await l.textContent({ timeout }).catch(() => '');
+    return String(c || '').trim();
+  }
+  async function waitForText(target, expected, timeout = timeoutMs) {
+    const l = loc(target);
+    const deadline = Date.now() + timeout;
+    let actual = '';
+    while (Date.now() <= deadline) {
+      actual = await getText(l, 500).catch(() => '');
+      const ok = expected instanceof RegExp ? expected.test(actual) : String(actual).includes(String(expected));
+      if (ok) return { ok: true, actual };
+      await page.waitForTimeout(200);
+    }
+    return { ok: false, actual };
+  }
+  async function tableRows(target) {
+    const l = loc(target).first();
+    return await l.evaluate((el) => Array.from(el.querySelectorAll('tr'))
+      .map((tr) => Array.from(tr.querySelectorAll('th,td')).map((td) => (td.innerText || '').trim())));
+  }
+  function matchUrl(url, matcher) {
+    if (typeof matcher === 'function') return !!matcher(url);
+    if (matcher instanceof RegExp) return matcher.test(url);
+    return String(url).includes(String(matcher));
+  }
+  async function waitForApi(matcher, action, opts = {}) {
+    const timeout = Number(opts.timeout) > 0 ? Number(opts.timeout) : timeoutMs;
+    const respPromise = page.waitForResponse((r) => matchUrl(r.url(), matcher)
+      && (!opts.method || r.request().method() === String(opts.method).toUpperCase()), { timeout });
+    const [resp] = await Promise.all([respPromise, typeof action === 'function' ? action() : Promise.resolve(action)]);
+    let json = null;
+    try { json = await resp.json(); } catch (e) { /* ignore non-json */ }
+    return { url: resp.url(), method: resp.request().method(), httpStatus: resp.status(), code: json ? json.code : undefined, json };
+  }
+  function watchApi(matcher, opts = {}) {
+    const items = [];
+    const handler = async (resp) => {
+      try {
+        if (!matchUrl(resp.url(), matcher)) return;
+        if (opts.method && resp.request().method() !== String(opts.method).toUpperCase()) return;
+        let json = null;
+        try { json = await resp.json(); } catch (e) { /* ignore */ }
+        items.push({ url: resp.url(), method: resp.request().method(), httpStatus: resp.status(), code: json ? json.code : undefined, json });
+      } catch (e) { /* ignore */ }
+    };
+    page.on('response', handler);
+    return { items, stop: () => page.off('response', handler) };
+  }
+  async function runCase(meta, fn) {
+    const info = (meta && typeof meta === 'object') ? { ...meta } : { id: String(meta) };
+    const { screenshotOnFail, ...metaRest } = info;
+    const id = String(metaRest.id || metaRest.caseId || '');
+    try {
+      if (!id) throw new Error('runCase 缺少 id');
+      const data = (await fn({ page, context, check, screenshot, getText, waitForText, tableRows, waitForApi, watchApi })) || {};
+      const entry = { type: 'UI', ...metaRest, ...data };
+      if (!entry.pageUrl) entry.pageUrl = page.url();
+      if (!Array.isArray(entry.checks)) entry.checks = [];
+      if (entry.passed === undefined) {
+        entry.passed = entry.status ? /通过/.test(String(entry.status)) : entry.checks.every((c) => !c || c.passed !== false);
+      }
+      if (!entry.status) entry.status = entry.blocked ? '阻塞' : (entry.passed ? '通过' : '失败');
+      return recordCase(entry);
+    } catch (e) {
+      const shots = [];
+      if (screenshotOnFail !== false) {
+        try { shots.push(await screenshot(page, `${id}-error.png`)); } catch (err) { /* ignore */ }
+      }
+      return recordCase({
+        type: 'UI',
+        ...metaRest,
+        pageUrl: metaRest.pageUrl || page.url(),
+        checks: [],
+        passed: false,
+        status: '失败',
+        screenshots: shots,
+        notes: `脚本异常: ${String(e && e.message ? e.message : e)}`.slice(0, 500),
+      });
+    }
+  }
+
   const mod = await import(pathToFileURL(scriptPath).href);
   const runFn = mod.default || mod.run;
   if (typeof runFn !== 'function') throw new Error('脚本必须 export default async function run(ctx)');
   const ctx = {
     page, context, browser, config, runId, date: dateStr, zbId, baseUrls, evidenceDir,
-    recordCase, check, screenshot,
+    auth: { loginAdmin, loginH5, h5Accounts },
+    recordCase, runCase, check, screenshot, getText, waitForText, tableRows, waitForApi, watchApi, locator: loc,
     log: (...a) => console.log('[script]', ...a),
   };
   const returned = await runFn(ctx);

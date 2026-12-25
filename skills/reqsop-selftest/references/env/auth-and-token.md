@@ -89,6 +89,7 @@ curl -sS -X POST "${AUTH_BASE}/api/v1/login/get_wx_token" \
 
 ## 五、浏览器自动登录与登录态注入
 
+- **脚本 runner 快捷方式**：用 `scripts/ui-playwright-runner.mjs` 时直接调用 `await ctx.auth.loginAdmin()`（动态/静态 liveticket 注入 + 整页 reload + 登录页校验）或 `await ctx.auth.loginH5('伟军', { url })`（按 config 账号名/userId/encryptUserId 写 `zbvz_userid` Cookie+localStorage 并清旧 Authorization）；返回值脱敏，不打印凭据。Playwright MCP 方式仍按下方步骤手动注入。
 - **dev 页面自动登录 Cookie（优先）**：打开 dev 页面后用 `browser_evaluate` 注入 config `selftest.auth.admin` 对应的登录 Cookie：
   - 若配置了 `securityLiveTicket`：先用 `node scripts/liveticket.mjs --json` 生成**当前** `liveticket`（`json.liveticket`）与 `userCookieNew`（`json.userCookieNew`，默认等于 `accountId`）；
   - `document.cookie = 'liveticket=' + liveticket + ';path=/;'`

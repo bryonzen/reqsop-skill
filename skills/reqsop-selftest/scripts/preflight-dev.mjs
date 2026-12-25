@@ -22,7 +22,9 @@ import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
 import https from 'node:https';
+import { fileURLToPath } from 'node:url';
 import { buildAdminTicket } from './lib/liveticket.mjs';
+import { loadPlaywright, findChromeExecutable } from './lib/playwright-detect.mjs';
 
 const BOOLEAN_OPTIONS = new Set(['help', 'json', 'skip-admin', 'skip-h5']);
 const VALUE_OPTIONS = new Set(['mode', 'config', 'zb-id', 'admin-url', 'h5-url', 'timeout']);
@@ -230,6 +232,23 @@ if (config) {
   }
 }
 
+function checkPlaywrightRunner() {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const loaded = loadPlaywright({ projectDir: process.cwd(), scriptDir: here });
+  if (!loaded) {
+    addCheck('playwrightRunner', 'warn', '未解析到 playwright-core/playwright，UI 自测将降级 Playwright MCP（工具往返多、耗时长）',
+      '可全局安装 playwright-core（如 `npm i -g playwright-core`）或设置 NODE_PATH/--project；runner 会自动探测 node 全局目录与 @playwright/cli 等嵌套位置');
+    return;
+  }
+  const chrome = findChromeExecutable();
+  if (!chrome) {
+    addCheck('playwrightRunner', 'warn', `ui-playwright-runner 可用（${loaded.modName}），但未找到本机 Chrome/Chromium`,
+      '用 --executable-path / CHROME_PATH 指定浏览器，或用 --cdp 连接已启动的调试 Chrome');
+  } else {
+    addCheck('playwrightRunner', 'ok', `ui-playwright-runner 可用：${loaded.modName}（${loaded.from}）；本机 Chrome 已找到（UI 自测优先单脚本执行）`);
+  }
+}
+
 async function checkAdminToken() {
   if (skipAdmin) { addCheck('adminToken', 'skip', '已按 --skip-admin 跳过'); return; }
   if (!config) { addCheck('adminToken', 'blocked', '无配置，无法检查 admin token'); return; }
@@ -358,6 +377,7 @@ async function checkLocalApi() {
 }
 
 if (wantDev) {
+  checkPlaywrightRunner();
   await checkAdminToken();
   await checkH5Token();
   if (!skipAdmin) {

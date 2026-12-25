@@ -4,8 +4,10 @@
  * 读取 api-summary.json 或 ui-summary.json，自动回填：
  *   - test-report.md 用例结果表「证据」列（支持多证据路径）与可选「结果」列；缺失的用例行按 test-cases.md 自动追加
  *   - test-report.md 概览「统计项/数量」表（优先按回填后的报告结果表统计，兼容两种形态）
- *   - test-report.md 回归记录（自动推断或使用 --round，倒序插入/替换本轮 `### 第 N 轮` 记录块）
+ *   - test-report.md 缺陷清单：--defects 批量新增/更新缺陷块，并自动重算「缺陷级别」汇总表
+ *   - test-report.md 回归记录（自动推断或使用 --round，倒序插入/替换本轮 `### 第 N 轮` 记录块；已有更详细的同轮记录不覆盖）
  *   - test-cases.md 用例表「证据规划」列（可选）
+ *   - tasks.md 索引表与任务子文件：--task-spec 批量写入/更新任务分组与 `- [ ] <id> 【测试修复|T-xxx】...` 条目
  *   - state.md 交接卡（存在或 --state 指定时：最后更新/阶段轮次/未关闭项测试结果）
  *   - --snippet 在 stdout 输出回归记录 Markdown 草稿；--dry-run 只预览不写文件
  * 不修改「用户补充」等用户维护章节。
@@ -13,16 +15,17 @@
  * 用法：
  *   node scripts/report-backfill.mjs --summary <api-summary.json|ui-summary.json> [--report <test-report.md>]
  *     [--test-cases <test-cases.md>] [--state <state.md>] [--evidence-prefix <test/<runId>/>]
+ *     [--defects <defects.json>] [--task-spec <task.json> --tasks <tasks.md>]
  *     [--update-result] [--round <N>] [--date <YYYY-MM-DD>] [--skip-round-record] [--skip-state]
- *     [--snippet] [--dry-run] [--json]
+ *     [--force-round-record] [--snippet] [--dry-run] [--json]
  *
  * 参数名支持 kebab-case 与 camelCase；未知参数或缺少取值直接报错退出（退出码 1）。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
-const BOOLEAN_OPTIONS = new Set(['help', 'update-result', 'snippet', 'dry-run', 'json', 'skip-round-record', 'skip-state']);
-const VALUE_OPTIONS = new Set(['summary', 'report', 'test-cases', 'state', 'evidence-prefix', 'round', 'date']);
+const BOOLEAN_OPTIONS = new Set(['help', 'update-result', 'snippet', 'dry-run', 'json', 'skip-round-record', 'skip-state', 'force-round-record']);
+const VALUE_OPTIONS = new Set(['summary', 'report', 'test-cases', 'state', 'evidence-prefix', 'round', 'date', 'defects', 'task-spec', 'tasks']);
 
 function normalizeOptionKey(rawKey) {
   return String(rawKey).replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
@@ -61,14 +64,17 @@ function usage() {
 用法:
   node scripts/report-backfill.mjs --summary <api-summary.json|ui-summary.json> [--report <test-report.md>]
     [--test-cases <test-cases.md>] [--state <state.md>] [--evidence-prefix <test/<runId>/>]
+    [--defects <defects.json>] [--task-spec <task.json> --tasks <tasks.md>]
     [--update-result] [--round <N>] [--date <YYYY-MM-DD>] [--skip-round-record] [--skip-state]
-    [--snippet] [--dry-run] [--json]
+    [--force-round-record] [--snippet] [--dry-run] [--json]
 
 回填内容:
   - test-report.md 用例结果表：证据列（支持多证据）/ 结果列（--update-result），缺失行按 test-cases.md 自动追加
   - test-report.md 概览统计表：按更新后的报告结果表自动统计（无报告时用 summary counts）
-  - test-report.md 回归记录：本轮自动推断（或 --round）倒序插入/替换「第 N 轮」记录块（--skip-round-record 跳过）
+  - test-report.md 缺陷清单：--defects 批量 upsert 缺陷块并按缺陷块自动重算「缺陷级别」汇总表
+  - test-report.md 回归记录：本轮自动推断（或 --round）倒序插入/替换「第 N 轮」记录块（已有更详细同轮记录保留，--force-round-record 强制覆盖；--skip-round-record 跳过）
   - test-cases.md 用例表：证据规划列（沿用 --evidence-prefix 生成路径）
+  - tasks.md 与任务子文件：--task-spec 批量更新索引表行与任务子文件 '- [ ] <id> 【测试修复|T-xxx】...' 条目（幂等，已勾选状态保留）
   - state.md：最后更新日期/当前阶段轮次/未关闭项「测试结果（第 N 轮，runId）」（存在或 --state 指定；--skip-state 跳过）
   - --snippet 输出回归记录草稿；--dry-run 仅预览不写文件；不修改「用户补充」等章节`);
 }
@@ -154,6 +160,313 @@ function updateMarkdownTables(markdown, updateFn) {
   return { text: lines.join(eol), changes };
 }
 
+// ---------- 缺陷清单 / 任务回写辅助（--defects / --task-spec） ----------
+const DEFECT_LABEL_ORDER = ['级别', '关联用例', '负责人', '位置', '复现步骤', '预期结果', '实际结果', '影响范围', '处理建议', '状态'];
+const DEFECT_FIELD_ALIAS = {
+  level: '级别', cases: '关联用例', relatedCases: '关联用例', owner: '负责人', location: '位置', steps: '复现步骤',
+  expected: '预期结果', actual: '实际结果', impact: '影响范围', suggestion: '处理建议', status: '状态',
+  级别: '级别', 关联用例: '关联用例', 负责人: '负责人', 位置: '位置', 复现步骤: '复现步骤',
+  预期结果: '预期结果', 实际结果: '实际结果', 影响范围: '影响范围', 处理建议: '处理建议', 状态: '状态',
+};
+
+function defectCellValue(v) {
+  return String(v ?? '').trim().replace(/\r?\n/g, '<br>').replace(/\|/g, '\\|');
+}
+
+function findDefectSection(lines, masked) {
+  for (let i = 0; i < lines.length; i++) {
+    if (/^##\s+/.test(masked[i]) && /缺陷清单|缺陷列表/.test(masked[i])) {
+      let end = lines.length;
+      for (let j = i + 1; j < lines.length; j++) if (/^##\s+/.test(masked[j])) { end = j; break; }
+      return { start: i, end };
+    }
+  }
+  return null;
+}
+
+function parseDefectBlocks(markdown) {
+  const lines = String(markdown).split(/\r?\n/);
+  const masked = buildCommentMask(lines);
+  const section = findDefectSection(lines, masked);
+  if (!section) return { section: null, blocks: [] };
+  const blocks = [];
+  let cur = null;
+  for (let i = section.start + 1; i < section.end; i++) {
+    const h = masked[i].match(/^###\s+(T-\d+)\b(.*)$/);
+    if (h) {
+      if (cur) cur.end = i;
+      cur = { id: h[1], title: h[2].trim(), start: i, end: section.end, fields: new Map() };
+      blocks.push(cur);
+      continue;
+    }
+    if (cur && /^###\s+/.test(masked[i])) {
+      cur.end = i;
+      cur = null;
+      continue;
+    }
+    if (!cur) continue;
+    const cells = splitTableLine(masked[i]);
+    if (!cells || cells.length < 2 || isSeparatorRow(cells)) continue;
+    const label = stripCell(cells[0]).replace(/\*\*/g, '');
+    if (!label || label === '项' || cur.fields.has(label)) continue;
+    cur.fields.set(label, cells.slice(1).join(' | ').trim());
+  }
+  return { section, blocks };
+}
+
+function renderDefectBlockLines(id, title, fields) {
+  const out = [`### ${id}${title ? ' ' + title : ''}`, '', '| 项 | 内容 |', '|----|------|'];
+  for (const [label, val] of fields) out.push(`| ${label} | ${val} |`);
+  return out;
+}
+
+function applyDefectsToReport(text, defects) {
+  const changes = [];
+  const warnings = [];
+  let curText = text;
+  for (const raw of defects) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = String(raw.id || raw.caseId || '').trim();
+    if (!/^T-\d+$/.test(id)) throw new Error(`defects JSON 项缺少合法 id（T-001…）`);
+    const eol = curText.includes('\r\n') ? '\r\n' : '\n';
+    const lines = curText.split(/\r?\n/);
+    const parsed = parseDefectBlocks(curText);
+    if (!parsed.section) {
+      warnings.push('未找到「## …缺陷清单」章节，跳过 --defects 写入');
+      return { text: curText, changes, warnings };
+    }
+    const exist = parsed.blocks.find((b) => b.id === id);
+    const fields = new Map();
+    if (exist) for (const [k, v] of exist.fields) fields.set(k, v);
+    let evidence = '';
+    for (const [key, val] of Object.entries(raw)) {
+      if (key === 'id' || key === 'title' || key === 'caseId') continue;
+      if (key === 'evidence') { evidence = val; continue; }
+      if (val === undefined || val === null || String(val).trim() === '') continue;
+      const label = DEFECT_FIELD_ALIAS[key] || (/^[\u4e00-\u9fa5]/.test(key) ? key : '');
+      if (!label) continue;
+      fields.set(label, defectCellValue(val));
+    }
+    if (evidence !== undefined && evidence !== null && String(evidence).trim() !== '') {
+      const ev = defectCellValue(evidence);
+      const actualVal = fields.get('实际结果') || '';
+      if (actualVal && !actualVal.includes(ev)) fields.set('实际结果', actualVal + '<br>证据：' + ev);
+      else if (!actualVal) fields.set('实际结果', '证据：' + ev);
+    }
+    const ordered = new Map();
+    for (const label of DEFECT_LABEL_ORDER) if (fields.has(label)) ordered.set(label, fields.get(label));
+    for (const [label, val] of fields) if (!ordered.has(label)) ordered.set(label, val);
+    const title = raw.title !== undefined ? String(raw.title).trim() : (exist ? exist.title : '');
+    const blockLines = renderDefectBlockLines(id, title, ordered);
+    if (exist) {
+      let bEnd = exist.end;
+      while (bEnd > exist.start + 1 && lines[bEnd - 1].trim() === '') bEnd--;
+      const currentBlock = lines.slice(exist.start, bEnd).map((l) => l.replace(/\s+$/, ''));
+      if (JSON.stringify(currentBlock) === JSON.stringify(blockLines)) continue;
+      const rest = lines.slice(bEnd);
+      const next = [...lines.slice(0, exist.start), ...blockLines];
+      if (rest.length && rest[0].trim() !== '') next.push('');
+      next.push(...rest);
+      curText = next.join(eol);
+      changes.push(`report: 缺陷 ${id} 已更新`);
+    } else {
+      let insertAt = parsed.section.end;
+      while (insertAt > parsed.section.start + 1 && lines[insertAt - 1].trim() === '') insertAt--;
+      const next = [...lines.slice(0, insertAt), '', ...blockLines, ...lines.slice(insertAt)];
+      curText = next.join(eol);
+      changes.push(`report: 缺陷 ${id} 已新增`);
+    }
+  }
+  return { text: curText, changes, warnings };
+}
+
+function defectLevelCategory(text) {
+  if (/阻断/.test(text)) return '阻断';
+  if (/严重/.test(text)) return '严重';
+  if (/建议/.test(text)) return '建议';
+  return '待确认';
+}
+
+function defectStatusCategory(text) {
+  const s = String(text || '');
+  if (/已修复/.test(s)) return 'fixed';
+  if (/忽略/.test(s)) return 'ignored';
+  if (/待确认/.test(s) && !/采纳/.test(s)) return 'pending';
+  return 'adopted';
+}
+
+function updateDefectSummaryTable(text, warnings) {
+  const parsed = parseDefectBlocks(text);
+  if (!parsed.blocks.length) return { text, changes: [] };
+  const stats = {};
+  for (const cat of ['阻断', '严重', '建议', '待确认']) stats[cat] = { total: 0, adopted: 0, ignored: 0, fixed: 0, pending: 0 };
+  for (const b of parsed.blocks) {
+    const cat = defectLevelCategory(b.fields.get('级别') || '');
+    const st = defectStatusCategory(b.fields.get('状态') || '');
+    stats[cat].total++;
+    stats[cat][st]++;
+  }
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  const tables = parseTables(text);
+  const tbl = tables.find((t) => t.header.some((h) => /缺陷级别/.test(h)) && t.header.some((h) => /数量/.test(h)));
+  if (!tbl) {
+    warnings.push('未找到「缺陷级别」汇总表，未更新缺陷统计');
+    return { text, changes: [] };
+  }
+  const header = tbl.header.map((h) => stripCell(h).replace(/\*\*/g, ''));
+  const idx = {
+    total: header.findIndex((h) => /^数量$/.test(h)),
+    adopted: header.findIndex((h) => /采纳/.test(h)),
+    ignored: header.findIndex((h) => /^忽略$/.test(h)),
+    fixed: header.findIndex((h) => /^已修复$/.test(h)),
+    pending: header.findIndex((h) => /待确认/.test(h)),
+  };
+  const changes = [];
+  for (const row of tbl.rows) {
+    const label = stripCell(row.cells[0] || '');
+    let cat = '';
+    if (/阻断/.test(label)) cat = '阻断';
+    else if (/严重/.test(label)) cat = '严重';
+    else if (/建议/.test(label)) cat = '建议';
+    else if (/待确认|环境/.test(label)) cat = '待确认';
+    if (!cat) continue;
+    const s = stats[cat];
+    const next = row.cells.slice();
+    let changed = false;
+    const set = (i, val) => {
+      if (i > -1 && String(next[i]).trim() !== String(val)) { next[i] = String(val); changed = true; }
+    };
+    set(idx.total, s.total);
+    set(idx.adopted, s.adopted);
+    set(idx.ignored, s.ignored);
+    set(idx.fixed, s.fixed);
+    set(idx.pending, s.pending);
+    if (changed) {
+      lines[row.lineIndex] = joinTableLine(next);
+      changes.push(`report: 缺陷汇总「${label}」已按缺陷清单重算`);
+    }
+  }
+  return { text: lines.join(eol), changes };
+}
+
+function escapeRegExp(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function applyTaskSpecToTasks(tasksPath, spec) {
+  const changes = [];
+  const warnings = [];
+  const fileWrites = [];
+  const tasksText = fs.readFileSync(tasksPath, 'utf8');
+  const eol = tasksText.includes('\r\n') ? '\r\n' : '\n';
+  const lines = tasksText.split(/\r?\n/);
+  const tables = parseTables(tasksText);
+  const table = tables.find((t) => t.header.some((h) => /^组$/.test(stripCell(h).replace(/\*\*/g, '')))
+    && t.header.some((h) => /状态|子文件/.test(stripCell(h))));
+  if (table) {
+    const header = table.header.map((h) => stripCell(h).replace(/\*\*/g, ''));
+    const col = (re) => header.findIndex((h) => re.test(h));
+    const idxGroup = col(/^组$/);
+    const rowMap = [
+      [/模块/, spec.module],
+      [/所属项目/, spec.project],
+      [/负责人/, spec.owner],
+      [/工时/, spec.effort !== undefined ? String(spec.effort) : undefined],
+      [/依赖/, spec.dependencies],
+      [/状态/, spec.status],
+      [/子文件|文件/, spec.link !== undefined ? spec.link : (spec.file ? `[${spec.file}](${spec.file})` : undefined)],
+    ];
+    const groupStr = String(spec.group);
+    const existRow = table.rows.find((r) => idxGroup > -1 && stripCell(r.cells[idxGroup]) === groupStr);
+    if (existRow) {
+      const next = existRow.cells.slice();
+      let changed = false;
+      for (const [re, val] of rowMap) {
+        if (val === undefined || val === null || String(val).trim() === '') continue;
+        const i = col(re);
+        if (i > -1 && String(next[i]).trim() !== String(val).trim()) {
+          next[i] = String(val).trim();
+          changed = true;
+        }
+      }
+      if (changed) {
+        lines[existRow.lineIndex] = joinTableLine(next);
+        changes.push(`tasks: 组 ${groupStr} 索引行已更新`);
+      }
+    } else if (spec.module !== undefined) {
+      const cells = header.map((h) => {
+        if (/^组$/.test(h)) return groupStr;
+        for (const [re, val] of rowMap) {
+          if (re.test(h) && val !== undefined && val !== null && String(val).trim() !== '') return String(val).trim();
+        }
+        return '-';
+      });
+      lines.splice(table.endLine, 0, joinTableLine(cells));
+      changes.push(`tasks: 已新增组 ${groupStr} 索引行`);
+    }
+  } else {
+    warnings.push('tasks.md 未找到任务索引表（含 组/状态 列），跳过索引表更新');
+  }
+  const tasksOut = lines.join(eol);
+  let taskFileInfo = null;
+  if (spec.file) {
+    const taskFilePath = path.resolve(path.dirname(tasksPath), String(spec.file));
+    const exists = fs.existsSync(taskFilePath);
+    const origText = exists ? fs.readFileSync(taskFilePath, 'utf8') : '';
+    const fEol = origText.includes('\r\n') ? '\r\n' : eol;
+    const flines = exists ? origText.split(/\r?\n/) : [];
+    if (!exists) {
+      const title = spec.title || spec.module || '任务';
+      flines.push(`# 组 ${spec.group}：${title}（负责人：${spec.owner || '-'} / 预估工时：${spec.effort !== undefined ? spec.effort : '-'} 人天）`, '');
+      if (spec.intro) flines.push(...String(spec.intro).split(/\r?\n/), '');
+      flines.push(`## ${spec.section || '1. 任务'}`, '');
+    }
+    const items = Array.isArray(spec.items) ? spec.items : [];
+    for (const item of items) {
+      if (!item || !item.id) continue;
+      const id = String(item.id).trim();
+      const tag = item.tag ? String(item.tag).trim() : '';
+      const text = item.text !== undefined ? String(item.text).trim() : '';
+      const lineRe = new RegExp(`^(\\s*-\\s*\\[[ xX]\\]\\s+)${escapeRegExp(id)}(?:\\s+|$)`);
+      let hit = -1;
+      for (let i = 0; i < flines.length; i++) if (lineRe.test(flines[i])) { hit = i; break; }
+      if (hit > -1) {
+        if (!tag && !text) continue;
+        const m = flines[hit].match(lineRe);
+        const newLine = `${m[1]}${id} ${tag}${text}`.replace(/\s+$/, '');
+        if (newLine !== flines[hit]) flines[hit] = newLine;
+      } else {
+        const sectionName = spec.section || '';
+        let secIdx = -1;
+        for (let i = 0; i < flines.length; i++) {
+          if (/^##\s+/.test(flines[i]) && (!sectionName || flines[i].replace(/^##\s+/, '').trim() === sectionName.trim())) {
+            secIdx = i;
+            break;
+          }
+        }
+        if (secIdx === -1) {
+          flines.push('', `## ${sectionName || '1. 任务'}`, '');
+          secIdx = flines.length - 2;
+        }
+        let insertAt = flines.length;
+        for (let i = secIdx + 1; i < flines.length; i++) if (/^##\s+/.test(flines[i])) { insertAt = i; break; }
+        while (insertAt > secIdx + 1 && flines[insertAt - 1].trim() === '') insertAt--;
+        const newLine = `- [ ] ${id}${tag || text ? ' ' + tag + text : ''}`.trimEnd();
+        flines.splice(insertAt, 0, newLine);
+      }
+    }
+    const joined = flines.join(fEol);
+    const finalText = (!exists || origText.endsWith('\n')) ? joined.replace(/\s*$/, '') + fEol : joined;
+    if (!exists || finalText !== origText) {
+      fileWrites.push({ path: taskFilePath, text: finalText, existed: exists });
+      changes.push(`task-file: ${spec.file} ${exists ? '已更新' : '已创建'}（条目 ${items.map((i) => i && i.id).filter(Boolean).join('、') || '无'}）`);
+    }
+    taskFileInfo = { path: taskFilePath, file: String(spec.file) };
+  }
+  return { tasksText: tasksOut, tasksChanged: tasksOut !== tasksText, fileWrites, changes, warnings, taskFileInfo };
+}
+
 const parsedArgs = parseArgs(process.argv.slice(2));
 const args = parsedArgs.args;
 if (args.help) { usage(); process.exit(0); }
@@ -168,8 +481,10 @@ if (!args.summary || args.summary === true) {
   process.exit(1);
 }
 if ((!args.report || args.report === true) && (!args['test-cases'] || args['test-cases'] === true) && !args.snippet) {
-  console.error('[ERROR] 至少指定 --report、--test-cases 或 --snippet 之一');
-  process.exit(1);
+  if (!(args['task-spec'] && args['task-spec'] !== true)) {
+    console.error('[ERROR] 至少指定 --report、--test-cases、--snippet 或 --task-spec 之一');
+    process.exit(1);
+  }
 }
 if (args.round !== undefined && args.round !== true) {
   const n = Number(args.round);
@@ -204,6 +519,37 @@ const casesPath = args['test-cases'] && args['test-cases'] !== true ? path.resol
 const stateArg = args.state && args.state !== true ? path.resolve(String(args.state)) : null;
 const baseDirForRel = reportPath ? path.dirname(reportPath) : (casesPath ? path.dirname(casesPath) : summaryDir);
 const isUiSummary = String(summary.kind || '').toLowerCase().includes('ui') || String(summary.executionMode || '').includes('playwright');
+
+function readJsonFile(filePath, label) {
+  if (!fs.existsSync(filePath)) { console.error(`[ERROR] ${label} 不存在: ${filePath}`); process.exit(1); }
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, ''));
+  } catch (e) {
+    console.error(`[ERROR] ${label} JSON 解析失败: ${e.message}`);
+    process.exit(1);
+  }
+}
+
+let defectsSpec = null;
+if (args.defects && args.defects !== true) {
+  if (!reportPath) { console.error('[ERROR] --defects 需同时指定 --report <test-report.md>'); process.exit(1); }
+  const data = readJsonFile(path.resolve(String(args.defects)), 'defects');
+  const list = Array.isArray(data) ? data : (data && Array.isArray(data.defects) ? data.defects : null);
+  if (!list) { console.error('[ERROR] defects JSON 需为数组或 { defects: [...] }'); process.exit(1); }
+  defectsSpec = list;
+}
+
+let taskSpec = null;
+let tasksPath = null;
+if (args['task-spec'] && args['task-spec'] !== true) {
+  if (!args.tasks || args.tasks === true) { console.error('[ERROR] --task-spec 需同时指定 --tasks <tasks.md>'); process.exit(1); }
+  tasksPath = path.resolve(String(args.tasks));
+  if (!fs.existsSync(tasksPath)) { console.error('[ERROR] tasks.md 不存在: ' + tasksPath); process.exit(1); }
+  const data = readJsonFile(path.resolve(String(args['task-spec'])), 'task-spec');
+  if (!data || typeof data !== 'object' || Array.isArray(data)) { console.error('[ERROR] task-spec JSON 需为对象'); process.exit(1); }
+  if (data.group === undefined || data.group === null || String(data.group).trim() === '') { console.error('[ERROR] task-spec 缺少 group'); process.exit(1); }
+  taskSpec = data;
+}
 
 function normalizeEntry(r) {
   if (!r || typeof r !== 'object') return null;
@@ -453,6 +799,16 @@ if (reportPath) {
       }
     }
   }
+  // 缺陷清单：--defects 批量 upsert + 按缺陷块自动重算汇总表（不依赖结果表是否存在）
+  if (defectsSpec) {
+    const defRes = applyDefectsToReport(text, defectsSpec);
+    text = defRes.text;
+    allChanges.push(...defRes.changes);
+    warnings.push(...defRes.warnings);
+  }
+  const sumRes = updateDefectSummaryTable(text, warnings);
+  text = sumRes.text;
+  allChanges.push(...sumRes.changes);
   reportText = text;
 }
 
@@ -550,12 +906,38 @@ const failedIds = mainEntries.filter((r) => resultText(r) === '失败').map((r) 
 const blockedIds = mainEntries.filter((r) => resultText(r) === '阻塞').map((r) => r.id);
 const snippet = buildSnippet(roundNo, failedIds, blockedIds, prefixShown);
 
+function getExistingRoundBlock(markdown, round) {
+  const lines = markdown.split(/\r?\n/);
+  const masked = buildCommentMask(lines);
+  let secStart = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^##\s+/.test(masked[i]) && /回归记录/.test(masked[i])) { secStart = i; break; }
+  }
+  if (secStart === -1) return null;
+  let secEnd = lines.length;
+  for (let i = secStart + 1; i < lines.length; i++) if (/^##\s+/.test(masked[i])) { secEnd = i; break; }
+  const headRe = new RegExp(`^###\\s*第\\s*${round}\\s*轮`);
+  let start = -1;
+  for (let i = secStart + 1; i < secEnd; i++) if (headRe.test(masked[i])) { start = i; break; }
+  if (start === -1) return null;
+  let end = secEnd;
+  for (let i = start + 1; i < secEnd; i++) if (/^#{2,3}\s+/.test(masked[i])) { end = i; break; }
+  return { start, end, text: lines.slice(start, end).join('\n') };
+}
+
 if (reportText && !args['skip-round-record']) {
-  const resRound = upsertRoundRecord(reportText, roundNo, snippet);
-  if (resRound.changed) {
-    reportText = resRound.text;
-    roundRecordInfo = resRound.action;
-    allChanges.push(`report: 回归记录（第 ${roundNo} 轮）${resRound.action === 'insert-top' ? '已插入顶部' : resRound.action === 'replace' ? '已替换同轮次' : '已追加章节'}`);
+  const existing = getExistingRoundBlock(reportText, roundNo);
+  const existingRich = existing && existing.text.split('\n').filter((l) => l.trim()).length > snippet.split('\n').filter((l) => l.trim()).length + 1;
+  if (existingRich && !args['force-round-record']) {
+    roundRecordInfo = 'kept-existing';
+    allChanges.push(`report: 回归记录（第 ${roundNo} 轮）已有更详细记录，已保留不覆盖（--force-round-record 可强制替换）`);
+  } else {
+    const resRound = upsertRoundRecord(reportText, roundNo, snippet);
+    if (resRound.changed) {
+      reportText = resRound.text;
+      roundRecordInfo = resRound.action;
+      allChanges.push(`report: 回归记录（第 ${roundNo} 轮）${resRound.action === 'insert-top' ? '已插入顶部' : resRound.action === 'replace' ? '已替换同轮次' : '已追加章节'}`);
+    }
   }
 }
 
@@ -685,6 +1067,22 @@ if (statePath) {
   }
 }
 
+// ---------- 5. 任务回写（--task-spec --tasks） ----------
+let taskSpecResult = null;
+let taskSpecChangedTasks = false;
+if (taskSpec && tasksPath) {
+  const resTask = applyTaskSpecToTasks(tasksPath, taskSpec);
+  taskSpecResult = {
+    tasksPath,
+    tasksText: resTask.tasksText,
+    tasksChanged: resTask.tasksChanged,
+    fileWrites: resTask.fileWrites,
+    taskFileInfo: resTask.taskFileInfo,
+  };
+  allChanges.push(...resTask.changes);
+  warnings.push(...resTask.warnings);
+}
+
 // 未传 --report 时统计仍用 scopeCounts
 const reportStatsForJson = reportText ? (statsFromReport(reportText) || scopeCounts) : scopeCounts;
 
@@ -701,6 +1099,16 @@ if (!args['dry-run']) {
     const existed = fs.existsSync(statePath);
     const orig = existed ? fs.readFileSync(statePath, 'utf8') : null;
     if (!existed || stateText !== orig) { fs.writeFileSync(statePath, stateText, 'utf8'); stateChanged = true; } else stateChanged = false;
+  }
+  if (taskSpecResult) {
+    if (taskSpecResult.tasksChanged) {
+      fs.writeFileSync(taskSpecResult.tasksPath, taskSpecResult.tasksText, 'utf8');
+      taskSpecChangedTasks = true;
+    }
+    for (const fw of taskSpecResult.fileWrites) {
+      fs.mkdirSync(path.dirname(fw.path), { recursive: true });
+      fs.writeFileSync(fw.path, fw.text, 'utf8');
+    }
   }
 } else {
   reportChanged = false;
@@ -724,6 +1132,14 @@ const result = {
     testCases: casesPath ? (!args['dry-run'] && casesChanged) : false,
     state: statePath ? (!args['dry-run'] && stateChanged) : false,
   },
+  defectUpdates: defectsSpec ? defectsSpec.map((d) => String((d && (d.id || d.caseId)) || '')).filter(Boolean) : [],
+  taskSpec: taskSpecResult ? {
+    tasks: taskSpecResult.tasksPath,
+    tasksChanged: !args['dry-run'] && taskSpecChangedTasks,
+    taskFile: taskSpecResult.taskFileInfo ? taskSpecResult.taskFileInfo.file : null,
+    taskFileChanged: !args['dry-run'] && taskSpecResult.fileWrites.length > 0,
+    entries: (Array.isArray(taskSpec.items) ? taskSpec.items : []).map((i) => i && i.id).filter(Boolean),
+  } : null,
   changes: allChanges,
   warnings,
   snippet,

@@ -14,6 +14,7 @@ node scripts/preflight-dev.mjs --mode dev
   - `adminToken: ...凭证已过期` → 优先检查是否已配置 `selftest.auth.admin.accountId`（原始 UUID）+ `securityLiveTicket`（dev 密钥）以动态生成 liveticket；未配置时旧版静态 liveticket 快照 48h 过期，用 `AskUserQuestion` 请用户更新本地配置（推荐动态密钥方式）或确认「本轮跳过管理台」；**不要反复注入/重试旧 Cookie**。
   - `h5Token` 失败 → 向用户确认 H5 测试账号 `encryptUserId`。
   - 页面不可达/入口 404 → 向用户确认部署状态或用 `--admin-url`/`--h5-url` 指定具体页面。
+  - `playwrightRunner` 为 `[OK]` 时优先用单脚本 runner 执行；`[WARN]` 表示将降级 Playwright MCP（可全局安装 playwright-core 或设 NODE_PATH/--project）。
 - 若用户选择跳过管理台，管理台相关 UI 用例统一标「阻塞/未执行（原因）」，仅执行 H5 用例；不需要为管理台页面写大量无法执行的断言后再返工。
 - 预检结果（`[OK]/[BLOCKED]` 摘要）写入 `test-cases.md` 前置条件/确认记录或 `test-report.md` 测试环境说明。
 
@@ -42,7 +43,7 @@ node scripts/preflight-dev.mjs --mode dev
 ## 四、UI 证据规划与校验命令
 
 - 证据规划写到 `test/<runId>/TC-xxx-*.png|json`；多条 UI 用例优先只在 `test/<runId>/ui-summary.json` 汇总（`results[]` 含 `id/passed/status/checks/network/screenshots/evidence`，模板 `references/templates/ui-summary.template.json`），替代逐条手写证据 JSON；报告证据列/执行说明引用该汇总文件即可被 `check-evidence.mjs` 深度校验。兼容旧的逐条 `TC-xxx-ui-evidence.json`。
-- 关键用例固化：`test/ui/*.spec.ts` 模板见 `references/templates/ui-test-script-template.md`；**环境可解析到 `playwright-core`/`playwright` 时优先单脚本执行**（一次脚本跑多条用例，用 `scripts/ui-playwright-runner.mjs` 生成 `ui-summary.json` + 截图，模板见 `references/templates/ui-script-runner.template.md`），避免数十次 MCP 往返；不可用时再用 Playwright MCP 执行并汇总同一 `ui-summary.json`，报告注明「未固化脚本」，同时把 selector/点击路径写回 `test-cases.md`。
+- 关键用例固化：`test/ui/*.spec.ts` 模板见 `references/templates/ui-test-script-template.md`；**`preflight-dev --mode dev` 显示 `playwrightRunner` 为 OK 时优先单脚本执行**（runner 自动探测项目/全局/NODE_PATH 等 playwright-core，`ctx.auth.loginAdmin/loginH5` 自动注入登录态、`ctx.runCase` 单用例失败隔离与异常截图、`ctx.waitForApi/watchApi` 抓包断言、`ctx.tableRows/getText` 读取断言；一次脚本跑多条用例生成 `ui-summary.json` + 截图，模板见 `references/templates/ui-script-runner.template.md`），避免数十次 MCP 往返；不可用时再用 Playwright MCP 执行并汇总同一 `ui-summary.json`，报告注明「未固化脚本」，同时把 selector/点击路径写回 `test-cases.md`。
 - 校验命令：
   ```bash
   node scripts/check-testcases.mjs --file <需求目录>/test-cases.md --mode ui
