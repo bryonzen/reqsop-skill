@@ -53,8 +53,8 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
   ```bash
   node scripts/preflight-dev.mjs --mode dev|api|both
   ```
-  - dev：校验 admin `get_token`（`accountId` 是否过期）、H5 `get_wx_token`、管理台/H5 页面可达性；api：检查 8080 端口；both：全部。
-  - 只输出 `[OK]/[WARN]/[BLOCKED]/[SKIP]`，不打印凭据。存在 `BLOCKED` 立即用 `AskUserQuestion` 请用户处理（如更新 `accountId`/确认本轮跳过管理台/启动服务）或按提示修复后再写用例；不要在写完管理台用例后才遇到凭证过期。
+  - dev：校验 admin `get_token`（有 `securityLiveTicket` 时动态生成 liveticket；无则用静态 accountId 快照，48h 过期）、H5 `get_wx_token`、管理台/H5 页面可达性；api：检查 8080 端口；both：全部。
+  - 只输出 `[OK]/[WARN]/[BLOCKED]/[SKIP]`，不打印凭据。存在 `BLOCKED` 立即用 `AskUserQuestion` 请用户处理（如配置原始 `accountId`+`securityLiveTicket` 动态生成 liveticket / 更新静态 ticket / 确认本轮跳过管理台 / 启动服务）或按提示修复后再写用例；不要在写完管理台用例后才遇到凭证过期。
   - 若需人工重试登录：见 `references/env/auth-and-token.md` §八。
 
 ## Step 1：定位需求与范围
@@ -91,7 +91,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 
 ### B. dev 浏览器 UI 形态（`/rpx:selftest:dev`）
 
-- 按 `references/guide/ui-test-checklist.md` 逐项检查；先看预检结果，再打开目标页面核对登录态（管理台注入 `liveticket`+`UserCookieNew`；H5 用 `zbvz_userid` Cookie+localStorage，详见 `references/env/auth-and-token.md` §五、§八）。
+- 按 `references/guide/ui-test-checklist.md` 逐项检查；先看预检结果，再打开目标页面核对登录态（管理台：配置 `securityLiveTicket` 时先用 `node scripts/liveticket.mjs --json` 取当前 `liveticket`，再注入 `liveticket`+`UserCookieNew`；旧配置直接 `liveticket=accountId`；H5 用 `zbvz_userid` Cookie+localStorage，详见 `references/env/auth-and-token.md` §五、§八）。
 - 路径：打开 URL → 确认路由/标题 → 读取首屏/关键元素（可一次 `browser_evaluate` 批量取 testid/文本/disabled）→ 按用例点击/输入/切页 → 抓包核对关键接口业务 `code`/`dataObj`（`browser_network_request`，不只看 HTTP 200/文案）→ 关键稳定态截图存 `.playwright-mcp/` 后复制到 `test/<runId>/`。
 - 提速与易坑：
   - **有 `playwright-core`/`playwright` 时优先单脚本执行**：先检查依赖（如 `node -e "try{require.resolve('playwright-core');console.log('yes')}catch(e){console.log('no')}"`）；可用则按 `references/templates/ui-script-runner.template.md` 写一个脚本一次跑完多条用例/断言，运行 `node scripts/ui-playwright-runner.mjs --script <spec> --out <需求目录>/test/<runId>/ui-summary.json --evidence-dir <需求目录>/test/<runId> --evidence-prefix test/<runId> --run-id <runId>`（退出码 3 = 依赖不可用，降级 MCP）。一次脚本执行替代数十次 MCP 往返。

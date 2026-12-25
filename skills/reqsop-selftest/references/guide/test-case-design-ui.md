@@ -11,7 +11,7 @@ node scripts/preflight-dev.mjs --mode dev
 ```
 
 - 输出 `[OK]/[WARN]/[BLOCKED]` 状态（不打印 token）；有 `BLOCKED` 时先按提示处理：
-  - `adminToken: ...凭证已过期` → 立即用 `AskUserQuestion` 请用户更新本地 config 的 `selftest.auth.admin.accountId`，或确认「本轮跳过管理台」；**不要反复注入/重试旧 Cookie**。
+  - `adminToken: ...凭证已过期` → 优先检查是否已配置 `selftest.auth.admin.accountId`（原始 UUID）+ `securityLiveTicket`（dev 密钥）以动态生成 liveticket；未配置时旧版静态 liveticket 快照 48h 过期，用 `AskUserQuestion` 请用户更新本地配置（推荐动态密钥方式）或确认「本轮跳过管理台」；**不要反复注入/重试旧 Cookie**。
   - `h5Token` 失败 → 向用户确认 H5 测试账号 `encryptUserId`。
   - 页面不可达/入口 404 → 向用户确认部署状态或用 `--admin-url`/`--h5-url` 指定具体页面。
 - 若用户选择跳过管理台，管理台相关 UI 用例统一标「阻塞/未执行（原因）」，仅执行 H5 用例；不需要为管理台页面写大量无法执行的断言后再返工。

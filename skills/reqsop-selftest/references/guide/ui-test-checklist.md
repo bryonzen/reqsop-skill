@@ -7,7 +7,7 @@
 - **用户已确认用例与造数计划**：`test-cases.md` 已用 `AskUserQuestion` 向用户确认用例范围/预期/造数计划/写操作授权并写入「用户确认记录」，且 `scripts/check-testcases.mjs` 无 ERROR；未确认不得进入执行。
 - **用例已前置设计**：`test-cases.md` 已写清每条 UI 用例的入口 URL/路由、菜单/Tab/按钮/输入框/弹窗标题等点击目标、断言值、测试数据编号与造数（含造数前基线/造数后校验）/恢复（含清理后校验）方法；未写清先补齐再执行。
 - **入口**：管理台 `selftest.webBaseUrl` + `adminEntry`；H5 `selftest.h5BaseUrl` + 页面路径（history base/query 从需求文档或前端路由获取）。
-- **登录态**：打开页面后按 config `selftest.auth.admin` 注入 `liveticket=accountId`、`UserCookieNew=userCookieNew` 并刷新/重新导航目标 URL；其它子域页面同样注入或复用已有会话；失败再请用户手动登录。
+- **登录态**：打开页面后按 config `selftest.auth.admin` 注入登录 Cookie：推荐配置（`accountId` 原始 UUID + `securityLiveTicket`）先用 `node scripts/liveticket.mjs --json` 取当前 `liveticket`，再注入 `liveticket`、`UserCookieNew=userCookieNew`；兼容旧配置（仅静态 liveticket 快照，48h 过期）直接注入 `liveticket=accountId`；刷新/重新导航目标 URL；其它子域页面同样注入或复用已有会话；失败再请用户手动登录。详见 `references/env/auth-and-token.md` §八。
 - **前端归属**：先看 README「发版项目」/design「涉及项目」，若前端由独立子需求负责且不在本次发版范围/未上线，UI 缺口标「阻塞/待前端上线」并注明前端子需求 ID，不当作本次后端缺陷。
 - **数据前置**：按 `test-cases.md` 的「测试数据来龙去脉与造数计划」确认数据：先只读确认现状并记录造数前基线；需造数时按已获用户确认的计划调用接口/页面操作（授权仅覆盖已确认范围），造完校验后再执行用例；仍无数据时相关条目断言单独标「阻塞/未执行」并写清缺什么数据。**页面结构缺失判失败时，依赖数据的条目字段仍要单独标「阻塞/未验证」，在验收点覆盖中拆开记录，不能合并成一条失败结论。**
 - **工具路径**：Playwright MCP 截图文件只能写当前工作区允许路径（如 `.playwright-mcp/`）；保存后再用 Bash 复制到 `<需求目录>/test/<runId>/`（或给文件名加 `-<runId>`/`-rN` 后缀），报告引用 `test/<runId>/TC-xxx.png`，**不得覆盖历史轮证据**。批量操作后可用 `scripts/check-evidence.mjs` 校验引用存在/非空/重复哈希。

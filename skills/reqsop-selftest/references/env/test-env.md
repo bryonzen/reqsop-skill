@@ -44,10 +44,11 @@ selftest:
     baseUrl: https://liveauth-dev.vzan.com
     admin:
       tokenPath: /api/v1/login/get_token
-      accountId: "<本地配置填写 accountId，敏感，禁止提交仓库>"
+      accountId: "<本地配置填写原始 accountId（UUID，与 UserCookieNew 同值）；兼容旧版 liveticket 快照>"
+      securityLiveTicket: "<本地配置填写 dev AES 密钥，敏感，禁止提交仓库>"
+      # 配置 securityLiveTicket 后动态生成 liveticket；未配置时 accountId 视为静态 liveticket（48h 过期）
       origin: https://live-dev.vzan.com
-      # dev 页面自动登录 Cookie（敏感，仅本地配置，禁止提交仓库/写报告）：
-      # liveticket=accountId；UserCookieNew=userCookieNew
+      # dev 页面自动登录 Cookie：liveticket=<当前可用liveticket>；UserCookieNew=userCookieNew
       userCookieNew: "<本地配置填写，敏感，禁止提交仓库>"
     h5:
       tokenPath: /api/v1/login/get_wx_token
@@ -101,9 +102,12 @@ selftest:
 node scripts/preflight-dev.mjs [--mode dev|api|both] [--zb-id <id>] [--admin-url <url>] [--h5-url <url>] [--skip-admin] [--skip-h5] [--json]
 ```
 
-- `--mode dev`（默认）：读 config → POST `get_token` 校验 `selftest.auth.admin.accountId` 是否有效、POST `get_wx_token` 校验 `selftest.auth.h5.encryptUserId`，并 GET 管理台/H5 页面 URL 是否可达。
+- `--mode dev`（默认）：读 config → 生成 admin `liveticket`（配置了 `securityLiveTicket` 则动态生成，否则用静态 `accountId`）并 POST `get_token` 校验、POST `get_wx_token` 校验 `selftest.auth.h5.encryptUserId`，并 GET 管理台/H5 页面 URL 是否可达。
 - `--mode api`：额外/单独检查 `http://127.0.0.1:<selftest.localApiPort>`（默认 8080）是否监听。
 - `--mode both`：dev + api 全量。
 - 输出只含 `[OK]/[WARN]/[BLOCKED]/[SKIP]` 与中文提示，**不打印 accountId/token/userCookieNew**；存在阻塞项退出码 1。
-- 使用建议：在 Step 2 读文档/写 `test-cases.md` **之前**运行；管理台 `BLOCKED: 凭证已过期` 时立即用 `AskUserQuestion` 请用户更新本地 config 的 `selftest.auth.admin.accountId` 或确认「本轮跳过管理台」，不要等写完管理台用例再发现。
+- 使用建议：在 Step 2 读文档/写 `test-cases.md` **之前**运行；管理台 `BLOCKED: 凭证已过期` 时：
+  - 旧版静态 `accountId` 快照（48h 过期）→ 请用户改为 `accountId`（原始 UUID）+ `securityLiveTicket`（dev 密钥，敏感仅本地配置），或重新复制当前登录态 liveticket；
+  - 已配置 `securityLiveTicket` 仍失败 → 请用户核对 `accountId`/`securityLiveTicket` 是否属于当前 dev 环境；或确认「本轮跳过管理台」。
+- 当前 `liveticket` 也可用 `node scripts/liveticket.mjs --json`（默认读 config）按 `setLoginCookie` 规则生成，用于浏览器 Cookie 注入或调试 get_token（敏感，禁止写入报告/证据）。
 

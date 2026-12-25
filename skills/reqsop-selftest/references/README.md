@@ -36,7 +36,8 @@
 
 ## 其他目录
 
-- `scripts/preflight-dev.mjs`：执行前环境预检（admin/H5 token 是否过期、dev 页面可达性、本地 8080 端口；`--mode dev|api|both`，只输出状态不打印凭据；存在阻塞退出码 1）。
+- `scripts/preflight-dev.mjs`：执行前环境预检（admin/H5 token 是否过期、dev 页面可达性、本地 8080 端口；`--mode dev|api|both`，只输出状态不打印凭据；存在阻塞退出码 1；配置 `securityLiveTicket` 时动态生成 liveticket）。
+- `scripts/liveticket.mjs`（配套 `scripts/lib/liveticket.mjs`）：按 vzan-live-service `LoginBapiServiceImpl#setLoginCookie` 规则生成当前可用 `liveticket`（`AES/ECB/PKCS5Padding(accountId+"/"+毫秒, securityLiveTicket)` Base64；`--json`/`--masked`/`--config`）；输出敏感凭据，仅用于浏览器 Cookie 注入或调试，禁止写入报告/证据。
 - `scripts/api-test-runner.mjs`：接口测试通用执行器（参数严格校验+别名、token 预热与多级退避重试、expect 模板变量渲染、schema/字段断言、runId/脱敏证据、默认证据目录 `test/<runId>/`、setup 前置造数 + cleanup 恢复、write 门禁、主机护栏、JUnit）。
 - `scripts/check-testcases.mjs`：`test-cases.md` 完整性校验（必备章节/AC↔TC 双向追踪/改动接口清单每个改动接口关联 TC/预期精确非占位/UI 入口与点击/写用例恢复/写数据基线校验清理后校验/六维度覆盖自检/用户确认记录；参数严格校验）；支持 `--mode ui`（不要求改动接口清单）、`--fix`/`--scaffold`（旧版缺节自动补骨架）、`--strict`（关闭旧版 WARN 兼容）；`--mode ui`/默认 api 与 `cases.json` 联动校验（TC 编号存在性、写标记一致性、模板变量 extract 依赖、method/path）。
 - `scripts/check-evidence.mjs`：报告证据完整性校验（引用存在/非空/格式/重复哈希/runId/证据核验；深度校验 runner/单用例证据 runId（属于期望集合或已在报告正文注明历史轮）、caseId 与文件名一致、证据 passed 与报告结论一致；支持 `ui-summary.json` 的 results[]/旧 ui-evidence cases[] 逐条校验 id 存在性、重复与 passed；多 runId 逗号分隔）。

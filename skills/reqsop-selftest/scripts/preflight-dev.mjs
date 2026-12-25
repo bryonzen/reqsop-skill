@@ -22,6 +22,7 @@ import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
 import https from 'node:https';
+import { buildAdminTicket } from './lib/liveticket.mjs';
 
 const BOOLEAN_OPTIONS = new Set(['help', 'json', 'skip-admin', 'skip-h5']);
 const VALUE_OPTIONS = new Set(['mode', 'config', 'zb-id', 'admin-url', 'h5-url', 'timeout']);
@@ -237,28 +238,48 @@ async function checkAdminToken() {
   const accountId = getStr(adminCfg.accountId);
   if (!base || !accountId) {
     addCheck('adminToken', 'blocked', 'selftest.auth.baseUrl 或 selftest.auth.admin.accountId 未配置',
-      '填写本地 config selftest.auth.admin.accountId 后重试；未配置前无法自动登录管理台');
+      '填写本地 config selftest.auth.admin.accountId（推荐原始 accountId + securityLiveTicket）后重试');
     return;
+  }
+  let ticket;
+  try {
+    ticket = buildAdminTicket(adminCfg);
+  } catch (e) {
+    addCheck('adminToken', 'blocked', `生成 admin liveticket 失败: ${e.message}`,
+      '检查 selftest.auth.admin.accountId（原始 accountId）与 securityLiveTicket（AES 密钥）是否正确');
+    return;
+  }
+  const credential = String(ticket.liveticket || '').trim();
+  if (!credential) {
+    addCheck('adminToken', 'blocked', '无法生成 admin liveticket（accountId 为空或为占位符）',
+      '在本地 config 配置 selftest.auth.admin.accountId 与 securityLiveTicket');
+    return;
+  }
+  if (!ticket.dynamic) {
+    addCheck('adminTicketMode', 'warn', 'admin 使用静态 accountId（liveticket 快照），userlive dev 有效期 48h，过期会返回「凭证已过期」',
+      '推荐改为 selftest.auth.admin.accountId=原始 accountId（UUID，与 UserCookieNew 同值）+ securityLiveTicket=dev AES 密钥，由 skill 动态生成 liveticket');
   }
   const origin = getStr(adminCfg.origin) || getStr(selftest.webBaseUrl) || '';
   const headers = {
     accept: 'application/json, text/plain, */*',
     'content-type': 'application/json;charset=UTF-8',
-    buid: accountId,
+    buid: credential,
     lid: zbId,
     zbid: zbId,
   };
   if (origin) { headers.origin = origin; headers.referer = origin.replace(/\/+$/, '') + '/'; }
   try {
-    const r = await postJson(joinUrl(base, tokenPath), headers, { accountId, liveId: Number(zbId) });
+    const r = await postJson(joinUrl(base, tokenPath), headers, { accountId: credential, liveId: Number(zbId) });
     const j = r.json || {};
     const token = j.dataObj && typeof j.dataObj === 'object' ? j.dataObj.token : '';
     if (r.status >= 200 && r.status < 300 && j.isok === true && Number(j.code) === 0 && token) {
-      addCheck('adminToken', 'ok', 'admin get_token 成功（token 已脱敏不输出）');
+      addCheck('adminToken', 'ok', `admin get_token 成功（${ticket.dynamic ? '已用 securityLiveTicket 动态生成 liveticket' : '静态 liveticket'}；token 已脱敏不输出）`);
     } else {
       const msg = String(j.msg || j.Msg || `HTTP ${r.status}`).slice(0, 80);
       addCheck('adminToken', 'blocked', `admin get_token 不可用: ${msg}`,
-        '若为「凭证/凭证已过期」：说明 selftest.auth.admin.accountId 失效，请用户更新本地 config 或提供有效登录态/选择本轮跳过管理台；不要反复重试旧凭据');
+        ticket.dynamic
+          ? '请确认 selftest.auth.admin.accountId（原始 accountId，与 UserCookieNew 同值）与 securityLiveTicket（dev 密钥）是否正确/属于当前环境；确认后重试或改用人工登录'
+          : '若为「凭证/凭证已过期」：旧版静态 liveticket 快照已过期；推荐配置 securityLiveTicket + 原始 accountId 动态生成，或重新复制当前登录态 liveticket/Cookie；不要反复重试旧值');
     }
   } catch (e) {
     addCheck('adminToken', 'blocked', `admin get_token 请求失败: ${e.message}`,
