@@ -6,16 +6,18 @@
 
 | 文件 | 用途 |
 |------|------|
-| `references/env/test-env.md` | 两种自测形态、本地 8080 启动、测试直播间 ID、`selftest` 配置项、页面入口与证据路径、前端子需求归属 |
-| `references/env/auth-and-token.md` | 被测端与项目、H5 测试账号、token 获取示例与解析、浏览器自动登录 Cookie、错误识别与凭据脱敏 |
+| `references/env/test-env.md` | 两种自测形态、本地 8080 启动、测试直播间 ID、`selftest` 配置项、页面入口与证据路径、前端子需求归属、config 解析与预检脚本 |
+| `references/env/auth-and-token.md` | 被测端与项目、H5 测试账号、token 获取示例与解析、浏览器自动登录 Cookie、错误识别与凭据脱敏、dev 浏览器自动登录实战与常见踩坑 |
 | `references/env/ci-integration.md` | 分层套件（Tier0/1/2）、CI 命令与退出码、JUnit/artifact、UI Playwright 接入与隔离规范 |
 
 ## guide/（用例设计、页面检查、证据核验）
 
 | 文件 | 用途 |
 |------|------|
-| `references/guide/test-case-design.md` | 验收点提取、改动接口清单（git diff 改动接口全覆盖）、用例设计、完整性门禁、用户确认门禁、`test-cases.md` 模板（改动接口清单/覆盖自检/用户确认记录）、数据七要素（基线/隔离/造数/校验/恢复/清理后校验）、UI 点击路径、接口用例 JSON 说明 |
-| `references/guide/ui-test-checklist.md` | dev 浏览器页面通用检查清单、定位优先级、截图顺序与证据规范 |
+| `references/guide/test-case-design.md` | 通用用例设计规范：设计顺序、用例字段/优先级、六维覆盖自检、完整性门禁、用户确认门禁、数据七要素（基线/隔离/造数/校验/恢复/清理后校验）、`test-cases.md` 通用模板（按形态再读下方 1 份） |
+| `references/guide/test-case-design-ui.md` | dev 浏览器 UI 形态补充：预检结果处理、UI 验收点/入口与点击路径、Toast/Vant testid/截图取证、UI 证据 JSON 与校验命令（`--mode ui`） |
+| `references/guide/test-case-design-api.md` | 本地接口形态补充：改动接口清单（git diff 改动接口全覆盖）、接口覆盖维度、接口用例 JSON/api-test-runner 参数与写操作门禁（`--mode api`）、接口证据 |
+| `references/guide/ui-test-checklist.md` | dev 浏览器页面通用检查清单、定位优先级、截图顺序与证据规范、UI 提效与易坑 |
 | `references/guide/evidence-review.md` | runId 证据包规范、独立复核/审阅流程、失败分类与 flaky 处理 |
 
 ## templates/（报告、脚本与结构化模板）
@@ -32,8 +34,9 @@
 
 ## 其他目录
 
+- `scripts/preflight-dev.mjs`：执行前环境预检（admin/H5 token 是否过期、dev 页面可达性、本地 8080 端口；`--mode dev|api|both`，只输出状态不打印凭据；存在阻塞退出码 1）。
 - `scripts/api-test-runner.mjs`：接口测试通用执行器（参数严格校验+别名、token 预热与多级退避重试、expect 模板变量渲染、schema/字段断言、runId/脱敏证据、默认证据目录 `test/<runId>/`、setup 前置造数 + cleanup 恢复、write 门禁、主机护栏、JUnit）。
-- `scripts/check-testcases.mjs`：`test-cases.md` 完整性校验（必备章节/AC↔TC 双向追踪/改动接口清单每个改动接口关联 TC/预期精确非占位/UI 入口与点击/写用例恢复/写数据基线校验清理后校验/六维度覆盖自检/用户确认记录；参数严格校验）+ `cases.json` 联动校验（TC 编号存在性、写标记一致性、模板变量 extract 依赖、method/path）。
+- `scripts/check-testcases.mjs`：`test-cases.md` 完整性校验（必备章节/AC↔TC 双向追踪/改动接口清单每个改动接口关联 TC/预期精确非占位/UI 入口与点击/写用例恢复/写数据基线校验清理后校验/六维度覆盖自检/用户确认记录；参数严格校验）；支持 `--mode ui`（不要求改动接口清单）、`--fix`/`--scaffold`（旧版缺节自动补骨架）、`--strict`（关闭旧版 WARN 兼容）；`--mode ui`/默认 api 与 `cases.json` 联动校验（TC 编号存在性、写标记一致性、模板变量 extract 依赖、method/path）。
 - `scripts/check-evidence.mjs`：报告证据完整性校验（引用存在/非空/格式/重复哈希/runId/证据核验；深度校验证据 runId（属于期望集合或已在报告正文注明历史轮）、caseId 与文件名一致、证据 passed 与报告结论一致；多 runId 逗号分隔）。
 - `scripts/report-backfill.mjs`：按 api-summary.json 回填 test-report.md 概览统计与证据列（`--update-result` 同时回填结果）、test-cases.md 证据列，`--snippet` 输出回归记录草稿（`--dry-run`/`--json`）。
 - `scripts/validate-skill.mjs`：技能静态校验（frontmatter/行数/内部引用/JSON/脚本语法）。

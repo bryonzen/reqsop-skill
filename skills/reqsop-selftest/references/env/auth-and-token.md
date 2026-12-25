@@ -89,3 +89,43 @@ curl -sS -X POST "${AUTH_BASE}/api/v1/login/get_wx_token" \
 
 - **脱敏**：报告、`test/` 证据、命令输出记录中 token 一律打码（如 `Bearer eyJ***`），禁止明文落盘/提交文档仓库。
 - **凭据存放**：`userCookieNew` 等登录凭据属敏感信息，**仓库内配置模板与文档只写占位符**；真实值只写在本地 `~/.reqsop/reqsop-config.yaml`（或项目级本地配置）且该本地配置应加入 `.gitignore`，禁止提交、写入报告/证据；`accountId`/`encryptUserId` 按用户配置保存，同样不得外泄或写入报告。
+
+## 八、dev 浏览器自动登录实战与常见踩坑
+
+> 适用于 `/rpx:selftest:dev`（管理台 `live-dev.vzan.com` + H5 `wx-dev.vzan.com`）。执行前先跑 `node scripts/preflight-dev.mjs --mode dev`（见 `references/env/test-env.md` §七），一次暴露 token 过期/页面不可达。
+
+### 8.1 管理台（userlive）
+
+1. 打开目标页面 URL → `browser_evaluate` 检查 `location.hash` 是否被重定向到 `#/login`。
+2. 未登录则注入 config `selftest.auth.admin` 的 Cookie：
+   - `document.cookie = 'liveticket=' + accountId + ';path=/;'`
+   - `document.cookie = 'UserCookieNew=' + userCookieNew + ';path=/;'`
+   - 重新导航到目标 URL（hash 变化不会自动刷新时直接 `browser_navigate` 到完整 URL）。
+3. 仍停在 `#/login`：先直接 POST `get_token` 核对 `accountId` 是否过期（`msg=凭证已过期` 即 credential 失效，**不要反复注入/重试旧值**）：
+   - 用 `AskUserQuestion` 请用户更新本地 config 的 `selftest.auth.admin.accountId` 或提供有效登录态；
+   - 用户选择「本轮先跳过管理台」时，将管理台相关 UI 用例统一标「阻塞/未执行（管理台登录凭证过期，用户选择本轮跳过）」，不伪造登录态。
+4. 管理台页面慢/每次 click 返回大段 snapshot：关键断言优先一次 `browser_evaluate` 批量读取多个 DOM 文本/属性，不逐个元素多次 snapshot。
+
+### 8.2 H5（livepage：填写举报信息/进度详情等）
+
+1. H5（livepage）用 Cookie `zbvz_userid`（`cookieKey = process.env.VUE_APP_COOKIE_NAME || 'zbvz_userid'`）作为用户票据，并用 `get_wx_token` 换取 `localStorage.Authorization`（对象含 token/tokenExpires/vzUserId/encuserid）；`useAuth.js` 在 cookie 与 token `vzUserId` 不一致或临近过期时会自动重取。
+2. 通过 `browser_evaluate` 写入登录态并刷新（**不打印值**）：
+   ```js
+   document.cookie = 'zbvz_userid=' + encryptUserId + ';path=/';
+   localStorage.setItem('zbvz_userid', encryptUserId);
+   localStorage.removeItem('Authorization');
+   sessionStorage.removeItem('myUserInfo');
+   ```
+   然后 `browser_navigate` 到目标 H5 URL（history base 由 `isLocal()?'dev':'live'` 决定，dev 域为 `/live/page/...`）。
+3. **切换测试账号**：重复上一步替换 `encryptUserId` 并重新导航即可；切换后重新打开订单弹窗数据才会对应新账号。
+4. 页面入口形态：`https://wx-dev.vzan.com/live/page/violation/fillInTheInfo?zbid=<zbId>&type=0`；进度详情 `https://wx-dev.vzan.com/live/page/violation/progress/<id>?zbid=<zbId>`（`detail.vue` 读取 `route.query.zbId || zbid`）。
+
+### 8.3 页面执行易坑（本套件实测）
+
+- **input/textarea 的 `data-testid` 常在外层 Vant `van-field`**：如 `[data-testid="fill-in-the-info-content-input"]` 是 div，`browser_type`/`fill` 需定位其后代 `[data-testid="..."] textarea` 或 `[data-testid="..."] input`；先 `browser_evaluate` 列 `textarea,input` 的 placeholder/parent testid 再定位。
+- **Toast 停留很短**：Vant `$toast` 可能在 MCP 往返截图前已消失；断言用 `browser_evaluate` 读 `.van-toast` innerText（写入 `ui-evidence.json`），截图仅用于稳定态页面；不要为每条 Toast 都截图。
+- **页面会预填表单**：H5 `fillInTheInfo` 的 `getLastRecord` 会用历史投诉记录回填联系人姓名/手机号（如 `测试` / `138****0000`）；测「请输入姓名」需先清空该输入框再提交。
+- **重复投诉前端可能前置拦截**：`orderPopup.onConfirm` 会先调 `topicHasCompaint`，命中已有投诉单时直接在订单弹窗确认阶段弹出「当前订单已有投诉单…」（取消/查看投诉单）并跳 `progress/:id`，不一定会走到 `saveComplaintRecord` 的 `code=12`；验证重复提示以实际弹窗与是否新增记录为准。
+- **H5 提交请求字段**：`saveComplaintRecord` 交易纠纷提交时 `productIds` 来自所选订单 `detailLs.map(id)`（订单明细 id，不是商品 id），`orderPayAmount = order.payAmount`；若有历史 H5 详情页未展示新增字段，先看 `apidoc-frontend.md` 表述是否强制，未写清时用 `AskUserQuestion` 请用户确认是否记观察项，不直接判后端缺陷。
+- **Mock/覆盖：不要用 `browser_evaluate` 直接改页面数据绕过真实点击**（除登录态注入外）；写操作（提交/撤销/退款）必须先经用户确认授权，撤销类清理也需在报告记录遗留。
+

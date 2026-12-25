@@ -54,3 +54,15 @@
 | 详情/弹窗 | 打开/关闭、联动、保存/取消、异常提示 |
 | H5 页面 | 路由/登录态、Tab/筛选、空态、展示字段、不展示字段不出现 |
 | 回归 | 复用 `test-cases.md`，只重跑已修复缺陷关联用例 + 受影响/增量范围 |
+
+## 六、提效与易错（dev 浏览器自测）
+
+- **先预检再写用例**：`node scripts/preflight-dev.mjs --mode dev` 一次确认管理台/H5 token 与页面可达性；管理台 `accountId` 过期立即用 `AskUserQuestion` 请用户处理或跳过，不要反复注入/重试旧 Cookie。
+- **H5 自动登录/切账号**：Cookie `zbvz_userid=<encryptUserId>` + `localStorage.zbvz_userid`，清 `localStorage.Authorization` 与 `sessionStorage.myUserInfo` 后重载；具体见 `references/env/auth-and-token.md` §八。
+- **少读源码多读 DOM**：先用一次 `browser_evaluate` 批量获取 `[data-testid]`、`input/textarea` 的 placeholder/parent testid 与按钮文案，再决定定位；只对不确定的业务逻辑切片查前端代码，不 `git show` 整包 SFC。
+- **批量只读断言**：同一页面多个只读断言合并到一次 `browser_evaluate`（返回文本/属性数组）；关键状态才截图。
+- **Toast 断言**：Vant Toast 消失很快，用 `browser_evaluate` 读 `.van-toast` innerText 记录到 `ui-evidence.json`，不在每条 Toast 后单独截图（常截不到且浪费轮次）。
+- **Vant 表单 testid 在外层**：`[data-testid="..."]` 可能是 `van-field` 外层 div，输入请定位后代 `textarea`/`input`（如 `[data-testid="xxx"] textarea`）。
+- **预填与前置校验**：H5 表单可能被 `getLastRecord` 预填姓名/手机号；重复投诉可能在订单弹窗确认时由 `topicHasCompaint` 前置拦弹（不一定到提交接口 `code=12`）。按实际页面行为记录观察，别误判缺陷。
+- **证据文件轻量**：每条用例一个 `test/<runId>/TC-xxx-ui-evidence.json`（无运行器校验时保留 `runId/caseId/passed` 与关键断言即可）；截图保存到工作区 `.playwright-mcp/` 后统一复制到 `test/<runId>/`，避免多次往返。
+
