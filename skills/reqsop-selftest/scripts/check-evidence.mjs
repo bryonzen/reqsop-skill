@@ -175,12 +175,17 @@ for (const ref of refs) {
       } else if (expectRunIds.length && !expectRunIds.includes(evRunId) && !markdown.includes(evRunId)) {
         errors.push(`证据 runId 不在期望列表且未在报告正文注明: ${ref} (evidence.runId=${evRunId}, expect=${expectRunIds.join('|')})`);
       }
+      // 仅对当前轮（--expect-run-id 的第一个 runId，或未传时全部）校验 passed 与最新结果一致；
+      // 历史轮证据只校验结构/存在性/runId，避免回归结果变化后误报旧证据。
+      const primaryRunId = expectRunIds.length ? expectRunIds[0] : '';
+      const enforceResult = !primaryRunId || evRunId === primaryRunId;
       const checkEntryAgainstRow = (cid, entry, where) => {
         const row = tableRowMap.get(cid);
         if (!row) {
           errors.push(`${where} 用例 ${cid} 在报告结果表中不存在 (${ref})`);
           return;
         }
+        if (!enforceResult) return;
         if (typeof entry.passed === 'boolean') {
           const isPassRow = /^通过/.test(row.resultText);
           const isFailRow = /^(失败|阻塞|未执行|未验证)/.test(row.resultText);
