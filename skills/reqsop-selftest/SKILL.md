@@ -24,7 +24,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 | 通用用例设计 | Step 3 首测/回归新增 | `references/guide/test-case-design.md` |
 | dev UI 形态补充 | 仅 `/rpx:selftest:dev` | `references/guide/test-case-design-ui.md`、`references/guide/ui-test-checklist.md` |
 | 接口形态补充 | 仅 `/rpx:selftest` 接口形态 | `references/guide/test-case-design-api.md` |
-| 报告/证据核验 | Step 4/5 | `references/templates/test-report-template.md`、`references/guide/evidence-review.md`、`references/templates/ui-summary.template.json`（或旧 `references/templates/ui-evidence.template.json`） |
+| 报告/证据核验 | Step 4/5 | `references/templates/test-report-template.md`、`references/guide/evidence-review.md`、`references/templates/ui-summary.template.json` |
 | 脚本 | 按需 | `scripts/preflight-dev.mjs`、`scripts/check-testcases.mjs`、`scripts/check-evidence.mjs`、`scripts/api-test-runner.mjs`、`scripts/ui-playwright-runner.mjs`、`scripts/report-backfill.mjs`（详见 `references/README.md`） |
 
 - **UI 形态不要读接口 JSON runner 段**（在 `test-case-design-api.md`）；**接口形态不用读 UI checklist**。

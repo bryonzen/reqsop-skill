@@ -31,7 +31,6 @@
 | `references/templates/ui-test-script-template.md` | 关键 UI 用例固化 Playwright spec 模板与定位/自动等待规范 |
 | `references/templates/ui-script-runner.template.md` | `scripts/ui-playwright-runner.mjs` 单脚本批量 UI 用例模板（一次脚本跑多条断言并生成 `ui-summary.json`） |
 | `references/templates/ui-summary.template.json` | UI 汇总证据（`ui-summary.json`，一份替代逐条手写 TC 证据 JSON；`results[]` 含 id/passed/status/checks/network/screenshots） |
-| `references/templates/ui-evidence.template.json` | 旧版 UI 结构化证据模板（cases[]，仍兼容校验） |
 | `references/templates/flaky-ledger.template.json` | Flaky 台账模板（owner/quarantine/到期/恢复记录） |
 
 ## 其他目录
