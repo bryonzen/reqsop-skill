@@ -15,7 +15,7 @@
 ## 二、页面通用检查清单
 
 - **路由与权限**：落地 URL/标题、未登录跳转、无权限拦截/提示。
-- **首屏**：页面正常渲染；无阻塞性业务 error；关键接口用 `browser_network_requests` 与 `browser_network_request` 核对**业务 `code`/关键 `dataObj` 字段**（不能只看 HTTP 200 或页面文案）；将接口状态/业务码与关键字段写入 `test/<runId>/ui-evidence.json`（模板 `references/templates/ui-evidence.template.json`）。
+- **首屏**：页面正常渲染；无阻塞性业务 error；关键接口用 `browser_network_requests` 与 `browser_network_request` 核对**业务 `code`/关键 `dataObj` 字段**（不能只看 HTTP 200 或页面文案）；将接口状态/业务码与关键字段写入 `test/<runId>/ui-summary.json`（模板 `references/templates/ui-summary.template.json`）。
 - **加载/空态**：加载占位、空列表文案（如「暂无明细」）、接口失败提示；空数据时区分「页面失败」与「数据未验证」。
 - **列表/表格**：列头名称、顺序、新增列是否出现、应删除列是否消失、字段格式（时间/金额/枚举/空值显示）。
 - **筛选/分页**：筛选下拉选项是否包含全部枚举（如「过期」）、查询/重置、分页器、总数展示、排序。
@@ -61,7 +61,7 @@
 - **H5 自动登录/切账号**：Cookie `zbvz_userid=<encryptUserId>` + `localStorage.zbvz_userid`，清 `localStorage.Authorization` 与 `sessionStorage.myUserInfo` 后重载；具体见 `references/env/auth-and-token.md` §八。
 - **少读源码多读 DOM**：先用一次 `browser_evaluate` 批量获取 `[data-testid]`、`input/textarea` 的 placeholder/parent testid 与按钮文案，再决定定位；只对不确定的业务逻辑切片查前端代码，不 `git show` 整包 SFC。
 - **批量只读断言**：同一页面多个只读断言合并到一次 `browser_evaluate`（返回文本/属性数组）；关键状态才截图。
-- **Toast 断言**：Vant Toast 消失很快，用 `browser_evaluate` 读 `.van-toast` innerText 记录到 `ui-evidence.json`，不在每条 Toast 后单独截图（常截不到且浪费轮次）。
+- **Toast 断言**：Vant Toast 消失很快，用 `browser_evaluate` 读 `.van-toast` innerText 记录到 `ui-summary.json`，不在每条 Toast 后单独截图（常截不到且浪费轮次）。
 - **Vant 表单 testid 在外层**：`[data-testid="..."]` 可能是 `van-field` 外层 div，输入请定位后代 `textarea`/`input`（如 `[data-testid="xxx"] textarea`）。
 - **预填与前置校验**：H5 表单可能被 `getLastRecord` 预填姓名/手机号；重复投诉可能在订单弹窗确认时由 `topicHasCompaint` 前置拦弹（不一定到提交接口 `code=12`）。按实际页面行为记录观察，别误判缺陷。
 - **证据文件轻量**：多条 UI 用例优先汇总为一个 `test/<runId>/ui-summary.json`（格式见 `references/templates/ui-summary.template.json`；含 `runId`、`results[]` 及每条 `id/passed/status/checks/network/screenshots/evidence`），替代逐条手写 `TC-xxx-ui-evidence.json`；报告证据列或执行说明引用该文件后由 `scripts/check-evidence.mjs` 逐条校验 `runId/passed` 与报告结论一致。截图保存到工作区 `.playwright-mcp/` 后统一复制到 `test/<runId>/`，避免多次往返。

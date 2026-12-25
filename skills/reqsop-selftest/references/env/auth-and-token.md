@@ -145,7 +145,7 @@ curl -sS -X POST "${AUTH_BASE}/api/v1/login/get_wx_token" \
 ### 8.3 页面执行易坑（本套件实测）
 
 - **input/textarea 的 `data-testid` 常在外层 Vant `van-field`**：如 `[data-testid="fill-in-the-info-content-input"]` 是 div，`browser_type`/`fill` 需定位其后代 `[data-testid="..."] textarea` 或 `[data-testid="..."] input`；先 `browser_evaluate` 列 `textarea,input` 的 placeholder/parent testid 再定位。
-- **Toast 停留很短**：Vant `$toast` 可能在 MCP 往返截图前已消失；断言用 `browser_evaluate` 读 `.van-toast` innerText（写入 `ui-evidence.json`），截图仅用于稳定态页面；不要为每条 Toast 都截图。
+- **Toast 停留很短**：Vant `$toast` 可能在 MCP 往返截图前已消失；断言用 `browser_evaluate` 读 `.van-toast` innerText（写入 `ui-summary.json`），截图仅用于稳定态页面；不要为每条 Toast 都截图。
 - **页面会预填表单**：H5 `fillInTheInfo` 的 `getLastRecord` 会用历史投诉记录回填联系人姓名/手机号（如 `测试` / `138****0000`）；测「请输入姓名」需先清空该输入框再提交。
 - **重复投诉前端可能前置拦截**：`orderPopup.onConfirm` 会先调 `topicHasCompaint`，命中已有投诉单时直接在订单弹窗确认阶段弹出「当前订单已有投诉单…」（取消/查看投诉单）并跳 `progress/:id`，不一定会走到 `saveComplaintRecord` 的 `code=12`；验证重复提示以实际弹窗与是否新增记录为准。
 - **H5 提交请求字段**：`saveComplaintRecord` 交易纠纷提交时 `productIds` 来自所选订单 `detailLs.map(id)`（订单明细 id，不是商品 id），`orderPayAmount = order.payAmount`；若有历史 H5 详情页未展示新增字段，先看 `apidoc-frontend.md` 表述是否强制，未写清时用 `AskUserQuestion` 请用户确认是否记观察项，不直接判后端缺陷。
