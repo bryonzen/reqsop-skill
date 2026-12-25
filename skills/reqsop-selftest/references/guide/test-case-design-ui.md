@@ -14,7 +14,7 @@ node scripts/preflight-dev.mjs --mode dev
   - `adminToken: ...凭证已过期` → 优先检查是否已配置 `selftest.auth.admin.accountId`（原始 UUID）+ `securityLiveTicket`（dev 密钥）以动态生成 liveticket；未配置时旧版静态 liveticket 快照 48h 过期，用 `AskUserQuestion` 请用户更新本地配置（推荐动态密钥方式）或确认「本轮跳过管理台」；**不要反复注入/重试旧 Cookie**。
   - `h5Token` 失败 → 向用户确认 H5 测试账号 `encryptUserId`。
   - 页面不可达/入口 404 → 向用户确认部署状态或用 `--admin-url`/`--h5-url` 指定具体页面。
-  - `playwrightRunner` 为 `[OK]` 时优先用单脚本 runner 执行；`[WARN]` 表示将降级 Playwright MCP（可全局安装 playwright-core 或设 NODE_PATH/--project）。
+  - `playwrightRunner` 为 `[OK]` 时优先用单脚本 runner 执行（缺失 playwright-core 会自动安装到 `~/.reqsop/playwright`）；`[WARN]` 表示自动安装失败/已禁用，将降级 Playwright MCP（可手动 `npm i -g playwright-core` 或设 NODE_PATH/--project）。
 - 若用户选择跳过管理台，管理台相关 UI 用例统一标「阻塞/未执行（原因）」，仅执行 H5 用例；不需要为管理台页面写大量无法执行的断言后再返工。
 - 预检结果（`[OK]/[BLOCKED]` 摘要）写入 `test-cases.md` 前置条件/确认记录或 `test-report.md` 测试环境说明。
 

@@ -21,17 +21,17 @@
  *           screenshot(target, filename), getText(target, timeout), waitForText(target, expected, timeout),
  *           tableRows(target), waitForApi(matcher, action, opts), watchApi(matcher, opts), locator(target), log }
  *
- * 退出码：0=执行完成并写出 summary；1=参数/脚本执行错误；3=未找到 playwright-core/playwright（请降级 Playwright MCP）
+ * 退出码：0=执行完成并写出 summary；1=参数/脚本执行错误；3=未找到 playwright-core/playwright 且自动安装失败（请降级 Playwright MCP）
  * 输出只包含状态，不打印 token/Cookie/accountId 明文。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { loadPlaywright, findChromeExecutable } from './lib/playwright-detect.mjs';
+import { ensurePlaywright, findChromeExecutable } from './lib/playwright-detect.mjs';
 import { buildAdminTicket } from './lib/liveticket.mjs';
 
-const BOOLEAN_OPTIONS = new Set(['help', 'json', 'headed', 'fail-on-fail']);
+const BOOLEAN_OPTIONS = new Set(['help', 'json', 'headed', 'fail-on-fail', 'no-auto-install']);
 const VALUE_OPTIONS = new Set(['script', 'out', 'evidence-dir', 'evidence-prefix', 'run-id', 'config', 'zb-id', 'project', 'cdp', 'executable-path', 'timeout']);
 
 function normalizeOptionKey(rawKey) {
@@ -76,6 +76,7 @@ function usage() {
   --config <file>        reqsop-config.yaml（传给脚本 ctx.config）
   --zb-id <id>           测试直播间 ID（默认 config selftest.zbId 或 792271987）
   --project <dir>        优先解析 playwright-core 的项目目录（默认 cwd；同时自动探测全局安装/NODE_PATH/@playwright/cli 等）
+  --no-auto-install      未找到 playwright-core 时不自动安装（默认自动安装到 ~/.reqsop/playwright）
   --cdp <url>            连接已有 Chrome CDP（如 http://127.0.0.1:9222），与 launch 二选一
   --executable-path <p>  本机 Chrome 可执行文件（launch 模式；也读 CHROME_PATH）
   --headed               有头启动（launch 模式）
@@ -120,13 +121,23 @@ const outPath = args.out && args.out !== true ? path.resolve(String(args.out)) :
 const evidenceDir = args['evidence-dir'] && args['evidence-dir'] !== true ? path.resolve(String(args['evidence-dir'])) : path.dirname(outPath);
 fs.mkdirSync(evidenceDir, { recursive: true });
 
-// ---------- 可选依赖 playwright-core ----------
+// ---------- 可选依赖 playwright-core（缺失时自动安装到用户级目录） ----------
 const projectDir = args.project && args.project !== true ? path.resolve(String(args.project)) : process.cwd();
-const loaded = loadPlaywright({ projectDir, scriptDir: path.dirname(scriptPath) });
+const ensured = ensurePlaywright({
+  projectDir,
+  scriptDir: path.dirname(scriptPath),
+  autoInstall: !args['no-auto-install'],
+  log: (msg) => console.error('[reqsop-selftest] ' + msg),
+});
+const loaded = ensured.loaded;
 if (!loaded) {
-  console.error('[WARN] 未解析到 playwright-core/playwright（已探测项目/node全局/NODE_PATH/@playwright/cli 等位置；可 npm i playwright-core 或设置 --project/NODE_PATH）');
-  console.error('提示: 降级使用 Playwright MCP 执行，并按 ui-summary.template.json 汇总 test/<runId>/ui-summary.json');
+  const reason = ensured.error ? `；自动安装失败: ${ensured.error}` : (ensured.skipped ? '；已禁用自动安装' : '');
+  console.error('[WARN] 未解析到 playwright-core/playwright（已探测项目/全局/NODE_PATH/@playwright/cli 与自动安装目录' + reason + '）');
+  console.error('提示: 降级使用 Playwright MCP 执行，并按 ui-summary.template.json 汇总 test/<runId>/ui-summary.json；也可手动 `npm i -g playwright-core`');
   process.exit(3);
+}
+if (ensured.installed) {
+  console.error(`[reqsop-selftest] playwright-core 已自动安装到 ${ensured.dir}（后续运行直接复用，无需重复安装）`);
 }
 
 // ---------- 配置（简版 YAML 映射解析，只传脚本用） ----------

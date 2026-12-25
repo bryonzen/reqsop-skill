@@ -101,7 +101,7 @@ selftest:
 node scripts/preflight-dev.mjs [--mode dev|api|both] [--zb-id <id>] [--admin-url <url>] [--h5-url <url>] [--skip-admin] [--skip-h5] [--json]
 ```
 
-- `--mode dev`（默认）：读 config → 生成 admin `liveticket`（配置了 `securityLiveTicket` 则动态生成，否则用静态 `accountId`）并 POST `get_token` 校验、POST `get_wx_token` 校验 `selftest.auth.h5.encryptUserId`，检查 `playwrightRunner` 是否可解析 playwright-core（决定 UI 用单脚本还是降级 MCP），并 GET 管理台/H5 页面 URL 是否可达。
+- `--mode dev`（默认）：读 config → 生成 admin `liveticket`（配置了 `securityLiveTicket` 则动态生成，否则用静态 `accountId`）并 POST `get_token` 校验、POST `get_wx_token` 校验 `selftest.auth.h5.encryptUserId`，检查 `playwrightRunner` 是否可解析 playwright-core（缺失时自动 `npm install playwright-core` 到 `~/.reqsop/playwright`，仅 npm 包不下载浏览器；`--no-auto-install` 禁用），并 GET 管理台/H5 页面 URL 是否可达。
 - `--mode api`：额外/单独检查 `http://127.0.0.1:<selftest.localApiPort>`（默认 8080）是否监听。
 - `--mode both`：dev + api 全量。
 - 输出只含 `[OK]/[WARN]/[BLOCKED]/[SKIP]` 与中文提示，**不打印 accountId/token/userCookieNew**；存在阻塞项退出码 1。

@@ -24,9 +24,9 @@ import http from 'node:http';
 import https from 'node:https';
 import { fileURLToPath } from 'node:url';
 import { buildAdminTicket } from './lib/liveticket.mjs';
-import { loadPlaywright, findChromeExecutable } from './lib/playwright-detect.mjs';
+import { ensurePlaywright, findChromeExecutable } from './lib/playwright-detect.mjs';
 
-const BOOLEAN_OPTIONS = new Set(['help', 'json', 'skip-admin', 'skip-h5']);
+const BOOLEAN_OPTIONS = new Set(['help', 'json', 'skip-admin', 'skip-h5', 'no-auto-install']);
 const VALUE_OPTIONS = new Set(['mode', 'config', 'zb-id', 'admin-url', 'h5-url', 'timeout']);
 
 function normalizeOptionKey(rawKey) {
@@ -62,7 +62,7 @@ function usage() {
   console.log(`reqsop-selftest 环境预检（preflight-dev）
 用法: node scripts/preflight-dev.mjs [--mode dev|api|both] [--config <file>] [--zb-id <id>]
                                      [--admin-url <url>] [--h5-url <url>] [--skip-admin] [--skip-h5]
-                                     [--timeout <ms>] [--json]
+                                     [--no-auto-install] [--timeout <ms>] [--json]
 说明:
   - 默认 --mode dev：检查 admin/H5 token 与 dev 页面可达性；--mode api 检查本地接口端口；--mode both 全部检查
   - 不打印任何凭据/token；只输出 状态 + 可操作提示
@@ -234,18 +234,26 @@ if (config) {
 
 function checkPlaywrightRunner() {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const loaded = loadPlaywright({ projectDir: process.cwd(), scriptDir: here });
+  const ensured = ensurePlaywright({
+    projectDir: process.cwd(),
+    scriptDir: here,
+    autoInstall: !args['no-auto-install'],
+    log: (msg) => console.error('[reqsop-selftest] ' + msg),
+  });
+  const loaded = ensured.loaded;
   if (!loaded) {
-    addCheck('playwrightRunner', 'warn', '未解析到 playwright-core/playwright，UI 自测将降级 Playwright MCP（工具往返多、耗时长）',
-      '可全局安装 playwright-core（如 `npm i -g playwright-core`）或设置 NODE_PATH/--project；runner 会自动探测 node 全局目录与 @playwright/cli 等嵌套位置');
+    const reason = ensured.error ? `（自动安装失败: ${ensured.error}）` : (ensured.skipped ? '（已禁用自动安装）' : '');
+    addCheck('playwrightRunner', 'warn', `未解析到 playwright-core/playwright${reason}，UI 自测将降级 Playwright MCP（工具往返多、耗时长）`,
+      '可手动 `npm i -g playwright-core` 或设置 NODE_PATH/--project；默认会自动安装到 ~/.reqsop/playwright（需可访问 npm registry，可用 REQSOP_PLAYWRIGHT_DIR 指定目录）');
     return;
   }
+  const installedNote = ensured.installed ? `；本次已自动安装到 ${ensured.dir}` : '';
   const chrome = findChromeExecutable();
   if (!chrome) {
-    addCheck('playwrightRunner', 'warn', `ui-playwright-runner 可用（${loaded.modName}），但未找到本机 Chrome/Chromium`,
+    addCheck('playwrightRunner', 'warn', `ui-playwright-runner 可用（${loaded.modName}${installedNote}），但未找到本机 Chrome/Chromium`,
       '用 --executable-path / CHROME_PATH 指定浏览器，或用 --cdp 连接已启动的调试 Chrome');
   } else {
-    addCheck('playwrightRunner', 'ok', `ui-playwright-runner 可用：${loaded.modName}（${loaded.from}）；本机 Chrome 已找到（UI 自测优先单脚本执行）`);
+    addCheck('playwrightRunner', 'ok', `ui-playwright-runner 可用：${loaded.modName}（${loaded.from}）${installedNote}；本机 Chrome 已找到（UI 自测优先单脚本执行）`);
   }
 }
 
