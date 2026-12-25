@@ -64,5 +64,12 @@
 - **Toast 断言**：Vant Toast 消失很快，用 `browser_evaluate` 读 `.van-toast` innerText 记录到 `ui-evidence.json`，不在每条 Toast 后单独截图（常截不到且浪费轮次）。
 - **Vant 表单 testid 在外层**：`[data-testid="..."]` 可能是 `van-field` 外层 div，输入请定位后代 `textarea`/`input`（如 `[data-testid="xxx"] textarea`）。
 - **预填与前置校验**：H5 表单可能被 `getLastRecord` 预填姓名/手机号；重复投诉可能在订单弹窗确认时由 `topicHasCompaint` 前置拦弹（不一定到提交接口 `code=12`）。按实际页面行为记录观察，别误判缺陷。
-- **证据文件轻量**：每条用例一个 `test/<runId>/TC-xxx-ui-evidence.json`（无运行器校验时保留 `runId/caseId/passed` 与关键断言即可）；截图保存到工作区 `.playwright-mcp/` 后统一复制到 `test/<runId>/`，避免多次往返。
+- **证据文件轻量**：多条 UI 用例优先汇总为一个 `test/<runId>/ui-summary.json`（格式见 `references/templates/ui-summary.template.json`；含 `runId`、`results[]` 及每条 `id/passed/status/checks/network/screenshots/evidence`），替代逐条手写 `TC-xxx-ui-evidence.json`；报告证据列或执行说明引用该文件后由 `scripts/check-evidence.mjs` 逐条校验 `runId/passed` 与报告结论一致。截图保存到工作区 `.playwright-mcp/` 后统一复制到 `test/<runId>/`，避免多次往返。
+- **有 `playwright-core` 时优先单脚本执行**：先检查可用性（如 `node -e "try{require.resolve('playwright-core');console.log('yes')}catch(e){console.log('no')}"`，或在项目下 `npm ls playwright-core`）。可用时按 `references/templates/ui-script-runner.template.md` 写一个脚本（一次跑完多条用例/断言，`recordCase` 汇总结果），运行：
+  ```bash
+  node scripts/ui-playwright-runner.mjs --script <需求目录>/test/ui/<spec>.mjs \
+    --out <需求目录>/test/<runId>/ui-summary.json --evidence-dir <需求目录>/test/<runId> \
+    --evidence-prefix test/<runId> --run-id <runId> [--cdp http://127.0.0.1:9222 | --executable-path <chrome>]
+  ```
+  一次脚本执行替代数十次 MCP 往返（退出码 3 = 无 playwright-core，降级 Playwright MCP）。无 playwright-core 时用 MCP 执行并按同一 `ui-summary.json` 结构汇总结果。
 

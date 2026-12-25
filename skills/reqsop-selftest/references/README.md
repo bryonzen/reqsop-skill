@@ -29,7 +29,9 @@
 | `references/templates/api-test-cases.template.json` | `scripts/api-test-runner.mjs` 接口用例 JSON 模板（schema/tags/extract/write/setup/cleanup） |
 | `references/templates/api-test-script-template.md` | 复杂/特殊接口测试脚本骨架、环境变量、脱敏与断言模板 |
 | `references/templates/ui-test-script-template.md` | 关键 UI 用例固化 Playwright spec 模板与定位/自动等待规范 |
-| `references/templates/ui-evidence.template.json` | UI 浏览器形态结构化证据汇总模板（`test/<runId>/ui-evidence.json`） |
+| `references/templates/ui-script-runner.template.md` | `scripts/ui-playwright-runner.mjs` 单脚本批量 UI 用例模板（一次脚本跑多条断言并生成 `ui-summary.json`） |
+| `references/templates/ui-summary.template.json` | UI 汇总证据（`ui-summary.json`，一份替代逐条手写 TC 证据 JSON；`results[]` 含 id/passed/status/checks/network/screenshots） |
+| `references/templates/ui-evidence.template.json` | 旧版 UI 结构化证据模板（cases[]，仍兼容校验） |
 | `references/templates/flaky-ledger.template.json` | Flaky 台账模板（owner/quarantine/到期/恢复记录） |
 
 ## 其他目录
@@ -37,8 +39,9 @@
 - `scripts/preflight-dev.mjs`：执行前环境预检（admin/H5 token 是否过期、dev 页面可达性、本地 8080 端口；`--mode dev|api|both`，只输出状态不打印凭据；存在阻塞退出码 1）。
 - `scripts/api-test-runner.mjs`：接口测试通用执行器（参数严格校验+别名、token 预热与多级退避重试、expect 模板变量渲染、schema/字段断言、runId/脱敏证据、默认证据目录 `test/<runId>/`、setup 前置造数 + cleanup 恢复、write 门禁、主机护栏、JUnit）。
 - `scripts/check-testcases.mjs`：`test-cases.md` 完整性校验（必备章节/AC↔TC 双向追踪/改动接口清单每个改动接口关联 TC/预期精确非占位/UI 入口与点击/写用例恢复/写数据基线校验清理后校验/六维度覆盖自检/用户确认记录；参数严格校验）；支持 `--mode ui`（不要求改动接口清单）、`--fix`/`--scaffold`（旧版缺节自动补骨架）、`--strict`（关闭旧版 WARN 兼容）；`--mode ui`/默认 api 与 `cases.json` 联动校验（TC 编号存在性、写标记一致性、模板变量 extract 依赖、method/path）。
-- `scripts/check-evidence.mjs`：报告证据完整性校验（引用存在/非空/格式/重复哈希/runId/证据核验；深度校验证据 runId（属于期望集合或已在报告正文注明历史轮）、caseId 与文件名一致、证据 passed 与报告结论一致；多 runId 逗号分隔）。
-- `scripts/report-backfill.mjs`：按 api-summary.json 回填 test-report.md 概览统计与证据列（`--update-result` 同时回填结果）、test-cases.md 证据列，`--snippet` 输出回归记录草稿（`--dry-run`/`--json`）。
+- `scripts/check-evidence.mjs`：报告证据完整性校验（引用存在/非空/格式/重复哈希/runId/证据核验；深度校验 runner/单用例证据 runId（属于期望集合或已在报告正文注明历史轮）、caseId 与文件名一致、证据 passed 与报告结论一致；支持 `ui-summary.json` 的 results[]/旧 ui-evidence cases[] 逐条校验 id 存在性、重复与 passed；多 runId 逗号分隔）。
+- `scripts/report-backfill.mjs`：按 api-summary.json / ui-summary.json 回填报告：概览统计（优先按回填后的报告结果表统计）、结果表证据/结果列（支持多证据与缺失行按 test-cases.md 自动追加）、回归记录（自动推断/指定轮次倒序插入或替换）、test-cases 证据规划列、state.md（最后更新/阶段轮次/未关闭项测试结果）；`--update-result`/`--round`/`--skip-round-record`/`--skip-state`/`--snippet`/`--dry-run`/`--json`。
+- `scripts/ui-playwright-runner.mjs`：可选 `playwright-core` 单脚本 UI 执行器（一次执行多条用例并输出 `test/<runId>/ui-summary.json` 与截图；支持 `--cdp` 连接本机 Chrome / `--executable-path`；无依赖退出码 3 → 降级 Playwright MCP）。
 - `scripts/validate-skill.mjs`：技能静态校验（frontmatter/行数/内部引用/JSON/脚本语法）。
 - `scripts/install-skill.mjs`：安装/同步到本机 IDE skills 目录（默认 `~/.codebuddy/skills/reqsop-selftest`，`--target`/`--check`/`--dry-run`/`--json`；同步前自动跑 `validate-skill.mjs`）。
 - `evals/evals.json`、`evals/README.md`、`evals/results.template.json`：触发/行为评测集、评测方法与基线结果模板。

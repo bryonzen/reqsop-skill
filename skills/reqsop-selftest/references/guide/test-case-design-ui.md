@@ -41,8 +41,8 @@ node scripts/preflight-dev.mjs --mode dev
 
 ## 四、UI 证据规划与校验命令
 
-- 证据规划写到 `test/<runId>/TC-xxx-*.png|json`；每条 UI 用例至少 1 份证据文件（优先 `TC-xxx-ui-evidence.json`，含 `runId`、`caseId`、`passed` 与关键断言/网络业务码/截图引用；无 DTO 运行器时也按此结构，便于 `check-evidence.mjs` 深度校验）。模板见 `references/templates/ui-evidence.template.json`。
-- 关键用例固化：`test/ui/*.spec.ts` 模板见 `references/templates/ui-test-script-template.md`；环境有 Playwright 优先执行固化脚本，无 Playwright 时用 Playwright MCP 执行并在报告注明「未固化脚本」，同时把 selector/点击路径写回 `test-cases.md`。
+- 证据规划写到 `test/<runId>/TC-xxx-*.png|json`；多条 UI 用例优先只在 `test/<runId>/ui-summary.json` 汇总（`results[]` 含 `id/passed/status/checks/network/screenshots/evidence`，模板 `references/templates/ui-summary.template.json`），替代逐条手写证据 JSON；报告证据列/执行说明引用该汇总文件即可被 `check-evidence.mjs` 深度校验。兼容旧的逐条 `TC-xxx-ui-evidence.json`。
+- 关键用例固化：`test/ui/*.spec.ts` 模板见 `references/templates/ui-test-script-template.md`；**环境可解析到 `playwright-core`/`playwright` 时优先单脚本执行**（一次脚本跑多条用例，用 `scripts/ui-playwright-runner.mjs` 生成 `ui-summary.json` + 截图，模板见 `references/templates/ui-script-runner.template.md`），避免数十次 MCP 往返；不可用时再用 Playwright MCP 执行并汇总同一 `ui-summary.json`，报告注明「未固化脚本」，同时把 selector/点击路径写回 `test-cases.md`。
 - 校验命令：
   ```bash
   node scripts/check-testcases.mjs --file <需求目录>/test-cases.md --mode ui

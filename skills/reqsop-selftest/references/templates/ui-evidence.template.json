@@ -1,5 +1,5 @@
 {
-  "description": "reqsop-selftest UI 浏览器形态结构化证据汇总模板：保存为 <需求目录>/test/<runId>/ui-evidence.json（或 test/<runId>-ui-evidence.json），任务内自检/check-evidence/报告引用；不得写入 Cookie/Token 明文",
+  "description": "reqsop-selftest 旧版 UI 结构化证据汇总模板（cases[]）；新轮次优先使用 ui-summary.template.json（一份 test/<runId>/ui-summary.json 的 results[] 汇总多 TC 结果）；不得写入 Cookie/Token 明文",
   "runId": "<runId>",
   "date": "YYYY-MM-DD",
   "executionMode": "playwright-mcp|playwright-spec",

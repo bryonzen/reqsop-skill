@@ -24,8 +24,8 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 | 通用用例设计 | Step 3 首测/回归新增 | `references/guide/test-case-design.md` |
 | dev UI 形态补充 | 仅 `/rpx:selftest:dev` | `references/guide/test-case-design-ui.md`、`references/guide/ui-test-checklist.md` |
 | 接口形态补充 | 仅 `/rpx:selftest` 接口形态 | `references/guide/test-case-design-api.md` |
-| 报告/证据核验 | Step 4/5 | `references/templates/test-report-template.md`、`references/guide/evidence-review.md`、`references/templates/ui-evidence.template.json` |
-| 脚本 | 按需 | `scripts/preflight-dev.mjs`、`scripts/check-testcases.mjs`、`scripts/check-evidence.mjs`、`scripts/api-test-runner.mjs`、`scripts/report-backfill.mjs`（详见 `references/README.md`） |
+| 报告/证据核验 | Step 4/5 | `references/templates/test-report-template.md`、`references/guide/evidence-review.md`、`references/templates/ui-summary.template.json`（或旧 `references/templates/ui-evidence.template.json`） |
+| 脚本 | 按需 | `scripts/preflight-dev.mjs`、`scripts/check-testcases.mjs`、`scripts/check-evidence.mjs`、`scripts/api-test-runner.mjs`、`scripts/ui-playwright-runner.mjs`、`scripts/report-backfill.mjs`（详见 `references/README.md`） |
 
 - **UI 形态不要读接口 JSON runner 段**（在 `test-case-design-api.md`）；**接口形态不用读 UI checklist**。
 - 禁止无 `offset/limit` 整文件 Read 大文档（design.md、test-report.md、test-cases.md 等）：先 `node ~/.reqsop/bin/reqsop.js digest <需求目录>` 看摘要/目录，再用 `section` 或 Grep 定位 + 切片读取；`reqsop` 已全局安装时可直接用 `reqsop`。
@@ -94,11 +94,12 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 - 按 `references/guide/ui-test-checklist.md` 逐项检查；先看预检结果，再打开目标页面核对登录态（管理台注入 `liveticket`+`UserCookieNew`；H5 用 `zbvz_userid` Cookie+localStorage，详见 `references/env/auth-and-token.md` §五、§八）。
 - 路径：打开 URL → 确认路由/标题 → 读取首屏/关键元素（可一次 `browser_evaluate` 批量取 testid/文本/disabled）→ 按用例点击/输入/切页 → 抓包核对关键接口业务 `code`/`dataObj`（`browser_network_request`，不只看 HTTP 200/文案）→ 关键稳定态截图存 `.playwright-mcp/` 后复制到 `test/<runId>/`。
 - 提速与易坑：
-  - 交互优先正常点击/输入（`browser_click`/`browser_type`/`browser_fill_form`，明确 ref/稳定 selector）；大 snapshot 用 `browser_evaluate` 提取文本/数组做断言；不要为逐条断言反复 snapshot。
-  - Toast 停留短，截图常截不到；用 `browser_evaluate` 读 `.van-toast` innerText 作断言并写 `ui-evidence.json`，不逐 Toast 截图。
+  - **有 `playwright-core`/`playwright` 时优先单脚本执行**：先检查依赖（如 `node -e "try{require.resolve('playwright-core');console.log('yes')}catch(e){console.log('no')}"`）；可用则按 `references/templates/ui-script-runner.template.md` 写一个脚本一次跑完多条用例/断言，运行 `node scripts/ui-playwright-runner.mjs --script <spec> --out <需求目录>/test/<runId>/ui-summary.json --evidence-dir <需求目录>/test/<runId> --evidence-prefix test/<runId> --run-id <runId>`（退出码 3 = 依赖不可用，降级 MCP）。一次脚本执行替代数十次 MCP 往返。
+  - 无依赖时用 Playwright MCP：交互优先正常点击/输入（`browser_click`/`browser_type`/`browser_fill_form`，明确 ref/稳定 selector）；大 snapshot 用 `browser_evaluate` 提取文本/数组做断言，不逐断言反复 snapshot。
+  - **Toast 一律读 `.van-toast` DOM 文本**（`browser_evaluate`）写入证据，不逐 Toast 截图（停留短常截不到）；只截关键稳定态。
   - Vant 表单的 `data-testid` 常在外层 `div`，输入定位其后代 `textarea`/`input`；H5 表单可能被 `getLastRecord` 预填姓名/电话；重复投诉可能在前端订单弹窗确认时前置拦弹（`topicHasCompaint`），按实际行为记录。
-  - 截图不得与关闭弹窗/切页并行；同一批证据用统一 `runId` 放 `test/<runId>/`，不覆盖历史轮。
-  - 有 Playwright CLI/spec 时优先固化执行（`references/templates/ui-test-script-template.md`）；无 Playwright 时注明「未固化脚本」，并把入口/selector/点击路径写回 `test-cases.md`。工具不可用时降级 HTTP 只读检查并明确标注 UI 未验证，不标通过。
+  - **证据汇总**：多条 UI 用例优先只写一份 `test/<runId>/ui-summary.json`（`results[]` 含 `id/passed/status/checks/network/screenshots/evidence`，模板 `references/templates/ui-summary.template.json`），替代逐条手写 JSON；报告引用该文件后 `check-evidence.mjs` 会逐条校验 `runId/passed` 与报告结果表一致。
+  - 截图不得与关闭弹窗/切页并行；同一批证据用统一 `runId` 放 `test/<runId>/`，不覆盖历史轮。有 Playwright spec 时按 `references/templates/ui-test-script-template.md` 固化；无则注明「未固化脚本」并把入口/selector/点击路径写回 `test-cases.md`。工具不可用时降级 HTTP 只读检查并标明 UI 未验证，不标通过。
 - 写操作（提交/撤销/退款等）先经用户确认；按确认范围执行并清理/撤销（记录不可逆遗留）；发现需新增写操作或超出授权，立即 `AskUserQuestion`。
 
 ### C. 执行纪律与证据核验
@@ -109,13 +110,13 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
   ```bash
   node scripts/check-evidence.mjs --report <需求目录>/test-report.md --expect-run-id <runId>[,<runId>...]
   ```
-  核对证据引用存在/非空/格式/不同哈希/`runId`/`caseId` 与报告结论一致；测试概览记录 runId、证据核验结论（独立复核或「单 Agent 自检」）与 runner JUnit/JSON 路径。
+  核对证据引用存在/非空/格式/不同哈希/`runId`/`caseId` 与报告结论一致（含 `ui-summary.json` 的 `results[]` 逐条校验）；测试概览记录 runId、证据核验结论（独立复核或「单 Agent 自检」）与 runner JUnit/JSON 路径。
 
 ## Step 5：生成/更新 test-report.md 并推送
 
 - 按 `references/templates/test-report-template.md` 写 `<需求目录>/test-report.md`（测试概览/用例结果与验收点覆盖/缺陷清单/回归记录/测试数据与恢复/用户补充）；首次同时把 `test-cases.md`、`test-report.md` 加入 README 文档索引（保留用户已有内容）。
 - 回归：用例证据列更新为最新 `test/<runId>/...`（历史证据保留）；本轮回归记录**倒序插入最前**；测试概览更新为最新轮次/日期/统计/结论；完整保留「用户补充」与既有排版。
-- 提交前复跑 `check-testcases.mjs` 与 `check-evidence.mjs`；可用 `scripts/report-backfill.mjs` 按 summary 回填概览/证据列（不覆盖历史轮与用户补充）。
+- **自动回填（减少手改 Edit）**：`node scripts/report-backfill.mjs --summary <test/<runId>/ui-summary.json 或 api-summary.json> --report <test-report.md> --test-cases <test-cases.md> [--state <state.md>] [--update-result] [--round <N>] [--evidence-prefix test/<runId>] [--dry-run]`：自动更新概览统计（按回填后的报告结果表统计）、结果表证据/结果列并追加缺失用例行、倒序插入/替换本轮回归记录、更新 `state.md`（最后更新/阶段轮次/未关闭项测试结果；存在或 `--state` 指定）。先 `--dry-run` 预览再执行，提交前复跑 `check-testcases.mjs` 与 `check-evidence.mjs`；用户补充/排版保持完整。
 - 需求自测新增/更新当天记忆 `memory/YYYY-MM-DD-<branch.author>.md`（只写可复用环境/定位/踩坑/约定，不写用例流水；敏感凭证只写获取方式）。
 - **收尾同步**：覆盖更新 `<需求目录>/state.md` 交接卡（≤80 行），连同 `test-cases.md`、`test-report.md`、`README.md`、`test/`、`memory/` 一并 commit + push（仅 `git add <需求目录>/...`，不 STAGE 其他改动；`git pull --rebase --autostash origin <baseBranch>` 冲突时停下问用户）：
   ```bash
