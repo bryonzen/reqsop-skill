@@ -32,7 +32,7 @@ import { ensurePlaywright, findChromeExecutable } from './lib/playwright-detect.
 import { buildAdminTicket } from './lib/liveticket.mjs';
 
 const BOOLEAN_OPTIONS = new Set(['help', 'json', 'headed', 'fail-on-fail', 'no-auto-install']);
-const VALUE_OPTIONS = new Set(['script', 'out', 'evidence-dir', 'evidence-prefix', 'run-id', 'config', 'zb-id', 'project', 'cdp', 'executable-path', 'timeout']);
+const VALUE_OPTIONS = new Set(['script', 'out', 'evidence-dir', 'evidence-prefix', 'run-id', 'config', 'zb-id', 'project', 'cdp', 'executable-path', 'timeout', 'only']);
 
 function normalizeOptionKey(rawKey) {
   return String(rawKey).replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
@@ -81,6 +81,7 @@ function usage() {
   --executable-path <p>  本机 Chrome 可执行文件（launch 模式；也读 CHROME_PATH）
   --headed               有头启动（launch 模式）
   --timeout <ms>         page 默认超时（默认 30000）
+  --only <ids>           只执行指定用例（逗号分隔，如 TC-038,TC-044；调试/失败重跑避免全量重跑）
   --fail-on-fail         存在失败/阻塞用例时退出码 1
   --json                 输出 JSON 结果摘要
   --help                 显示帮助
@@ -231,12 +232,16 @@ const evidencePrefix = args['evidence-prefix'] && args['evidence-prefix'] !== tr
   ? String(args['evidence-prefix']).replace(/\\/g, '/').replace(/\/+$/, '')
   : '';
 
+const onlyIds = args.only && args.only !== true
+  ? new Set(String(args.only).split(',').map((s) => s.trim()).filter(Boolean))
+  : null;
 const recorded = [];
 function recordCase(entry) {
   if (!entry || typeof entry !== 'object') throw new Error('recordCase 需要对象');
   const data = { ...entry };
   if (!data.id && data.caseId) data.id = data.caseId;
   if (!data.id) throw new Error('recordCase 缺少 id');
+  if (onlyIds && !onlyIds.has(String(data.id))) return null;
   if (Array.isArray(data.checks) && data.passed === undefined) {
     data.passed = data.checks.every((c) => !c || c.passed !== false);
   }
@@ -256,6 +261,14 @@ async function screenshot(target, filename) {
   if (evidencePrefix) return `${evidencePrefix}/${path.basename(abs)}`;
   return path.relative(process.cwd(), abs).replace(/\\/g, '/');
 }
+
+// 避免脚本中未消费的 Promise 拒绝导致整个执行器崩溃（记录后继续并仍写出 summary）
+process.on('unhandledRejection', (e) => {
+  console.error('[WARN] 未处理的 Promise 拒绝（已忽略并继续）: ' + (e && e.message ? e.message : e));
+});
+process.on('uncaughtException', (e) => {
+  console.error('[WARN] 未捕获异常（已记录并继续）: ' + (e && e.message ? e.message : e));
+});
 
 let browser = null;
 let exitCode = 0;
@@ -411,6 +424,7 @@ try {
     const info = (meta && typeof meta === 'object') ? { ...meta } : { id: String(meta) };
     const { screenshotOnFail, ...metaRest } = info;
     const id = String(metaRest.id || metaRest.caseId || '');
+    if (onlyIds && !onlyIds.has(id)) return null;
     try {
       if (!id) throw new Error('runCase 缺少 id');
       const data = (await fn({ page, context, check, screenshot, getText, waitForText, tableRows, waitForApi, watchApi })) || {};
@@ -435,7 +449,11 @@ try {
         passed: false,
         status: '失败',
         screenshots: shots,
-        notes: `脚本异常: ${String(e && e.message ? e.message : e)}`.slice(0, 500),
+        notes: `脚本异常: ${String(e && e.message ? e.message : e)}${(() => {
+          const lines = String((e && e.stack) || '').split('\n');
+          const at = lines.find((l) => l.includes(scriptPath) || l.includes(path.basename(scriptPath)));
+          return at ? ` (${at.trim()})` : '';
+        })()}`.slice(0, 600),
       });
     }
   }
@@ -447,6 +465,7 @@ try {
     page, context, browser, config, runId, date: dateStr, zbId, baseUrls, evidenceDir,
     auth: { loginAdmin, loginH5, h5Accounts },
     recordCase, runCase, check, screenshot, getText, waitForText, tableRows, waitForApi, watchApi, locator: loc,
+    only: (id) => !onlyIds || onlyIds.has(String(id)),
     log: (...a) => console.log('[script]', ...a),
   };
   const returned = await runFn(ctx);

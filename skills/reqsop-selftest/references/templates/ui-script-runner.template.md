@@ -3,6 +3,7 @@
 > 复制为 `<需求目录>/test/ui/<spec>.mjs`（或项目临时路径）后修改；一次脚本覆盖多条 TC，减少 MCP 往返。
 > 运行：
 > `node scripts/ui-playwright-runner.mjs --script <需求目录>/test/ui/<spec>.mjs --out <需求目录>/test/<runId>/ui-summary.json --evidence-dir <需求目录>/test/<runId> --evidence-prefix test/<runId> --run-id <runId>`
+> 调试/失败重跑可加 `--only TC-038,TC-044`（只执行指定用例，未选中 `runCase` 自动跳过）；`runCase` 异常会自动截图并在 notes 附带脚本错误行。
 > 依赖自动探测（项目/全局/NODE_PATH/@playwright/cli 等，见 `scripts/lib/playwright-detect.mjs`）；都找不到时会自动 `npm install playwright-core` 到 `~/.reqsop/playwright`（仅 npm 包，不下载浏览器）；`preflight-dev.mjs --mode dev` 的 `playwrightRunner` 为 OK 即可用。
 > 不要把真实账号密码/Token/手机号写入脚本，敏感值从 config 或环境变量读取并只写入浏览器；日志不打印 Cookie/Token。
 
