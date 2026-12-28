@@ -46,7 +46,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
 ## PRD/原型获取（含 JS 渲染站点）
 
-链接可能是静态文档或 JS 渲染原型，**不要拿到链接就断言抓不到**。按顺序：① WebFetch 直取；② 失败必须用浏览器自动化（优先 `Skill(playwright-cli)`，否则同类 agent-browser/playwright skill 或 PATH 的 `playwright-cli`），在系统临时目录操作（`/tmp/pw-scratch` 或 `%TEMP%\pw-scratch`）：`open <url>` → 读 `.playwright-cli/page-*.yml` 或 `eval "document.body.innerText"` → 多画布用 `run-code` 逐画布点击取文本 → `close`；需登录时打开浏览器提示用户登录，完成后沿用同一会话继续；③ 仍失败才让用户粘贴关键文案，并把「原型信息缺失」列入遗留问题。第 2 步由主流程亲自执行，在此之前不要向用户索要原型文案。
+链接可能是静态文档、在线表格或 JS 渲染原型，**不要拿到链接就断言抓不到**。按顺序：① WebFetch 直取（腾讯文档 `docs.qq.com` 只返回「登录腾讯文档 / 加载中」骨架，**不等于需登录**，单元格由前端异步加载）；② 命中 `docs.qq.com` 时先跑 `python <skill仓库>/skills/reqsop-explore/scripts/fetch-docs-qq.py "<url>"`，按浏览器链路取游客 Cookie 并请求 `dop-api/opendoc` 解出单元格文本，退出码 0 即成功、2/1 才进入 ③；③ 浏览器自动化（优先 `Skill(playwright-cli)`，否则同类 agent-browser/playwright skill 或 PATH 的 `playwright-cli`），在系统临时目录操作（`/tmp/pw-scratch` 或 `%TEMP%\pw-scratch`）：`open <url>` → 读 `.playwright-cli/page-*.yml` 或 `eval "document.body.innerText"` → 多画布用 `run-code` 逐画布点击取文本 → `close`；确认出现登录页/权限墙或接口 401/403 时提示用户登录，完成后沿用同一会话继续；④ 仍失败才让用户粘贴关键文案，并把「原型信息缺失」列入遗留问题。第 ②③ 步由主流程亲自执行，在此之前不要向用户索要原型文案。
 
 ## 文档仓库（重要）
 
