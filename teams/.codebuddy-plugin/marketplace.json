@@ -9,8 +9,8 @@
     {
       "name": "reqsop-team",
       "source": "./plugins/reqsop-team",
-      "description": "reqsop 研发团队：按 explore → design → apply → review → selftest 阶段协作的 5 成员多智能体团队",
-      "version": "1.0.0"
+      "description": "reqsop 研发团队：按 explore → design → apply → review → selftest 阶段协作的多成员团队（已对齐 reqsop-skill 合并后 selftest/design/review 新规）",
+      "version": "1.1.0"
     }
   ]
 }

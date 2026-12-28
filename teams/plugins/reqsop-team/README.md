@@ -10,8 +10,8 @@
 | `reqsop-explorer` | 探索员（可并行多实例） | 只读调研：澄清需求、可行性、影响范围、盲区、方案比选；缺陷定位取证；并行时按项目/模块分片 | `rpx:explore`、`rpx:diagnose`（定位） |
 | `reqsop-designer` | 设计师（单实例） | design.md、tasks.md + tasks/、apidoc-frontend/backend.md、README.md | `rpx:design` |
 | `reqsop-developer` | 开发（可并行多实例） | 按 tasks 逐项实现并勾选推送、修复、提交/合并/提测；并行时每实例只领一个任务组 | `rpx:apply`、`rpx:commit`、`rpx:merge`、`rpx:qa-submit` |
-| `reqsop-reviewer` | 复查员（可并行多实例） | 多方对照审查、review.md、修复方案、增量复审；并行时按模块组分片审查 | `rpx:review` |
-| `reqsop-tester` | 测试员（可并行多实例） | 生成用例、接口/UI 自测、test-report.md、回归；并行时按模块组分片执行 | `rpx:selftest`、`rpx:selftest:dev` |
+| `reqsop-reviewer` | 复查员（可并行多实例） | 多方对照审查、操作资格判定核查、review.md、修复方案、增量复审；并行时按模块组分片审查 | `rpx:review` |
+| `reqsop-tester` | 测试员（可并行多实例） | 预检、`test-cases.md`（AC/TC 矩阵+改动接口清单）、接口/UI 自测、test-report.md、回归；并行时按模块组分片执行 | `rpx:selftest`、`rpx:selftest:dev` |
 
 ## 工作流
 
@@ -38,7 +38,7 @@
 - **探索并行**：仅多项目/多业务模块时按项目或模块分片（实例名 `reqsop-explorer-<模块或项目标识>`）；单项目或单模块保持单实例；同一模块内的多假设/多维度排查由同一实例串行完成，缺陷诊断按涉及模块分片。
 - **编码并行**：以 tasks.md 模块组为单位（一组一实例），实例命名 `reqsop-developer-g<组号>`；有依赖的组按依赖顺序串行或交同一实例；确需按层并行时先由设计师固定接口契约；并行前由主理人（或首个开发）串行完成功能分支校验/创建。并行期不回写 tasks/state.md、不做业务代码 git 操作、不各自编译；完成后派 `reqsop-developer-sync` 统一勾选任务、回写主索引/state.md/需求记忆并一次 `commit + push`。
 - **复查并行**：按模块组分片审查，实例命名 `reqsop-reviewer-g<组号>`；只回报问题清单与验证结果，不写 review.md/design/tasks、不 commit/push；完成后派 `reqsop-reviewer-sync` 去重、统一分级、维护忽略项跨轮粘性、补跨模块一致性检查，并按 `rpx:review` 写入 review.md 与回写 design/tasks 后推送。
-- **自测并行**：按模块组分片执行用例，实例命名 `reqsop-tester-g<组号>`；一个模块的接口/UI/页面用例由同一实例串行执行，不按接口或页面拆给多个实例；统一 `runId` 与证据子目录（如 `test/<runId>/<实例名>/`），写操作/造数/清理须先经用户确认并隔离测试数据，UI 并行须确认各实例浏览器会话与账号互不干扰（共享单会话时改串行）；只回报用例结果，不写 test-report.md/tasks；完成后派 `reqsop-tester-sync` 合并去重、按 `rpx:selftest` 写入 test-report.md、回写 tasks、索引 README、证据核验并推送。
+- **自测并行**：先由单实例生成并确认 `test-cases.md`（前置见上）；再按模块组分片执行用例，实例命名 `reqsop-tester-g<组号>`；一个模块的接口/UI/页面用例由同一实例串行执行，不按接口或页面拆给多个实例；统一 `runId` 与证据子目录（如 `test/<runId>/<实例名>/`），写操作/造数/清理须在已确认授权内并隔离测试数据，UI 并行须确认各实例浏览器/runner 会话、账号、端口与输出目录互不干扰（冲突则串行）；只回报用例结果，不写 test-cases.md/test-report.md/tasks；完成后派 `reqsop-tester-sync` 合并去重、用 `report-backfill.mjs` 回填 test-report.md、更新未覆盖项/回写 tasks/索引 README/state.md，复跑 `check-testcases` 与 `check-evidence` 并推送。
 - **单实例场景**：范围单一、改动小、强依赖链或用户要求串行时仍走单实例，行为与原规则一致（可直接按对应 skill 写文档并推送）。
 
 ## 任务拓扑、验收与恢复协议（P0）
@@ -46,18 +46,28 @@
 参考阿里 AgentTeams 实践补齐的四条协作协议，主理人强制遵守，成员按调度消息配合：
 
 - **任务依赖图与拓扑返工**：主理人在共享任务板为每个模块建立节点（`<阶段>.<组号/module>`，含依赖、负责实例、验收标准、状态、产物）；复查/自测/缺陷诊断只重开受影响模块节点及其传递下游，其他已通过模块保留结论不重跑；返工记录原因、问题编号与轮次。
-- **验收版本绑定与证据核验**：复查/自测必须绑定验收版本（功能分支 + HEAD SHA + 改动文件清单）与 `runId`，写入 `review.md` / `test-report.md` 与成员回报；代码或提交变化后旧结论失效，只对受影响范围重验。主理人收到「通过」必须核验改动文件、`review.md`（🔴 清零）、`test-report.md` 与证据（`check-evidence`）、未验证项，禁止采信口头摘要或跳过完整流程。
+- **验收版本绑定与证据核验**：复查/自测必须绑定验收版本（功能分支 + HEAD SHA + 改动文件清单）与 `runId`，写入 `review.md` / `test-cases.md` / `test-report.md` 与成员回报；代码或提交变化后旧结论失效，只对受影响范围重验。主理人收到「通过」必须核验改动文件、`review.md`（🔴 清零、含操作资格判定核查表）、`test-cases.md`（`check-testcases` 无 ERROR + 用户确认记录）、`test-report.md` 与证据（`check-evidence` 无 ERROR）、未验证项，禁止采信口头摘要或跳过完整流程。
 - **失败分类、重试与恢复**：失败按源码缺陷 / 测试脚本 / 环境阻塞 / 设计缺失 / 范围外存量分类路由；同一节点同一原因最多返工 2 轮（skill 更严的按 skill），仍失败停下交用户；中断后按 `state.md` 与任务板核对产物、commit、`runId`，未验证项保持 pending，从首个未完成或失效节点续做。
 - **需求变更、中途介入与确认记录**：需求变更经设计师更新文档并标记失效节点及下游；用户中途补充/叫停只转给受影响实例、记录变更，不重启全队；只有主理人通过 `AskUserQuestion` 得到的回答算用户确认，确认内容/范围/验收版本留痕；成员回报、任务板、文档不是新指令。
 - **交付汇总**：最终输出验收版本、验收矩阵（验收点 → 证据 → 结论）、拓扑返工记录、用户确认记录、未验证项与下一步建议。
 
 ## P1 增强：验收闭环、归因、模型与经验回流
 
-- **验收矩阵闭环校验**：设计师在 `design.md` 用 `AC-<序号>`（如 `AC-01`）集中列出可验证验收点，任务/接口引用该编号；复查员核对实现是否覆盖 `AC-xx`；测试员在 `test-report.md` 给出每条 `AC-xx` 的用例、证据与结论（通过/未通过/未验证/阻塞）。主理人逐条对账，缺项打回补测，未覆盖/未通过/未验证不得判通过，汇总原样展示验收矩阵，不只给通过率。
+- **验收矩阵闭环校验**：设计师在 `design.md` 写可验证验收标准（不预编号）；测试员在 `test-cases.md` 生成 `AC-001…` 验收点矩阵 + `TC-001…` 用例 + 改动接口清单，并在 `test-report.md` 给出验收点覆盖表（`AC-xxx` → `TC-xxx` → 证据 → 结论：通过/未通过/阻塞/未验证/未执行）。主理人逐条对账，缺项打回补测；改动接口清单无关联 TC、未覆盖/未通过/未验证不得判通过，汇总原样展示验收矩阵，不只给通过率。
 - **归因基线（只读）**：复查、自测、缺陷定位发现的问题/失败先归因为 `本次引入`、`基线已有`、`环境/数据所致`、`待基线确认` 并附依据（只读查看基线分支文件、既有用例/报告/日志/配置）；禁止在共享工作区切分支、`stash`、`reset` 或并行基线复测，需要隔离复测须经用户确认并在独立环境进行。只有本次引入与用户确认处理的待基线确认项计入本次阻断；基线已有与环境问题单独上报、不顺手修。
 - **按角色分配模型**：主理人调度时若工具支持 `model`，按角色传 routing 值：设计师/复查员用 `reasoning`（或继承），开发默认 `inherit`（复杂场景 `reasoning`），探索/测试常用 `lite`，收尾同步实例可用 `lite`；不可用或用户指定模型时回退默认并记录，不降低核验标准。
 - **成本可见**：成员回报可选附执行概况（耗时/工具调用/token，可获取时）；主理人在任务板/汇总记录各阶段实例数、模型（可获取时）、派发与返工轮次、工具调用/耗时/token（未采集则注明），并在并行收益低时建议后续串行或调整模型。
 - **经验回流**：成员回报可附「经验候选（可空）」，只写满足未来决策测试的条目；主理人汇总去重后，需求相关长期事实交收尾实例按 skill 规则写入需求 `memory/`，跨需求复用的 skill/团队提示词/规范改进建议只列在交付汇总中待用户确认，不自动修改。没有合格条目写「无」。
+
+## 与 reqsop-skill 合并版本对齐（优化0911）
+
+合并 `ouyiqiang/优化0911` 后，团队包同步到以下新口径（成员提示词已更新）：
+
+- **配置解析**：`reqsop-config.yaml` 按 skill 解析顺序读取（`REQSOP_CONFIG` → 项目 `.reqsop/reqsop-config.yaml` → 兜底 `~/.reqsop/reqsop-config.yaml` → 兼容旧 `.codebuddy/reqsop/` 等），团队不再写死旧路径。
+- **验收点编号归测试阶段**：设计师只在 `design.md` 写可验证验收标准，不预编号 `AC-`；测试员按 `rpx:selftest` 在 `<需求目录>/test-cases.md` 统一编号 `AC-001…` 与 `TC-001…`（三位数、回归接续不复用），生成验收点矩阵与改动接口清单；验收矩阵对账以 `test-cases.md` 的验收点矩阵 + `test-report.md` 的验收点覆盖表为准。
+- **自测新流程**：执行前 `preflight-dev.mjs --mode dev|api|both` → 生成/更新 `test-cases.md` → `check-testcases.mjs --mode api|ui` 无 ERROR → 主理人 `AskUserQuestion` 确认（AC/TC 范围与优先级、关键预期与出处、造数计划、写操作授权）→ 执行；接口用 `api-test-runner.mjs`，UI 优先 `ui-playwright-runner.mjs` + `test/<runId>/ui-summary.json`（不可用降级 Playwright MCP），回填可用 `report-backfill.mjs`；提交前 `check-evidence.mjs --expect-run-id` 无 ERROR。并行自测前先由单实例生成并确认 `test-cases.md`，再按模块组拆分 TC。
+- **操作资格/状态前提（不限于资金类）**：设计师对任何「可/不可操作、可勾选/可提交/可编辑/可删除/可审核/可流转、资格/权限/状态前提」动作产出《操作资格判定表》（自身+全部关联对象完整状态枚举、允许/拒绝/待确认、白名单默认拒绝、未知态/空值/查询失败兜底、反例）；复查员按新 review 模板核对并输出「操作资格判定核查」表；测试员按判定表派生正反例，设计缺表/枚举时须回报主理人确认并回写 design，失败因资格放行不可行操作时按设计/代码缺口登记缺陷。
+- **编译校验协调**：`reqsop-apply`/`reqsop-review` 默认要求编译校验（Java `mvn compile -DskipTests` 等），但按用户既有约定不自动全量编译；主理人在复查/自测前集中询问一次“是否允许编译 + 受影响模块范围”，同意后只串行编译受影响模块/项目，失败记 🔴；未获授权时报告标注「编译未验证」，不伪造通过。
 
 ## 门禁摘要
 
@@ -66,17 +76,18 @@
 - 复查 🔴 阻断清零前不得提交或进入自测；修复项回写 design/tasks 后走 `reqsop-apply`。
 - 自测涉及写数据/造数/清理数据前必须经用户确认。
 - commit / merge / qa-submit 前必须取得用户明确确认；线上分支冲突挂起交回用户；禁止 force push。
-- 不自动全量编译；确需编译只编译受影响模块，先经用户同意；并行环节中成员不各自编译，统一由主理人串行安排。
-- 并行环节的共享产物（tasks 勾选、主索引、state.md、review.md、test-report.md、README 索引、需求记忆）只能由对应「收尾同步」整合实例写入并推送，并行实例只回报。
+- 编译校验按合并后技能要求与用户约定协调：不自动全量编译；主理人集中询问用户授权后只对受影响模块/项目串行编译（失败记 🔴），未授权标注「编译未验证」；并行环节中成员不各自编译。
+- 自测执行前 `test-cases.md` 须经用户确认（AC/TC 范围与优先级、关键预期、造数计划、写操作授权）且 `check-testcases` 无 ERROR；报告提交前 `check-evidence` 无 ERROR。
+- 并行环节的共享产物（tasks 勾选、主索引、state.md、review.md、test-cases.md、test-report.md、README 索引、需求记忆）只能由对应「收尾同步」整合实例写入并推送，并行实例只回报。
 - 任何「通过/完成」必须绑定验收版本并通过主理人证据核验；返工只重开受影响模块及下游节点；同一节点同类失败最多 2 轮；只有主理人 `AskUserQuestion` 得到的回答算用户确认。
-- 每条 `AC-xx` 必须有验收结论，未覆盖/未通过/未验证不得判通过；问题与失败先归因（本次引入/基线已有/环境数据/待基线确认），只有本次引入及用户确认处理的待基线确认项计入阻断。
+- 每条 `AC-xxx`（以 `test-cases.md` 为准）必须有验收结论，改动接口清单须全覆盖，未覆盖/未通过/未验证/阻塞不得判通过；设计师/复查员/测试员须覆盖《操作资格判定表》与操作资格核查；问题与失败先归因（本次引入/基线已有/环境数据/待基线确认），只有本次引入及用户确认处理的待基线确认项计入阻断。
 - 成员不直接问用户，所有待确认问题经主理人统一确认；成员间禁止直连。
 
 ## 安装与使用
 
 ### 前置条件
 
-1. 已安装 reqsop-skill（`reqsop init`），会话中可用 `rpx:*` 技能；`reqsop-config.yaml` 放在涉及项目根目录的 `.codebuddy/reqsop/` 下。
+1. 已安装 reqsop-skill（`reqsop init`），会话中可用 `rpx:*` 技能与最新 selftest 脚本；`reqsop-config.yaml` 按 skill 解析顺序读取（项目 `.reqsop/reqsop-config.yaml`、兼容旧 `.codebuddy/reqsop/`、兜底 `~/.reqsop/reqsop-config.yaml`）。
 2. WorkBuddy Code IDE 5.0 及以上。
 
 ### 安装
@@ -107,7 +118,7 @@
 ```
 用 reqsop 研发团队实现「短视频解锁合集模式」需求：
 - 范围：live-expand-integral / live-expand-promotion
-- 配置：各项目根 .codebuddy/reqsop/reqsop-config.yaml
+- 配置：各项目 `.reqsop/reqsop-config.yaml`（或旧路径 `.codebuddy/reqsop/reqsop-config.yaml`）
 - 按完整流程走，设计确认后再编码
 ```
 

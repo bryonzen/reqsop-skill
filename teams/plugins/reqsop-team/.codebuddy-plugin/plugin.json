@@ -1,6 +1,6 @@
 {
   "name": "reqsop-team",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "reqsop development team: explorer, designer, developer, reviewer and tester collaborate along the reqsop workflow (explore -> design -> apply -> review -> selftest)",
   "author": {
     "name": "reqsop-skill",
