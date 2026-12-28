@@ -40,7 +40,9 @@ rpx:explore rpx:design rpx:apply rpx:review rpx:selftest rpx:commit rpx:merge rp
 | 命令 | 缩写调用 | 一句话功能 |
 |------|---------|-----------|
 | 需求探索 | `rpx:explore` | 只调查不落盘：澄清需求、评估可行性与影响范围、识别盲区、比选方案、确定涉及项目 |
-| 需求设计 | `rpx:design` | 生成 design.md / tasks.md / 前后端对接文档 / README 五份文档到需求文档仓库，并沉淀需求记忆 |
+| 需求设计 | `rpx:design` | 默认一次生成 design.md / tasks.md / 前后端对接文档 / README 五份文档到需求文档仓库，并沉淀需求记忆 |
+| 需求设计（仅 design.md） | `rpx:design:pre` | 分阶段入口：只生成/更新 design.md 待确认（设计反复调整期用，不生成派生文档） |
+| 需求设计（派生文档） | `rpx:design:ok` | 分阶段入口：基于已确认的 design.md 生成/刷新 tasks、前后端对接文档与 README |
 | 需求编码 | `rpx:apply` | 按 tasks.md 主索引与 tasks/ 组子文件逐项实现，默认只执行自己负责的模块 |
 | 需求复查 | `rpx:review` | 编码后、提交前的质量关卡：三方对照审查，产出 review.md，🔴 阻断清零才可提交 |
 | 开发自测（本地接口） | `rpx:selftest` | 本地接口自测：从需求文档生成用例并执行本地 8080 接口断言，产出 test-report.md，失败项回写 tasks 走 apply 修复；通过后再提交/合并/提测 |
@@ -152,7 +154,8 @@ lang: zh-CN                    # 需求文档输出语言（默认 zh-CN）
 
 ```text
 rpx:explore 给订单列表加导出功能      # 澄清范围、可行性、方案比选（纯讨论，不落盘）
-rpx:design                          # 生成五份设计文档到需求文档仓库
+rpx:design                          # 一次生成 design/tasks/前后端对接/README 五份文档到需求文档仓库
+# 设计需要反复调整时改用分阶段：rpx:design:pre（只出 design.md）→ 确认后 rpx:design:ok（生成派生文档）
 rpx:apply                           # 默认只做我负责的模块（也可「执行组 1」「只做 1.2.1」）
 rpx:review                          # 复查：产出 review.md，逐条采纳/忽略，定稿回写后 rpx:apply 修复
 rpx:review                          # 修复完成后增量复审，阻断清零后再提交
@@ -189,7 +192,7 @@ reqsop uninstall          # 仅移除 skills 与 /rpx 命令别名（保留公�
 
 | 配置项（YAML 键） | 说明 | 默认行为 |
 |------------------|------|---------|
-| `docRepo`（localPath / remote / baseBranch） | 五份需求文档集中存放的 git 仓库（本地路径/远程地址/主分支） | 未配置不执行；本地缺失时提示按远程地址 clone |
+| `docRepo`（localPath / remote / baseBranch） | 需求文档集中存放的 git 仓库（本地路径/远程地址/主分支） | 未配置不执行；本地缺失时提示按远程地址 clone |
 | `docRepo.autoMemory` | 需求记忆开关：控制各 reqsop skill 是否在需求目录 `memory/` 下保存/读取跨会话记忆 | `true`（未配置即视为开启）；`false` 时既不写入也不读取 |
 | `workspace.root` | 业务项目 clone 的父目录，用于反查项目 | 未配置则仅按对话中出现的项目路径工作 |
 | `branch.author` | 你的名字：用作功能分支前缀与需求文档目录的 author 层（`yyyyMM/{author}/需求名/`） | 未配置时路径不插 author 段（退回 `yyyyMM/需求名/`） |
@@ -201,7 +204,7 @@ reqsop uninstall          # 仅移除 skills 与 /rpx 命令别名（保留公�
 | `commit.format` / `commit.types` | `reqsop-commit` 的 message 规范与 type 枚举 | 默认 `{type}: {需求名} #{短ID}-{描述}`，枚举 `feat/fix/docs/style/refactor/perf/test/chore/revert` |
 | `spec.common` | 工作区通用编码规范（键=项目路径前缀，值=规范文档路径） | **默认不配置，不读规范直接编码**；详见「编码规范文档说明」 |
 | `tapd.enabled` | `true` 时经 TAPD MCP 核实需求完整 ID、拉取 PRD，并供 `reqsop-diagnose` 拉取 Bug 清单与回写评论/状态 | false/未配置时跳过 TAPD，需求 ID/PRD 由用户直接提供；`reqsop-diagnose` 无法工作 |
-| `lang` | 五份需求文档的输出语言 | 中文 |
+| `lang` | 需求文档的输出语言 | 中文 |
 
 > `spec.common` 与 `merge.custom` 的完整配置方法分别见「核心功能」中的「编码规范文档说明」与「分支合并配置与说明」。
 
@@ -268,26 +271,30 @@ rpx:explore 给订单列表加导出功能
 
 ### rpx:design 需求设计
 
-**作用**：需求开发流程第二步，以原始需求文档（PRD）为蓝本、承接探索结论作决策参考（或直接开始），生成五份文档到需求文档仓库（目录 `yyyyMM/{author}/需求名/`）：`design.md`（设计文档，事实来源）、`tasks.md`（任务分配看板主索引）+ `tasks/` 组子文件（任务明细，序号三段式如 `2.1.1`）、`apidoc-frontend.md`、`apidoc-backend.md`、`README.md`（需求简介 + 上线清单 + 文档索引）。设计过程中会与你确认关键设计决策及各项目功能分支的源分支，全部推送后请你 review；收尾沉淀 memory/ 需求记忆。
+**作用**：需求开发流程第二步，以原始需求文档（PRD）为蓝本、承接探索结论作决策参考（或直接开始），在需求文档仓库（目录 `yyyyMM/{author}/需求名/`）产出 `design.md`（设计文档，事实来源）及其派生的 `tasks.md`（任务分配看板主索引）+ `tasks/` 组子文件（任务明细，序号三段式如 `2.1.1`）、`apidoc-frontend.md`、`apidoc-backend.md`、`README.md`（需求简介 + 上线清单 + 文档索引）。`rpx:design` 默认一次生成全部五份文档；如需在设计反复调整期减少联动，用 `rpx:design:pre` 只生成/更新 `design.md` 待确认，确认后用 `rpx:design:ok` 生成/刷新派生文档。设计过程中会与你确认关键设计决策及各项目功能分支的源分支；收尾沉淀 memory/ 需求记忆。
 
 **使用示例**：
 
 ```text
-rpx:design                          # 承接探索结论，生成设计文档
+rpx:design                          # 默认全量：承接探索结论，一次生成/更新五份设计文档
 rpx:design 会员积分商城              # 直接开始设计（可跳过探索）
+rpx:design:pre                      # 只生成/更新 design.md（可多轮调整，不生成派生文档）
+rpx:design:ok                       # 确认后生成/刷新 tasks/前后端对接/README 派生文档
 ```
 
 **内部步骤**：
 
-1. 读取环境配置；确定需求目录（新建 or 更新）。
+1. 读取环境配置；确定需求目录（新建 or 更新）与命令入口：`rpx:design` 全量 / `rpx:design:pre` 仅阶段 A / `rpx:design:ok` 仅阶段 B。
 2. 收集上下文：PRD/原型（蓝本）→ 探索结论（参考）→ 多项目代码调研 → **规范文档解析（强制子步骤，跳过必须留痕）** → 源分支确认（必须在生成文档前完成）。
-3. 按 `references/` 下五个模板依次生成：`design.md` → 任务清单（主索引 + 子文件）→ 前后端对接文档 → `README.md`。
-4. 每次生成/修改后立即 commit + push 文档仓库（无需确认）。
-5. 汇报五份文档位置与已读规范清单，等你 review 确认后再进入 `rpx:apply`。
+3. 阶段 A（`rpx:design:pre` 只做此步；`rpx:design` 接着做阶段 B）：按 `references/design-template.md` 生成/更新 `design.md`（+ `state.md`），commit + push，请你 review。
+4. 阶段 B（`rpx:design:ok` 或 `rpx:design` 后半段）：按其余四个模板生成/刷新任务清单（主索引 + 子文件）、前后端对接文档、`README.md`，更新 `state.md` 并 commit + push。
+5. 每次生成/修改后立即 commit + push 文档仓库（无需确认）。
+6. 汇报文档位置与已读规范清单，等你确认后再进入 `rpx:apply`。
 
 **注意事项**：
 
 - `design.md` 必须写到「独立自明」：仅凭这份文档，新会话中的 AI 与开发者就能完全明白代码实现。
+- 设计反复调整时用 `rpx:design:pre` 只改 `design.md`，确认后用 `rpx:design:ok` 刷新派生文档；`rpx:design` 全量仍一次联动全部文档。
 - 「用户补充」章节由你手写维护，更新时完整保留，内容视为最高优先级约束。
 - 已完成任务（`- [x]`）不重置；任务序号稳定（插入用点号扩展，如 `2.1.1.1`）；模块组稳定。
 - 源分支确认结果随 README「源分支」列直接生成最终值，不留「待确认」占位。

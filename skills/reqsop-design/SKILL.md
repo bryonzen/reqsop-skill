@@ -1,12 +1,12 @@
 ---
 name: reqsop-design
-description: reqsop 套件 skill（支持 rpx:design 等 rpx 缩写）。需求开发流程第二步——基于 PRD/用户描述（可承接 reqsop-explore 结论）产出 design.md、tasks.md + tasks/、apidoc-frontend.md、apidoc-backend.md、README.md，输出到需求文档仓库 yyyyMM/{author}/需求名称/；支持多项目设计，关键设计由用户决策。当用户要开始需求设计、生成/调整设计文档、任务清单、前后端对接文档或上线清单时使用。
+description: reqsop 套件 skill（支持 rpx 缩写：rpx:design / rpx:design:pre / rpx:design:ok 等）。需求开发流程第二步——基于 PRD/用户描述（可承接 reqsop-explore 结论）产出 design.md、tasks.md + tasks/、apidoc-frontend.md、apidoc-backend.md、README.md，输出到需求文档仓库 yyyyMM/{author}/需求名称/；支持分阶段入口：rpx:design 默认一次生成全部五份文档；rpx:design:pre 只生成/更新 design.md 待确认（不生成派生文档）；rpx:design:ok 确认后仅生成/刷新派生文档（tasks/前后端对接/README）；支持多项目设计，关键设计由用户决策。当用户说 rpx:design、rpx:design:pre、rpx:design:ok，或要开始需求设计、生成/调整设计文档、任务清单、前后端对接文档、上线清单时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,WebFetch,Skill
 ---
 
 # reqsop-design（需求设计）
 
-reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论，也可直接设计）转化为五份持久化文档，作为后续编码（reqsop-apply）与对接的事实来源。设计是**迭代式**的：文档生成后可在多轮对话中局部调整，用户满意后再进入开发。
+reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论，也可直接设计）转化为五份持久化文档，作为后续编码（reqsop-apply）与对接的事实来源。提供三个命令入口（见「三种入口」节）：默认 `rpx:design` 一次生成全部五份文档；`rpx:design:pre` 只生成/更新 `design.md` 待确认；`rpx:design:ok` 基于 `design.md` 生成/刷新派生文档。设计是**迭代式**的：文档生成后可在多轮对话中局部调整，用户满意后再进入开发。
 
 **design.md 是 reqsop-apply 编码的主要事实来源，必须写到「独立自明」**：其设计目标是——即使将来在新会话中（没有任何对话上下文），仅凭这份 design.md 就能完全明白最终的代码实现；它同时也是开发者 review 设计的载体。因此设计必须非常详细：接口、Kafka 消费者、Job 的处理流程**伪代码必不可少**；核心功能必须逐步详细说明其流程；涉及模块关系、调用链、数据流时，用 ASCII 图画出来辅助说明（一张好图胜过大段文字）。检验标准：仅通过这份文档，AI 与开发者就能在脑海形成清晰的代码流程。
 
@@ -19,7 +19,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
 - **禁止整文件通读大文档**：更新/跨会话恢复先用 `reqsop digest <需求目录>` 看摘要与章节目录，再按 `reqsop section <文件> "<标题关键词>"` 或 Grep 定位 + Read(offset/limit) 只读目标章节；CLI 不可用用 `sed -n`/PowerShell 切片。design.md 更新只读目标 `### 7.x` 与「用户补充」「探索输入（归档）」。同一片段复用不重复 Read；不回贴长文档，汇报只给路径/改动章节/待确认项。
 - 需求记忆读取：`docRepo.autoMemory=false` 时跳过；优先最近 2 个 `memory/*.md`。
-- 首次生成五份文档必须同时创建 `state.md`；每次修改设计/任务后同步覆盖更新并随文档 commit + push。
+- 首次生成（阶段 A 的 design.md 或阶段 B 的派生文档）时必须创建 `state.md`；每次修改设计/任务后同步覆盖更新并随文档 commit + push。
 
 ## state.md 交接卡（必须维护）
 
@@ -30,18 +30,19 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 > 自动维护（供 rpx:recover / 各 rpx 命令快速恢复）；最后更新：YYYY-MM-DD（rpx:design）
 
 ## 当前阶段
-- 阶段：设计完成（待编码）/ 设计更新（第 N 次）
+- 阶段：设计定稿（待确认设计）/ 设计完成（待编码）/ 设计更新（第 N 次，待确认）
 - 代码状态：<各项目 分支；尚未编码或改动已提交说明>
 ## 任务进度
-- 组 N <模块>：未开始（已完成 0/Y）
+- 未生成（设计待确认）/ 组 N <模块>：未开始（已完成 0/Y）
 ## 未关闭项
 - 待确认：<设计澄清遗留/待确认项，无则写无>
 ## 关键约定/决策（≤10 条，只记文档未覆盖或最关键者）
 - <如源分支、协作分工、外部依赖确认项>
 ## 文档指针
-- README 上线清单、design.md 模块小节（L行号）、tasks.md 主索引
+- 阶段 A：design.md（阶段 B 生成派生文档后补充 tasks.md / apidoc-* / README 指针）
+- 阶段 B：README 上线清单、design.md 模块小节（L行号）、tasks.md 主索引
 ## 下一步
-- <如 rpx:apply 执行组 N / 等待用户 review 设计>
+- <阶段 A：等待用户确认 design.md 后生成派生文档 / 阶段 B：rpx:apply 执行组 N>
 ```
 
 ## PRD/原型获取（含 JS 渲染站点）
@@ -76,12 +77,28 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 | `apidoc-backend.md` | 供其他端/服务对接（鉴权说明、提供给外部调用的接口、Kafka、外部依赖） | design.md 的接口/Kafka/外部系统集成章节提炼；**接口只取跨服务/对外部分**，不含自家前端接口 |
 | `README.md` | 上线清单 + 需求简介 + 文档索引 | 需求背景/改动点简介 + 发版项目/DDL/Nacos/Kafka/Job 等上线制品 + 引用其余四份及相关文档 |
 
+## 三种入口（按命令入口执行，不自行猜测）
+
+`design.md` 之外的派生文档（`tasks.md` + `tasks/`、`apidoc-frontend.md`、`apidoc-backend.md`、`README.md`）是否生成，由用户使用的命令入口决定：
+
+| 入口 | 行为 | 产出 |
+|------|------|------|
+| `rpx:design`（默认全量） | 新建：走 Step 3a 生成 design.md，随后**直接继续** Step 3a-2 生成派生文档（不等待确认）；更新：走 Step 3b，同时更新 design.md 与受影响的派生文档 | 五份文档齐全（design.md、tasks.md + tasks/、apidoc-frontend.md、apidoc-backend.md、README.md）+ state.md |
+| `rpx:design:pre`（阶段 A：设计定稿） | 新建走 Step 3a、更新走 Step 3b 的阶段 A：**只生成/更新 `design.md` + `state.md`（+ memory/）**，不生成/不修改任何派生文档；推送后请用户 review 并**等待确认，不得自行继续生成派生文档** | 仅 design.md（+ state.md） |
+| `rpx:design:ok`（阶段 B：派生文档） | 读取现有 `design.md`（不存在则停止并提示先运行 `rpx:design:pre`，不得自造 design.md），走 Step 3a-2：生成或按受影响范围刷新全部派生文档 | tasks.md + tasks/、apidoc-frontend.md、apidoc-backend.md、README.md，并更新 state.md |
+
+- **设计反复调整推荐流程**：`rpx:design:pre`（多轮调整设计都只改 design.md）→ 用户确认 → `rpx:design:ok`（一次刷新派生文档）。
+- 阶段 A（`rpx:design:pre`）只读 `references/design-template.md`；阶段 B（`rpx:design:ok`，及 `rpx:design` 的后半段）才读 references 下 tasks / frontend-doc / backend-doc / readme 四个模板。
+- `rpx:design`（全量）更新时联动全部受影响的派生文档；`rpx:design:pre` 更新时只改 `design.md`，派生文档保持原样留给 `rpx:design:ok` 刷新；`rpx:design:ok` 不修改 `design.md`（只按其当前内容刷新派生文档）。
+- `state.md` 的「当前阶段」区分：`rpx:design:pre` 后写「设计定稿（待确认设计）」；`rpx:design` / `rpx:design:ok` 后写「设计完成（待编码）」；pre 更新后写「设计更新（第 N 次，待确认）」。
+
 ## 工作流程
 
 ### Step 1: 确定需求与目录
 
 - 从用户输入提取需求名称（与需求文档/PRD 名称一致，用户已给出目录则直接使用）。
-- 进入文档仓库，`git pull --rebase origin <config.docRepo.baseBranch>`，按「文档目录」规则确认 `yyyyMM/{author}/<需求名>/` 是否已有文档 → 走「新建」（Step 3a）还是「更新」（Step 3b）。
+- 进入文档仓库，`git pull --rebase origin <config.docRepo.baseBranch>`，按「文档目录」规则确认 `yyyyMM/{author}/<需求名>/` 是否已有文档 → 走「新建」还是「更新」。
+- **入口分流（按用户使用的命令入口执行，见「三种入口」节）**：`rpx:design:pre` → 仅阶段 A（新建走 Step 3a，更新走 Step 3b 的阶段 A）；`rpx:design:ok` → 仅阶段 B（走 Step 3a-2，基于现有 design.md 生成/刷新派生文档）；`rpx:design`（或无 :pre/:ok 后缀）→ 全量（新建走 Step 3a → Step 3a-2；更新走 Step 3b 同时更新 design.md 与派生文档）。
 
 ### Step 2: 收集上下文
 
@@ -101,27 +118,43 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 - 存在重大歧义或关键信息缺失时，先用 AskUserQuestion 澄清，**不要带着重大假设直接生成**；小问题按合理默认生成并标注待确认——**但凡属于原始需求文档与探索结论均未明确覆盖的需求侧信息（用户约束、边界、决策理由），不适用"按默认生成"，必须澄清或补查**。
 - **源分支确认（必须在设计过程中、生成文档前完成）**：涉及项目清单确定后，对每个涉及项目执行 `git branch --show-current`，结合 config `branch.classification`（`test`+`prod` 清单并集）判断是否需新建功能分支（当前在环境分支 → 需按模板新建；当前已在功能分支 → 直接沿用）。对「需新建」的项目，在与其他关键设计决策相同的 AskUserQuestion 轮次中逐项目确认**源分支**（从哪拉取：`classification` 分级内的环境分支或其他功能分支；无需新建分支的项目跳过不问）。确认结果随 README.md 直接生成「源分支」列，**禁止先生成「待确认」占位再事后回填、也不留给用户手动修改**。设计迭代中新增涉及项目时，同样先确认源分支再更新 README。
 
-### Step 3a: 新建——首次生成
+### Step 3a: 新建——阶段 A（只生成 design.md）
+
+> 触发：`rpx:design:pre`（只做本步并等待确认），或 `rpx:design`（全量，完成本步后直接继续 Step 3a-2）。
 
 1. `git pull --rebase origin <config.docRepo.baseBranch>` 后创建目录 `yyyyMM/{author}/<需求名>/`（author 规则见「文档仓库」节；author 未配置或模板不含 `{author}` 时为 `yyyyMM/<需求名>/`）。
-2. **生成前自检（逐项确认，任一项未通过不得开始生成文档）**：
+2. **阶段 A 生成前自检（逐项确认，任一项未通过不得生成 design.md）**：
    - □ 每个涉及项目均已执行 Step 2「规范文档解析」，已读规范文档的路径有记录；两处均无配置的项目记「无规范文档」，不许留空；
    - □ 本次设计涉及的代码级写法（命名/异常与错误码/日志格式/配置结构）已与规范条款核对，无法对齐处将在文档中注明偏离原因；
-   - □ 源分支已全部确认，README「源分支」列将为最终值（无「待确认」等占位符）；
+   - □ 源分支已全部确认（阶段 B 生成 README「源分支」列时直接使用最终值，无「待确认」等占位符）；
    - □ 探索结论已全文归档至「探索输入（归档）」章节（用户约束原话、关键代码事实无遗漏）；跳过探索时已写明「本次未经过探索阶段」；
    - □ **状态枚举与操作资格核对完成**：所有「可/不可操作、可勾选/可提交/可编辑/可删除/可审核/可流转、资格/权限/状态前提」判定均已在 design.md 产出《操作资格判定表》（不限于退款/扣款）：关联对象完整状态枚举逐项归类、白名单/默认拒绝、未知态/空值/查询失败兜底、反例样例齐全；PRD/文档未覆盖状态已归类或经 AskUserQuestion 澄清；
    - □ 有实质取舍的设计决策已按三段式（决策/理由/替代方案）登记入「关键设计决策」章节，探索阶段用户拍板的决策无遗漏；
+   - □ 已实际读取 `references/design-template.md`，design.md 按模板章节生成。
+3. 读取 `references/design-template.md`，只生成 `design.md`（核心，详细度遵循「独立自明」）。**本阶段不生成 `tasks.md`、`tasks/`、`apidoc-frontend.md`、`apidoc-backend.md`、`README.md`**。
+4. **阶段 A 自检（强制）**：按 design-template「验收清单」中 design.md 自身条款逐项自检（跨文档三项——tasks / 对接文档 / README——留到阶段 B）；未达标先补齐；达标后删除 design.md 的「14. 验收清单」章节，创建/覆盖更新 `state.md`（当前阶段写「设计定稿（待确认设计）」，下一步写「等待用户确认 design.md 后生成派生文档」），commit + push。
+5. 向用户汇报 design.md 路径、已读规范文档清单、待确认项/遗留问题。若入口为 `rpx:design:pre`：请用户 review 并**等待确认，不得生成派生文档或进入 reqsop-apply**；若入口为 `rpx:design`（全量）：直接继续 Step 3a-2，无需等待确认。
+
+### Step 3a-2: 阶段 B——生成派生文档（基于已确认的 design.md）
+
+> 触发：`rpx:design:ok`（用户确认设计后单独执行），或 `rpx:design`（全量）在 Step 3a 之后直接进入。
+
+1. 读取现有 `design.md` 的「用户补充」并确认其存在；`rpx:design:ok` 入口下若 design.md 不存在，**停止并提示先运行 `rpx:design:pre`（或 `rpx:design`）**，不得自造 design.md。`rpx:design:ok` 不修改 design.md，仅按当前内容生成/刷新派生文档。
+2. **阶段 B 生成前自检（逐项确认，任一项未通过不得生成派生文档）**：
    - □ 开发安排已确认（人数/名单），负责人已按回填规则填写（或按规则留空），任务已按模块分组并完成分配，工时已按 0.5 天粒度评估（口径：AI 编码+人工审核），跨模块依赖已标注；
-   - □ **已实际读取 `references/` 下五个模板（design / tasks / frontend-doc / backend-doc / readme），五份文档按模板章节生成**；apidoc-backend 的「接口文档」范围已按模板边界核对——纯面向自家 H5/管理台前端的接口不得进入后端对接文档，本需求无跨服务/对外接口时该章节写「本需求不涉及」。
-3. 读取 `references/` 五个模板，按依赖顺序生成：`design.md`（核心，详细度遵循「独立自明」）→ tasks 两层结构（模块对齐 design.md `### 7.x`，分组/负责人/工时/序号规则见「文档规范·tasks.md」）→ `apidoc-frontend.md` / `apidoc-backend.md`（字段与代码 DTO/VO 一致，接口范围不重叠）→ `README.md`（需求简介+上线清单+文档索引）。
-4. **生成后自检（强制）**：按各模板末尾「验收清单」逐项自检，未达标先补齐并勾 `- [x]`；全部达标后删除各文档「验收清单」章节、生成 `state.md`，再 commit + push（不推送未达标文档）。
-5. 向用户汇报文档位置与已读规范文档清单，提示如何迭代，等用户 review 确认后再进入 reqsop-apply。
+   - □ **已实际读取 `references/` 下 tasks / frontend-doc / backend-doc / readme 四个模板，派生文档按对应模板章节生成**；
+   - □ apidoc-backend 的「接口文档」范围已按模板边界核对——纯面向自家 H5/管理台前端的接口不得进入后端对接文档，本需求无跨服务/对外接口时该章节写「本需求不涉及」。
+3. 按依赖顺序生成：tasks 两层结构（模块对齐 design.md `### 7.x`，分组/负责人/工时/序号规则见「文档规范·tasks.md」）→ `apidoc-frontend.md` / `apidoc-backend.md`（字段与代码 DTO/VO 一致，接口范围不重叠）→ `README.md`（需求简介+上线清单+文档索引）。
+4. **阶段 B 自检（强制）**：按 tasks / frontend-doc / backend-doc / readme 四个模板末尾「验收清单」逐项自检，并补核 design-template 验收清单中的跨文档三项（tasks 分组、对接文档字段、README 上线清单与源分支最终值）；未达标先补齐，达标后删除各派生文档「验收清单」章节，更新 `state.md`（当前阶段改「设计完成（待编码）」，任务进度按 tasks 主索引填入，文档指针补全，下一步 `rpx:apply`），commit + push（不推送未达标文档）。
+5. 向用户汇报五份文档位置（design.md、tasks.md + tasks/、apidoc-frontend.md、apidoc-backend.md、README.md）与已读规范文档清单，提示如何迭代，等用户 review 确认后再进入 reqsop-apply。
 
 ### Step 3b: 更新——局部调整
 
-- 先 `git pull --rebase origin <config.docRepo.baseBranch>`；**优先 Edit 局部修改，不整体重写**。
-- design.md 改动后联动检查 tasks/、主索引、前后端对接文档、README 与 `state.md`，需要则同步更新。
-- 每次修改立即 commit + push，并简短说明改动章节。
+- 先 `git pull --rebase origin <config.docRepo.baseBranch>`；**优先 Edit 局部修改，不整体重写**；每次修改立即 commit + push，并简短说明改动章节。
+- **`rpx:design:pre`（阶段 A）**：只更新 `design.md` 受影响章节（完整保留「用户补充」与「探索输入（归档）」）+ 更新 `state.md`（当前阶段「设计更新（第 N 次，待确认）」），**派生文档暂不动**，等待用户确认后由用户执行 `rpx:design:ok` 刷新。
+- **`rpx:design:ok`（阶段 B）**：不修改 `design.md`，只按受影响范围刷新派生文档（`tasks/` 子文件、`tasks.md` 主索引、`apidoc-frontend.md`、`apidoc-backend.md`、`README.md`），更新 `state.md` 后 commit + push；design.md 不存在时提示先运行 `rpx:design:pre`；已勾选任务与序号按迭代规则保持稳定。
+- **`rpx:design`（全量）**：同时更新 `design.md` 与受影响的派生文档（tasks 子文件、主索引、前后端对接文档、README），并更新 `state.md` 后一并 commit + push；若目录下尚无派生文档（此前仅走过 `rpx:design:pre`），按 Step 3a 补齐全部五份（走 Step 3a → Step 3a-2）。
+- 派生文档自身的小改动（用户直接要求改任务清单/对接文档某字段）可不必改 design.md，直接局部修改并 commit + push。
 
 ## 迭代规则（重要）
 
@@ -132,6 +165,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 5. **排版基线**：遵循套件 README「文档排版基线」——分段、表格长单元格 `<br>` 分行、行首「短语：」加粗、长标识符反引号；更新时保留既有排版，不合并分行内容。
 6. **敏感信息脱敏（强制）**：秘钥/密码/token 只写引用方式，手机号/身份证打码（如 `138****5678`），示例用假数据；不得明文入库。
 7. **变更可追溯 + 立即推送**：每次改动说明改哪份哪部分并立即 commit + push，不攒批不询问。
+8. **入口决定联动范围**：`rpx:design:pre` 只改 `design.md`（+ `state.md`），派生文档不动；`rpx:design:ok` 基于现有 `design.md` 刷新派生文档；`rpx:design`（全量）同时更新 `design.md` 与受影响的派生文档。
 
 ## 文档规范
 
@@ -188,6 +222,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
 ## 完成后告知用户
 
-- 五份文档在文档仓库的路径（`yyyyMM/{author}/<需求名>/...`）、已读规范文档清单（均无配置写「无规范文档」）及采纳的关键约束。
-- 可随时用自然语言调整任意部分（立即同步文档）；`design.md`「用户补充」可手写最高优先级约束；`tasks.md` 确认后可 `rpx:apply`（支持指定组/序号）。
+- **`rpx:design:pre`（阶段 A）**：design.md 在文档仓库的路径（`yyyyMM/{author}/<需求名>/design.md`）、已读规范文档清单（均无配置写「无规范文档」）及采纳的关键约束、待确认项/遗留问题；提示可直接修订 design.md 或用自然语言继续调整（继续用 `rpx:design:pre` 只改 design.md），确认设计后运行 `rpx:design:ok` 生成派生文档（tasks / 前后端对接文档 / README）。
+- **`rpx:design:ok`（阶段 B）**：五份文档在文档仓库的路径（`yyyyMM/{author}/<需求名>/...`）；可随时用自然语言调整任意部分（设计调整先用 `rpx:design:pre`，确认后再 `rpx:design:ok` 刷新派生文档）；`tasks.md` 确认后可 `rpx:apply`（支持指定组/序号）。
+- **`rpx:design`（全量）**：五份文档路径、已读规范文档清单及采纳的关键约束；可随时用自然语言调整任意部分（立即同步文档）；`design.md`「用户补充」可手写最高优先级约束；`tasks.md` 确认后可 `rpx:apply`（支持指定组/序号）。
 - 已生成/更新 `state.md` 交接卡（供 `rpx:recover` 恢复）。
