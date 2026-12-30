@@ -17,9 +17,10 @@ reqsop 套件的提测环节：**编码完成、开发自测（rpx:selftest）�
 
 ## 环境配置（Step 0，最先执行）
 
+- **上下文压缩/新会话后先跑一条命令（不要搜文件）**：`reqsop config`（已全局安装）或直接运行公共目录副本——Windows PowerShell 用 `node "$env:USERPROFILE\.reqsop\bin\reqsop.js" config`，Git Bash/macOS 用 `node "$HOME/.reqsop/bin/reqsop.js" config`（**不要写 `~`，PowerShell 不会展开**）；一条命令即输出生效配置路径 + `docRepo.localPath`/`workspace.root`/`branch.author` 等关键路径，直接使用，**禁止 Glob/Grep/遍历磁盘找配置文件或需求文档仓库**。
 - 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
   1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
-  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
+  2. 套件 CLI 可用（已全局安装 `reqsop`，或按上条命令跑公共目录副本 `bin/reqsop.js`）→ 执行 `config` 子命令，输出生效配置路径与 `docRepo.localPath`/`workspace.root`/`branch.author` 等关键路径（`--cat` 连全文一并输出），以它输出的路径为准；
   3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
      - bash/zsh：
      ```bash
@@ -53,7 +54,7 @@ reqsop 套件的提测环节：**编码完成、开发自测（rpx:selftest）�
 ## 输入与前置条件
 
 - **TAPD 需求**：支持 TAPD 链接 `https://www.tapd.cn/tapd_fe/<workspace_id>/story/detail/<story_id>`、裸 ID、需求名称；若当前会话/需求目录已在进行某个需求，可省略，按 §1 自动定位。
-- **需求文档（可选但优先）**：若 config `docRepo.localPath` 下存在对应需求目录（`yyyyMM/{author}/<需求名>/`），优先运行 `reqsop digest <需求目录>` 取 README 要点（`reqsop` 未全局安装时用 `node ~/.reqsop/bin/reqsop.js` 等价调用）（TAPD 需求 ID/链接、发版项目、上线清单），按需再用 `reqsop section` 切片读取 `design.md`/`test-report.md` 的个别章节，**不整文件通读大文档**；文档与用户输入冲突时以用户输入为准。
+- **需求文档（可选但优先）**：若 config `docRepo.localPath` 下存在对应需求目录（`yyyyMM/{author}/<需求名>/`），优先运行 `reqsop digest <需求目录>` 取 README 要点（`reqsop` 未全局安装时用公共目录副本等价调用：Windows PowerShell `node "$env:USERPROFILE\.reqsop\bin\reqsop.js"`，Git Bash/macOS `node "$HOME/.reqsop/bin/reqsop.js"`）（TAPD 需求 ID/链接、发版项目、上线清单），按需再用 `reqsop section` 切片读取 `design.md`/`test-report.md` 的个别章节，**不整文件通读大文档**；文档与用户输入冲突时以用户输入为准。
 - **用户可覆盖字段**：需求方、提测日期（默认当天）、人员、制品、测试地址、收件人/抄送。（提测分支固定 `test`；是否自测通过、接口文档地址、特殊hosts配置、数据库改动、新增crontab、nginx配置变动、实现功能、nacos配置、备注在模板中均固定为 `无`，不接受覆盖）
 - **邮件配置**：读取 config `qa.mail`（`imapHost`/`smtpHost`/`user`/`password`/`folder`）、`qa.mailTo`、`qa.mailCc`；未配置凭据时只输出对话里的 Markdown 表格，提示一次配置方法，不反复索要密码。
 

@@ -15,9 +15,10 @@ allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 
 ## 环境配置（Step 0，最先执行）
 
+- **上下文压缩/新会话后先跑一条命令（不要搜文件）**：`reqsop config`（已全局安装）或直接运行公共目录副本——Windows PowerShell 用 `node "$env:USERPROFILE\.reqsop\bin\reqsop.js" config`，Git Bash/macOS 用 `node "$HOME/.reqsop/bin/reqsop.js" config`（**不要写 `~`，PowerShell 不会展开**）；一条命令即输出生效配置路径 + `docRepo.localPath`/`workspace.root`/`branch.author` 等关键路径，直接使用，**禁止 Glob/Grep/遍历磁盘找配置文件或需求文档仓库**。
 - 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
   1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
-  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
+  2. 套件 CLI 可用（已全局安装 `reqsop`，或按上条命令跑公共目录副本 `bin/reqsop.js`）→ 执行 `config` 子命令，输出生效配置路径与 `docRepo.localPath`/`workspace.root`/`branch.author` 等关键路径（`--cat` 连全文一并输出），以它输出的路径为准；
   3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
      - bash/zsh：
      ```bash
@@ -43,7 +44,7 @@ allowed-tools: Read,Bash,Glob,Grep,AskUserQuestion
 
 ## 上下文与读取纪律（省上下文，强制）
 
-- 匹配需求时只 `grep`/读取 `README.md`（简介与发版项目表），**不读取** design.md、tasks、报告等正文；需要了解需求状态时优先 `reqsop digest <需求目录>`（`reqsop` 未全局安装时用 `node ~/.reqsop/bin/reqsop.js` 等价调用） 看摘要。
+- 匹配需求时只 `grep`/读取 `README.md`（简介与发版项目表），**不读取** design.md、tasks、报告等正文；需要了解需求状态时优先 `reqsop digest <需求目录>`（`reqsop` 未全局安装时用公共目录副本等价调用：Windows PowerShell `node "$env:USERPROFILE\.reqsop\bin\reqsop.js"`，Git Bash/macOS `node "$HOME/.reqsop/bin/reqsop.js"`） 看摘要。
 - 需求记忆读取：`docRepo.autoMemory` 为 false 时跳过；优先读最近 2 个 `memory/*.md`，更早记忆按需再读。
 - 收尾覆盖更新需求目录 `state.md` 交接卡（结构见文末「state.md 交接卡」），记录当前阶段、代码状态（分支@提交短 hash）、下一步，并仅暂存 `state.md` 提交推送文档仓库（提交信息 `docs: <需求名>-更新交接卡`）。
 

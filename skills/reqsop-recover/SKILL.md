@@ -10,9 +10,10 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 
 ## 环境配置（Step 0，最先执行）
 
+- **上下文压缩/新会话后先跑一条命令（不要搜文件）**：`reqsop config`（已全局安装）或直接运行公共目录副本——Windows PowerShell 用 `node "$env:USERPROFILE\.reqsop\bin\reqsop.js" config`，Git Bash/macOS 用 `node "$HOME/.reqsop/bin/reqsop.js" config`（**不要写 `~`，PowerShell 不会展开**）；一条命令即输出生效配置路径 + `docRepo.localPath`/`workspace.root`/`branch.author` 等关键路径，直接使用，**禁止 Glob/Grep/遍历磁盘找配置文件或需求文档仓库**。
 - 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
   1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
-  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
+  2. 套件 CLI 可用（已全局安装 `reqsop`，或按上条命令跑公共目录副本 `bin/reqsop.js`）→ 执行 `config` 子命令，输出生效配置路径与 `docRepo.localPath`/`workspace.root`/`branch.author` 等关键路径（`--cat` 连全文一并输出），以它输出的路径为准；
   3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
      - bash/zsh：
      ```bash
@@ -46,12 +47,13 @@ reqsop 套件的会话恢复入口：开发任务不可能一次性完美完成�
 
 **最优路径：先跑 CLI 摘要（一次调用，约 10~30KB）**
 
-套件 CLI 可用时（`reqsop` 在 PATH 中；通常未全局安装，直接用 `reqsop init` 同步到本机的副本 `node ~/.reqsop/bin/reqsop.js`，Windows 为 `%USERPROFILE%\.reqsop\bin\reqsop.js`；以下命令中的 `reqsop` 均可用后者等价替换），优先执行：
+套件 CLI 可用时（`reqsop` 在 PATH 中；通常未全局安装，直接用 `reqsop init` 同步到本机的公共目录副本；以下命令中的 `reqsop` 均可用副本等价替换：Windows PowerShell `node "$env:USERPROFILE\.reqsop\bin\reqsop.js"`，Git Bash/macOS `node "$HOME/.reqsop/bin/reqsop.js"`；**不要写 `~`，PowerShell 不会展开**），优先执行：
 
 ```bash
 reqsop digest <实际需求目录路径>
-# 未全局安装时：
-node ~/.reqsop/bin/reqsop.js digest <实际需求目录路径>
+# 未全局安装时（按当前 shell 二选一）：
+node "$HOME/.reqsop/bin/reqsop.js" digest <实际需求目录路径>          # Git Bash / macOS
+node "$env:USERPROFILE\.reqsop\bin\reqsop.js" digest <实际需求目录路径>  # PowerShell
 ```
 
 `digest` 自动汇总：文件体量与行数、`state.md` 交接卡、README 要点（需求简介/发版项目/其他配置）、design 文档章节目录 + 涉及项目清单 + **「用户补充」**、`tasks.md` 主索引 + 各子文件完成/待办统计与未完成任务清单、`review.md` 概览与问题状态、`test-report.md` 概览/缺陷/未覆盖项、`bug.md` 状态条目、apidoc 章节目录、`memory/` 最近 2 个文件全文与更早文件清单。**拿到 digest 输出即完成恢复加载**，只有用户接下来的具体意图涉及某细节时，再按需切片读取（见下方「按需切片」）。

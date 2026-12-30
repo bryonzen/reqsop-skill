@@ -103,7 +103,7 @@ reqsop init
 | 命令 | 作用 |
 |------|------|
 | `reqsop init` | 安装 skills、`/rpx` 命令别名并生成公共配置（默认命令，重复执行即为更新） |
-| `reqsop config [dir] [--cat]` | 输出 dir（缺省当前目录）生效的配置文件路径（项目级 `.reqsop/` 优先）；`--cat` 连内容一并输出 |
+| `reqsop config [dir] [--cat]` | 输出 dir（缺省当前目录）生效的配置文件路径 + 关键路径（`docRepo.localPath`/`docRepo.remote`/`docRepo.baseBranch`/`workspace.root`/`branch.author`/`branch.namingTemplate`/`tapd.enabled`/`lang`；项目级 `.reqsop/` 优先）；`--cat` 改为输出配置全文 |
 | `reqsop digest <需求目录或需求名> [--max N]` | 输出需求上下文精简摘要（文件体量、`state.md`、README 要点、design 目录+用户补充+涉及项目、tasks 进度与未完成任务、review/test/bug 概览与状态、apidoc 目录、memory 最近 2 个文件），供 `rpx:recover` 与各 skill 省上下文使用 |
 | `reqsop section <文件> <标题关键词>` | 按标题提取文档片段（标题行到下一个同级/更高级标题前），避免整文件读取大文档 |
 | `reqsop index <文件> [--level N]` | 输出文档标题目录与行号，便于定位切片 |
@@ -181,8 +181,9 @@ reqsop uninstall          # 仅移除 skills 与 /rpx 命令别名（保留公�
 配置文件为 YAML 格式（从 `reqsop-config.template.yaml` 生成），**与 agent 产品解耦**——所有产品读取同一套配置。各 reqsop-* skill 执行前按以下顺序解析（命中即用）：
 
 1. **环境变量 `REQSOP_CONFIG`**：显式指定配置文件路径时直接使用（调试用）；
-2. **逐级向上查找配置**（从当前工作目录到文件系统根，越近优先级越高）：
-3. **公共配置兜底**：`~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
+2. **CLI 一条命令输出（推荐，上下文压缩/新会话恢复后直接用）**：已全局安装用 `reqsop config`；未全局安装用公共目录副本——Windows PowerShell `node "$env:USERPROFILE\.reqsop\bin\reqsop.js" config`、Git Bash/macOS `node "$HOME/.reqsop/bin/reqsop.js" config`（**不要写 `~`，PowerShell 不会展开**）；输出生效配置路径 + `docRepo.localPath` 等关键路径，**禁止再 Glob/Grep/遍历磁盘搜索配置或需求文档仓库**；
+3. **逐级向上查找配置**（从当前工作目录到文件系统根，越近优先级越高）；
+4. **公共配置兜底**：`~/.reqsop/reqsop-config.yaml`（Windows 为 `%USERPROFILE%\.reqsop\reqsop-config.yaml`）。
 
 **项目级配置**：在任意目录放置 `.reqsop/reqsop-config.yaml` 即对该目录（及其子目录）生效，**整体替代**公共配置（不做字段合并，项目级文件需写全所需配置项）。适合不同工作区使用不同 `workspace.root` / `branch.author` 等场景。项目级配置含本地路径等私密信息，**建议加入项目 `.gitignore`**。
 

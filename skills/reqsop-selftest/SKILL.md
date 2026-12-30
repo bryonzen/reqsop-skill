@@ -28,7 +28,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 | 脚本 | 按需 | `scripts/preflight-dev.mjs`、`scripts/check-testcases.mjs`、`scripts/check-evidence.mjs`、`scripts/api-test-runner.mjs`、`scripts/ui-playwright-runner.mjs`、`scripts/report-backfill.mjs`（详见 `references/README.md`） |
 
 - **UI 形态不要读接口 JSON runner 段**（在 `test-case-design-api.md`）；**接口形态不用读 UI checklist**。
-- 禁止无 `offset/limit` 整文件 Read 大文档（design.md、test-report.md、test-cases.md 等）：先 `node ~/.reqsop/bin/reqsop.js digest <需求目录>` 看摘要/目录，再用 `section` 或 Grep 定位 + 切片读取；`reqsop` 已全局安装时可直接用 `reqsop`。
+- 禁止无 `offset/limit` 整文件 Read 大文档（design.md、test-report.md、test-cases.md 等）：先 `reqsop digest <需求目录>`（未全局安装用公共目录副本：Windows PowerShell `node "$env:USERPROFILE\.reqsop\bin\reqsop.js" digest <需求目录>`，Git Bash/macOS `node "$HOME/.reqsop/bin/reqsop.js" digest <需求目录>`）看摘要/目录，再用 `section` 或 Grep 定位 + 切片读取。
 - 同一文件已读片段复用；不要回贴长文档原文。
 
 ## 模式与形态判定
@@ -46,7 +46,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 
 ## Step 0：环境配置（先做）
 
-- 解析 `reqsop-config.yaml`：`REQSOP_CONFIG` → `reqsop config`（若已安装）→ 从当前目录向上查找 `.reqsop/reqsop-config.yaml` → `~/.reqsop/reqsop-config.yaml` → 兼容旧路径。**禁止用 Glob/Grep/find 递归找配置**。完整规则与 PATH 命令见 `references/env/test-env.md` §七。
+- 解析 `reqsop-config.yaml`：`REQSOP_CONFIG` → `reqsop config` 子命令（已全局安装直接 `reqsop config`；否则 Windows PowerShell 用 `node "$env:USERPROFILE\.reqsop\bin\reqsop.js" config`，Git Bash/macOS 用 `node "$HOME/.reqsop/bin/reqsop.js" config`，**不要写 `~`，PowerShell 不会展开**；一条命令输出生效配置路径 + `docRepo.localPath`/`workspace.root`/`branch.author` 等关键路径，压缩上下文/恢复后直接用它）→ 从当前目录向上查找 `.reqsop/reqsop-config.yaml` → `~/.reqsop/reqsop-config.yaml` → 兼容旧路径。**禁止用 Glob/Grep/find 递归找配置**。完整规则与 PATH 命令见 `references/env/test-env.md` §七。
 - 配置不存在时提示用户复制技能仓库 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或项目 `.reqsop/`）；未配置不得继续（冒烟巡检可例外，但安全红线不豁免）。
 - 关键配置：`docRepo`（localPath/remote/baseBranch）、`workspace.root`、`branch.author`、`docRepo.autoMemory`、`selftest`（`webBaseUrl`/`apiBaseUrl`/`h5BaseUrl`/`h5Entry`/`adminEntry`/`localApiPort`/`zbId`/`confirmWrite`/`browserTool`/`auth`/`login`/`db`）。字段说明与页面入口见 `references/env/test-env.md`。
 - **入口预检（提速关键）**：在写 `test-cases.md`、读需求文档之前运行：

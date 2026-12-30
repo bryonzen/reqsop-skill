@@ -12,9 +12,10 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 ## 环境配置（Step 0，最先执行）
 
+- **上下文压缩/新会话后先跑一条命令（不要搜文件）**：`reqsop config`（已全局安装）或直接运行公共目录副本——Windows PowerShell 用 `node "$env:USERPROFILE\.reqsop\bin\reqsop.js" config`，Git Bash/macOS 用 `node "$HOME/.reqsop/bin/reqsop.js" config`（**不要写 `~`，PowerShell 不会展开**）；一条命令即输出生效配置路径 + `docRepo.localPath`/`workspace.root`/`branch.author` 等关键路径，直接使用，**禁止 Glob/Grep/遍历磁盘找配置文件或需求文档仓库**。
 - 读取环境配置文件 `reqsop-config.yaml`（以下简称 config）。**配置解析顺序（命中即用）**：
   1. 环境变量 `REQSOP_CONFIG` 指定了配置文件路径 → 直接使用；
-  2. 套件 CLI 已全局安装 → 执行 `reqsop config`（输出当前目录生效的配置文件路径；`reqsop config --cat` 连内容一并输出），读取其输出的路径；
+  2. 套件 CLI 可用（已全局安装 `reqsop`，或按上条命令跑公共目录副本 `bin/reqsop.js`）→ 执行 `config` 子命令，输出生效配置路径与 `docRepo.localPath`/`workspace.root`/`branch.author` 等关键路径（`--cat` 连全文一并输出），以它输出的路径为准；
   3. CLI 不可用 → 执行固定脚本逐级向上查找（从当前工作目录到文件系统根，越近的 `.reqsop/reqsop-config.yaml` 优先级越高；按平台二选一）：
      - bash/zsh：
      ```bash
@@ -32,7 +33,7 @@ reqsop 套件的执行阶段：**design.md 是做什么的事实来源，tasks.m
 
 ## 上下文与读取纪律（省上下文，强制）
 
-- **禁止整文件通读大文档**（design.md / apidoc-*.md / review.md / test-report.md / test-cases.md 等可能上百 KB）：先 `reqsop digest <需求目录>`（`reqsop` 未全局安装时用 `node ~/.reqsop/bin/reqsop.js` 等价调用） 看摘要与章节目录，再按 `reqsop section <文件> "<标题关键词>"` 或 Grep 标题定位 + Read(offset/limit) 只读目标小程序段；CLI 不可用时用 `sed -n` / PowerShell 切片。
+- **禁止整文件通读大文档**（design.md / apidoc-*.md / review.md / test-report.md / test-cases.md 等可能上百 KB）：先 `reqsop digest <需求目录>`（`reqsop` 未全局安装时用公共目录副本等价调用：Windows PowerShell `node "$env:USERPROFILE\.reqsop\bin\reqsop.js"`，Git Bash/macOS `node "$HOME/.reqsop/bin/reqsop.js"`） 看摘要与章节目录，再按 `reqsop section <文件> "<标题关键词>"` 或 Grep 标题定位 + Read(offset/limit) 只读目标小程序段；CLI 不可用时用 `sed -n` / PowerShell 切片。
 - 本 skill 的读取范围：design.md「用户补充」+「涉及项目清单」+ **仅目标模块的 `### 7.x` 小节**；tasks 仅读主索引与**目标组子文件**；review.md 仅在处理【复查修复】时读对应 R-xx 条目；规范文档按「规范文档解析」要求读取（保留规范必读规则）。**不读**其他组的设计/任务明细、其他支线的报告全文与历轮记录。
 - 同一文件的已读片段直接复用，不重复 Read；不把长文档原文回贴到对话，汇报只给结论与文件/步骤指针。
 - 需求记忆读取：`docRepo.autoMemory` 为 false 时跳过；优先读最近 2 个 `memory/*.md`（按日期倒序，含其他协作者），更早记忆仅在需要追溯决策时按需读取。

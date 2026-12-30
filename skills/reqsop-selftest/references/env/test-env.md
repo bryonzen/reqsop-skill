@@ -88,7 +88,7 @@ selftest:
 
 **config 解析顺序（命中即用）**：
 1. 环境变量 `REQSOP_CONFIG` 指定的路径；
-2. 套件 CLI 可用时 `reqsop config` 输出的路径；
+2. 套件 CLI 可用时 `reqsop config` 输出的生效配置路径与关键路径（已全局安装直接 `reqsop config`；否则 Windows PowerShell 用 `node "$env:USERPROFILE\.reqsop\bin\reqsop.js" config`，Git Bash/macOS 用 `node "$HOME/.reqsop/bin/reqsop.js" config`，**不要写 `~`，PowerShell 不会展开**）；
 3. 从当前工作目录逐级向上查找 `.reqsop/reqsop-config.yaml`（越近优先级越高）：
    - bash/zsh：`d="$(pwd)"; while :; do [ -f "$d/.reqsop/reqsop-config.yaml" ] && { echo "$d/.reqsop/reqsop-config.yaml"; break; }; [ "$d" = "/" ] && { echo "$HOME/.reqsop/reqsop-config.yaml"; break; }; d="$(dirname "$d")"; done`
    - Windows PowerShell：`$d=(Get-Location).Path; while($true){$c=Join-Path $d ".reqsop\reqsop-config.yaml"; if(Test-Path $c){$c;break}; $p=Split-Path $d; if($p -eq $d){Join-Path $env:USERPROFILE ".reqsop\reqsop-config.yaml";break}; $d=$p}`

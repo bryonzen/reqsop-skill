@@ -4,7 +4,7 @@
  *
  * 用法：
  *   reqsop init                 安装 skills / 命令别名 / 生成环境配置（默认命令）
- *   reqsop config [dir] [--cat] 输出 dir（缺省当前目录）生效的配置文件路径；--cat 同时输出内容
+ *   reqsop config [dir] [--cat] 输出生效配置文件路径 + 关键路径（docRepo.localPath/workspace.root/branch.author 等）；--cat 同时输出内容
  *   reqsop uninstall            卸载 reqsop-* skills 与 /rpx 命令别名
  *
  * 可选环境变量：
@@ -281,6 +281,45 @@ async function cmdInit() {
 }
 
 // ---------- config ----------
+// 轻量提取 config 关键路径（仅顶层与二级键），供 `reqsop config` 一条命令直接输出，避免上下文压缩后再搜索或整份读取配置
+function readConfigPaths(file) {
+  const keys = [
+    'docRepo.localPath', 'docRepo.remote', 'docRepo.baseBranch',
+    'workspace.root', 'branch.author', 'branch.namingTemplate',
+    'tapd.enabled', 'lang',
+  ];
+  const result = {};
+  let section = '';
+  const stripValue = (raw) => {
+    let v = (raw || '').trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+      v = v.slice(1, -1);
+    } else {
+      v = v.replace(/\s+#.*$/, '').trim();
+    }
+    if (!v || /^<.*>$/.test(v)) return '';
+    return v;
+  };
+  const lines = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
+  for (const line of lines) {
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    const top = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+    if (top) {
+      section = top[1];
+      const v = stripValue(top[2]);
+      if (keys.includes(section) && v) result[section] = v;
+      continue;
+    }
+    const sub = line.match(/^\s+([A-Za-z0-9_-]+):\s*(.*)$/);
+    if (sub && section) {
+      const k = `${section}.${sub[1]}`;
+      const v = stripValue(sub[2]);
+      if (keys.includes(k) && v) result[k] = v;
+    }
+  }
+  return result;
+}
+
 async function cmdConfig() {
   const args = process.argv.slice(3);
   const cat = args.includes('--cat');
@@ -300,6 +339,15 @@ async function cmdConfig() {
       process.exit(1);
     }
     process.stdout.write(fs.readFileSync(effective, 'utf8'));
+    return;
+  }
+  if (fs.existsSync(effective)) {
+    const paths = readConfigPaths(effective);
+    for (const k of ['docRepo.localPath', 'docRepo.remote', 'docRepo.baseBranch', 'workspace.root', 'branch.author', 'branch.namingTemplate', 'tapd.enabled', 'lang']) {
+      if (paths[k]) console.log(`${k}: ${paths[k]}`);
+    }
+  } else {
+    log(C.r(`错误：配置文件不存在：${effective}（可运行 reqsop init 生成，或复制 reqsop-config.template.yaml）`));
   }
 }
 

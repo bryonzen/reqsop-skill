@@ -12,7 +12,7 @@ reqsop 套件的第二步：把需求（可承接 reqsop-explore 的探索结论
 
 ## 环境配置（Step 0，最先执行）
 
-- 读取 `reqsop-config.yaml`（config），**解析顺序（命中即用）**：`REQSOP_CONFIG` → `reqsop config`（CLI 未全局安装用 `node ~/.reqsop/bin/reqsop.js config`）→ 从 cwd 向上查找 `.reqsop/reqsop-config.yaml` → `~/.reqsop/reqsop-config.yaml` → 兼容旧路径（`.codebuddy/reqsop/`、`reqsop/`、`~/.claude/reqsop/`）。项目级配置整体替代公共配置，不做字段合并（含私密路径，建议加入 `.gitignore`）；**禁止 Glob/Grep/find 递归搜索配置**。配置不存在时提示复制仓库根 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`，未配置不得继续。
+- 读取 `reqsop-config.yaml`（config），**解析顺序（命中即用）**：`REQSOP_CONFIG` → `reqsop config` 子命令（已全局安装直接 `reqsop config`；否则 Windows PowerShell 用 `node "$env:USERPROFILE\.reqsop\bin\reqsop.js" config`，Git Bash/macOS 用 `node "$HOME/.reqsop/bin/reqsop.js" config`，**不要写 `~`，PowerShell 不会展开**；一条命令输出生效配置路径 + `docRepo.localPath`/`workspace.root`/`branch.author` 等关键路径，压缩上下文/恢复后直接用它，**禁止 Glob/Grep/遍历磁盘搜索**）→ 从 cwd 向上查找 `.reqsop/reqsop-config.yaml` → `~/.reqsop/reqsop-config.yaml` → 兼容旧路径（`.codebuddy/reqsop/`、`reqsop/`、`~/.claude/reqsop/`）。项目级配置整体替代公共配置，不做字段合并（含私密路径，建议加入 `.gitignore`）；**禁止 Glob/Grep/find 递归搜索配置**。配置不存在时提示复制仓库根 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`，未配置不得继续。
 - 本 skill 使用 config：`docRepo.localPath`/`remote`/`baseBranch`、`branch.author`/`namingTemplate`/`classification`（test+prod 并集即环境分支）、`workspace.root`、`spec.common`（+ 项目级 `reqsop/config.yaml`）、`tapd.enabled`（true 时用 TAPD MCP 核实完整需求 ID）。
 
 ## 上下文与读取纪律（省上下文，强制）
