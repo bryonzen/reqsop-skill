@@ -16,7 +16,7 @@ node scripts/preflight-dev.mjs --mode api
 ## 二、代码改动 → 改动接口清单（硬性）
 
 - **必须看代码改动，不能只看需求文档**：用 `git diff --name-only <源分支>...HEAD`（并包含工作区未提交改动 `git diff --name-only`）列出改动文件；逐个定位改动的 Controller/接口（`@RequestMapping/@GetMapping/@PostMapping` 等）以及 DTO/VO/Service/公共组件/Mapper 波及的其它接口。
-- 在 `test-cases.md`「改动接口清单」逐行登记每个改动接口：方法 + 路径、改动文件/位置（`:行号`）、改动性质（新增/修改/删除/受公共逻辑波及）、影响范围、关联用例；每个改动接口必须至少关联 1 条 `TC-xxx`。
+- 在 `test-cases.md`「改动接口清单」逐行登记每个改动接口：方法 + 路径、改动文件/位置（`:行号`）、改动性质（新增/修改/删除/受公共逻辑波及）、影响范围、关联用例；每个改动接口必须至少关联 1 条 `TC-xxx`；并按 `references/guide/diff-branch-matrix.md` 输出「改动分支×用例矩阵」（分支两侧/枚举值/字段/SQL/公共逻辑调用方 → TC），改动接口必须出现在矩阵中；同时按 `references/guide/bug-patterns.md` 逐项填写 BP-01~BP-15 适用性。
 - **本次改动的任意接口都必须有测试用例覆盖**（新增接口测主流程+边界+异常；修改接口覆盖改动点+正向回归；删除接口验证不可用/返回预期错误；被共享 Service/DTO/公共方法影响的已有接口补回归用例）。
 - 不得以「文档没写」「不是主流程」为由跳过；确实无法实测（依赖外部环境/无测试数据等）须列入「未覆盖/待确认项」写明原因并经用户确认。
 - 本次确实没有任何接口改动（纯文档/纯样式）时，该章节写「无改动接口（原因：...）」。
@@ -58,6 +58,6 @@ node scripts/preflight-dev.mjs --mode api
   node scripts/check-evidence.mjs --report <需求目录>/test-report.md --expect-run-id <runId>[,<runId>...] --forbid-blocked
   node scripts/check-bug-coverage.mjs --bug <需求目录>/bug.md --test-cases <需求目录>/test-cases.md --report <需求目录>/test-report.md  # 存在 bug.md 时强制
   ```
-  第一个校验完整性、AC↔TC 追踪、改动接口清单全覆盖、**预期来源核对、强断言、数据状态矩阵（阻塞/缺失项 ERROR）**、造数与恢复计划、覆盖自检、用户确认记录，并自动联动校验同目录 `test/cases.json`（用例编号存在、写用例 `write:true`、模板变量、method/path、弱断言）；第二个校验报告引用证据存在/非空/格式/重复哈希/`runId`/`caseId` 与结论一致，`--forbid-blocked` 要求阻塞/未执行清零；第三个校验 bug.md 的 D-xxx 是否都有回归 TC 与红绿证据。
+  第一个校验完整性、AC↔TC 追踪、改动接口清单全覆盖、**需求权威来源（TAPD/原型）采集记录、验收点权威来源、预期来源核对（TAPD/原型第一来源）、强断言、Oracle 反例检查、独立评审记录、负面/数据一致性覆盖、数据状态矩阵（阻塞/缺失项 ERROR）**、造数与恢复计划、覆盖自检、用户确认记录，并自动联动校验同目录 `test/cases.json`（用例编号存在、写用例 `write:true`、模板变量、method/path、弱断言）；第二个校验报告引用证据存在/非空/格式/重复哈希/`runId`/`caseId` 与结论一致，`--forbid-blocked` 要求阻塞/未执行清零；第三个校验 bug.md 的 D-xxx 是否都有回归 TC 与红绿证据。
 - 可用 `node scripts/report-backfill.mjs --summary <api-summary.json> --report <test-report.md> --test-cases <test-cases.md> [--update-result] [--snippet]` 按 summary 自动回填概览统计与证据列（不覆盖历史轮记录与「用户补充」）。
 - 证据放 `test/<runId>/`；报告/证据/日志中 token/账号/手机号等敏感信息脱敏（如 `Bearer eyJ***`、`138****5678`）。

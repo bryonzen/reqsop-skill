@@ -1,6 +1,6 @@
 ---
 name: reqsop-selftest
-description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:selftest / rpx:selftest:dev / rpx:commit / rpx:merge / rpx:qa-submit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程质量关卡——开发自测（编码之后、提交/合并/提测之前，通常在 rpx:review 之后、rpx:commit 之前执行；开发自测完成后才走提交/合并与 rpx:qa-submit 提测）：读取需求文档（design.md、apidoc-frontend.md、apidoc-backend.md、tasks.md、README.md）自动提取验收点生成测试用例，后端接口用 curl/HTTP 脚本验证、Web 页面（管理后台/H5）用 Playwright MCP 浏览器自动化执行，涉及写操作前必须向用户确认，产出 test-report.md 测试报告与 test/ 证据目录到需求目录并索引进 README；失败项分级、定案后回写 design.md 与 tasks（插入【测试修复】任务）走 reqsop-apply 修复，修复后再 rpx:selftest 回归；支持首测/回归、指定范围（只测接口/只测 UI/指定用例编号）；用户只给 URL/页面要求打开看看、检查可访问性或登录态时走轻量「冒烟巡检」模式（不写需求文档仓库）；用户说 `/rpx:selftest:dev` / `rpx:selftest:dev` / dev 浏览器自测时只执行 dev 环境模拟点击浏览器自测（跳过本地 8080 接口自测）。当用户说 rpx:selftest、rpx:selftest:dev、rpx:test（旧称，兼容触发）、reqsop-test（旧称，兼容触发）、开发自测、自动测试、生成测试用例并执行、跑一下接口/页面测试、回归测试、冒烟巡检时使用此 skill。
+description: reqsop 套件 skill（支持缩写 rpx 调用：用户说 rpx:explore / rpx:design / rpx:apply / rpx:recover / rpx:review / rpx:selftest / rpx:selftest:dev / rpx:commit / rpx:merge / rpx:qa-submit / rpx:diagnose 等写法时即匹配对应 skill）。需求开发流程质量关卡——开发自测（编码之后、提交/合并/提测之前，通常在 rpx:review 之后、rpx:commit 之前执行；开发自测完成后才走提交/合并与 rpx:qa-submit 提测）：**强制采集 TAPD（story+子需求+字段+附件）与原型渲染截图，AC/预期以 TAPD/原型为第一来源（design 仅补执行细节）**；对所有 P0 用例做 Oracle 反例检查（错误实现会使用例失败）与独立子 Agent 评审；覆盖负面/边界/数据一致性用例；读取需求文档后生成测试用例，后端接口用 curl/HTTP 脚本验证、Web 页面用 Playwright MCP 浏览器自动化执行，涉及写操作前必须向用户确认，产出 test-report.md 测试报告与 test/ 证据目录到需求目录并索引进 README；失败项分级、定案后回写 design.md 与 tasks（插入【测试修复】任务）走 reqsop-apply 修复，修复后再 rpx:selftest 回归；支持首测/回归、指定范围（只测接口/只测 UI/指定用例编号）；用户只给 URL/页面要求打开看看、检查可访问性或登录态时走轻量「冒烟巡检」模式（不写需求文档仓库）；用户说 `/rpx:selftest:dev` / `rpx:selftest:dev` / dev 浏览器自测时只执行 dev 环境模拟点击浏览器自测（跳过本地 8080 接口自测）。当用户说 rpx:selftest、rpx:selftest:dev、rpx:test（旧称，兼容触发）、reqsop-test（旧称，兼容触发）、开发自测、自动测试、生成测试用例并执行、跑一下接口/页面测试、回归测试、冒烟巡检时使用此 skill。
 allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,DeferExecuteTool
 ---
 
@@ -11,7 +11,10 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 **边界与红线**
 - **不改业务代码**：只生成用例、执行测试、产出 `test-report.md` 与证据；修复走「定案回写 → reqsop-apply」。
 - **test-report.md 是唯一事实**：用例结果、缺陷状态、回归轮次以文件为准；文档预期来自 design/apidoc/tasks/review，未写清先问用户，不编造。
-- **预期来源独立化（强制）**：禁止把 `design.md`/`apidoc`/实现代码当唯一预期（文档本身可能写错）；关键枚举、资格/状态规则、金额口径必须对照**权威枚举/服务端实现、真实数据（只读 DB/SR/接口实测）、原型/PRD/真实 UI 抓包**交叉核对；不一致时先 `AskUserQuestion` 确认并回写 design，禁止照抄错误设计或用实现现状反推预期。
+- **预期来源独立化（强制）**：**TAPD（story + 子需求 + 字段 + 附件）与原型渲染截图是第一预期来源，design/apidoc 只补接口路径、字段、环境等执行细节**；禁止把 `design.md`/实现代码当唯一预期。需求未写清、或 design/原型/权威枚举/真实数据/其他端互相冲突时，必须 `AskUserQuestion` 请用户裁决并记录，禁止照抄 design 或按实现现状反推预期。
+- **Oracle 反例检查（强制）**：每条 P0 用例必须给出独立判定依据、可观察后置条件（状态/落库/副作用/导出文件等，不能只看 HTTP 200/成功提示）与一个**反例**（构造错误实现：错值/0/null/旧字段/错枚举/跳过校验/丢副作用/回调失败时，该用例必须失败）；不能区分错误实现的 Oracle 不得执行。
+- **独立子 Agent 评审（强制）**：① 用例评审：执行前由独立上下文的子 Agent 仅依据 TAPD/原型、改动 diff 与 `test-cases.md` 评审漏测/错预期/弱断言/Oracle 不可区分；② 证据复核：报告前由另一个独立子 Agent 仅依据 `test-cases.md`、`test-report.md` 与 `test/` 证据复核结论。结果写入 `test-cases.md`/`test-report.md`「独立评审记录」；不得用同上下文自问自答冒充独立评审。
+- **负面与数据一致性（强制）**：每个 AC 至少 1 条负面/异常/边界用例（取消/未付款/无权限/非法入参/不存在/重复提交等）；涉及列表/详情/统计/导出/落库/写操作时必须有跨端或落库一致性断言用例，覆盖自检「数据一致性」不得随意 N/A（N/A 须写明原因）。
 - **强断言与数据状态矩阵（强制）**：禁止只断言 `code=0`/HTTP 200/字段存在/类型为 number/`>=0`，禁止条件式自证（「若 xxx>0 则显示」「若存在则展示」）；写操作必须断言最终业务状态与落库；关键状态/资格场景必须在「数据状态矩阵」逐项列出正例+反例+边界并真实覆盖，**缺失/阻塞的数据视为未验证，不得算通过**。
 - **阻塞项清零**：存在 P0 阻塞/未执行用例时不得宣称自测通过，也不得进入提交；必须换数据/申请授权造数/请用户确认跳过范围，并把缺口写入「未覆盖/待确认项」；`check-evidence.mjs --forbid-blocked` 有阻塞即失败。
 - **安全**：只测 dev/test 等非生产环境；DB 只允许只读（SELECT/SHOW/DESCRIBE/EXPLAIN）；报告/证据/日志不落明文密码/token/手机号/Cookie；写操作前确认。
@@ -25,6 +28,8 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 |------|----------|------|
 | 环境/登录/预检 | Step 0/2 按需 | `references/env/test-env.md`、`references/env/auth-and-token.md` |
 | 通用用例设计 | Step 3 首测/回归新增 | `references/guide/test-case-design.md`、`references/guide/adversarial-review.md` |
+| 改动分支×用例矩阵 | Step 2/3 接口与 UI 均必读 | `references/guide/diff-branch-matrix.md` |
+| 历史 bug 模式库 | Step 3 首测/回归新增均必读 | `references/guide/bug-patterns.md`（内置种子 BP-01~BP-15；运行时团队库默认 `<docRepo.localPath>/qa/bug-patterns.md` 或 config `selftest.bugPatternsPath`） |
 | dev UI 形态补充 | 仅 `/rpx:selftest:dev` | `references/guide/test-case-design-ui.md`、`references/guide/ui-test-checklist.md` |
 | 接口形态补充 | 仅 `/rpx:selftest` 接口形态 | `references/guide/test-case-design-api.md` |
 | 报告/证据核验 | Step 4/5 | `references/templates/test-report-template.md`、`references/guide/evidence-review.md`、`references/templates/ui-summary.template.json` |
@@ -51,7 +56,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 
 - 解析 `reqsop-config.yaml`：`REQSOP_CONFIG` → `reqsop config` 子命令（已全局安装直接 `reqsop config`；否则 Windows PowerShell 用 `node "$env:USERPROFILE\.reqsop\bin\reqsop.js" config`，Git Bash/macOS 用 `node "$HOME/.reqsop/bin/reqsop.js" config`，**不要写 `~`，PowerShell 不会展开**；一条命令输出生效配置路径 + `docRepo.localPath`/`workspace.root`/`branch.author` 等关键路径，压缩上下文/恢复后直接用它）→ 从当前目录向上查找 `.reqsop/reqsop-config.yaml` → `~/.reqsop/reqsop-config.yaml` → 兼容旧路径。**禁止用 Glob/Grep/find 递归找配置**。完整规则与 PATH 命令见 `references/env/test-env.md` §七。
 - 配置不存在时提示用户复制技能仓库 `reqsop-config.template.yaml` 为 `~/.reqsop/reqsop-config.yaml`（或项目 `.reqsop/`）；未配置不得继续（冒烟巡检可例外，但安全红线不豁免）。
-- 关键配置：`docRepo`（localPath/remote/baseBranch）、`workspace.root`、`branch.author`、`docRepo.autoMemory`、`selftest`（`webBaseUrl`/`apiBaseUrl`/`h5BaseUrl`/`h5Entry`/`adminEntry`/`localApiPort`/`zbId`/`confirmWrite`/`browserTool`/`auth`/`login`/`db`）。字段说明与页面入口见 `references/env/test-env.md`。
+- 关键配置：`docRepo`（localPath/remote/baseBranch）、`workspace.root`、`branch.author`、`docRepo.autoMemory`、`selftest`（`webBaseUrl`/`apiBaseUrl`/`h5BaseUrl`/`h5Entry`/`adminEntry`/`localApiPort`/`zbId`/`confirmWrite`/`browserTool`/`auth`/`login`/`db`/`bugPatternsPath`）。字段说明与页面入口见 `references/env/test-env.md`。
 - **入口预检（提速关键）**：在写 `test-cases.md`、读需求文档之前运行：
   ```bash
   node scripts/preflight-dev.mjs --mode dev|api|both
@@ -68,26 +73,34 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 
 ## Step 2：收集上下文与数据前置
 
-按需读取（不要全量）：1) `design.md`「用户补充」（最高优先级）→ 2) 目标接口/页面的 design 小节、`apidoc-frontend.md`/`apidoc-backend.md` 对应接口小节、`tasks.md` 与范围内子文件 → 3) README 上线清单与文档索引 → 4) `review.md` 概览/问题状态/用户补充（不读明细全文）→ 5) 若存在 `bug.md` 必须读取其 D-xxx 清单/状态（其他团队发现的缺陷须回流，见 Step 6/7）→ 6) `memory/` 最近 2 个记忆文件（`docRepo.autoMemory=false` 时跳过）→ 7) 形态专属代码/入口（UI：页面 URL/路由、前端 dev 是否部署；接口：`git diff --name-only <源分支>...HEAD` 及 `git diff --name-only` 列改动文件/改动接口）。
-- **独立预期核对（强制）**：对每个关键规则（枚举映射、状态/资格判定、金额/统计口径、导出列、异步最终态）至少从 `references/guide/test-case-design.md` §零 的独立来源交叉验证；不得仅引用 `design.md`/`apidoc` 或代码现状作为预期。无法独立确认的项写成待确认项并用 `AskUserQuestion` 请用户裁决，裁决结果写入 `test-cases.md`「用户确认记录」。
+- **需求权威来源采集（强制，先于用例生成；不得只读 design/代码）**：
+  1. **TAPD 采集**：用 TAPD MCP 拉齐——主 story 详情（`get_story_or_task`）、子需求（`entity_relations`、`get_stories_or_tasks`、`get_sub_workspaces` 按 story 关联）、自定义字段（`get_entity_custom_fields` / `get_stories_fields_info`，重点验收标准/优先级/需求方）、评论（`get_comments`）、附件（`get_entity_attachments`、`get_image`）；story ID 从用户链接或 README 的 TAPD 需求 ID 解析。`tapd.enabled=false`、MCP 不可用或需求确实无 TAPD 时，记录原因并用用户/README 提供的 PRD 原文/链接为来源，仍须 `AskUserQuestion` 确认权威来源，不得静默跳过。
+  2. **原型渲染截图**：从 TAPD 描述/评论/附件查找原型链接（Axure/MasterGo/Figma/蓝湖/墨刀/即时设计/HTML 等）或图片附件；JS 渲染站点用 Playwright MCP / `playwright-cli` / 浏览器工具渲染打开，逐页面/画板截图并提取关键文案、交互说明；需登录时用有头浏览器请用户登录。截图与提取文本保存到 `<需求目录>/test/sources/tapd-<storyId>/`（如 `prototype-<page>.png`、`prototype-text.json`），在 `test-cases.md` 用相对路径引用。原型打不开时记录原因并用 `AskUserQuestion` 确认补齐范围，不得编造原型内容。
+  3. **落表留痕**：在 `test-cases.md`「需求权威来源（TAPD/原型）采集记录」写清 story ID/链接/标题、采集时间、子需求、关键字段、附件清单、原型页面/画板与截图路径；无 TAPD/无原型时写明原因与用户确认记录。
+- 按需读取（不要全量）：1) TAPD/原型采集结果与 `design.md`「用户补充」（最高优先级）→ 2) 目标接口/页面的 TAPD/原型对应项、design 小节（仅执行细节）、`apidoc-frontend.md`/`apidoc-backend.md` 对应接口小节、`tasks.md` 与范围内子文件 → 3) README 上线清单与文档索引 → 4) `review.md` 概览/问题状态/用户补充（不读明细全文）→ 5) 若存在 `bug.md` 必须读取其 D-xxx 清单/状态（其他团队发现的缺陷须回流，见 Step 6/7）→ 6) `memory/` 最近 2 个记忆文件（`docRepo.autoMemory=false` 时跳过）→ 7) 形态专属代码/入口（UI：页面 URL/路由、前端 dev 是否部署；接口：`git diff --name-only <源分支>...HEAD` 及 `git diff --name-only` 列改动文件/改动接口）。
+- **独立预期核对（强制）**：关键规则（枚举映射、状态/资格判定、金额/统计口径、导出列、异步最终态、页面字段/文案/交互）先从 TAPD 原文/子需求字段/原型截图提取预期，再用权威枚举、真实数据（只读 DB/SR/接口实测）、其他端或用户确认交叉核对；**design/apidoc 只用来补执行细节，冲突时以 TAPD/原型为准登记并回写 design 或请用户确认**；不得仅引用 design/apidoc 或代码现状作为预期，无法独立确认的写成待确认并用 `AskUserQuestion` 裁决，结果写入 `test-cases.md`「用户确认记录」。
 - **数据状态矩阵（强制）**：按需求列出必须真实存在的业务状态/边界（正例、反例、边界、口径），优先复用已有数据；缺失的 P0 状态必须经确认后造数或换账号/直播间，禁止直接记为阻塞后继续收尾。
 - UI 形态页面入口优先由用户给出的 `zbid`、config `selftest.webBaseUrl`/`h5BaseUrl` 与前端路由拼接；前端由独立子需求负责且未上线时，缺口标「阻塞/待前端上线」并注明子需求 ID，不判后端缺陷。
 - 测试账号/登录态缺失或环境不确定时，集中用 `AskUserQuestion` 确认（一次多问），不得猜测或使用生产账号。登录/Token 获取、H5 自动登录、易坑见 `references/env/auth-and-token.md`。
 
 ## Step 3：生成/更新用例与确认门禁
 
-- 首测/回归新增用例前先读 `references/guide/test-case-design.md`（通用）与 `references/guide/adversarial-review.md`（互审清单），再**只读对应形态**：dev UI → `references/guide/test-case-design-ui.md`；接口 → `references/guide/test-case-design-api.md`。按模板产出/更新 `<需求目录>/test-cases.md`（AC 矩阵、**预期来源核对**、测试用例清单、改动接口清单[接口必填/UI 可省]、测试数据来龙去脉、**数据状态矩阵**、覆盖自检、UI 入口、写操作恢复计划、用户确认记录、未覆盖项）。
-- **预期来源核对表（强制）**：每个 AC 对应的关键规则在「预期来源核对」逐行列出 design/apidoc 预期、独立核对来源（权威枚举/原型/真实数据/接口实测/代码事实）与结论；仅写 design/apidoc 或不一致未确认的不得执行。
+- 首测/回归新增用例前先读 `references/guide/test-case-design.md`（通用）、`references/guide/adversarial-review.md`（Oracle 反例与互审清单）、`references/guide/diff-branch-matrix.md`（改动分支矩阵）、`references/guide/bug-patterns.md`（历史 bug 模式库），再**只读对应形态**：dev UI → `references/guide/test-case-design-ui.md`；接口 → `references/guide/test-case-design-api.md`。按模板产出/更新 `<需求目录>/test-cases.md`（**需求权威来源采集记录、验收点矩阵含权威来源列**、预期来源核对、测试用例清单、改动接口清单[接口必填/UI 可省]、**改动分支×用例矩阵**、测试数据来龙去脉、数据状态矩阵、**历史 bug 模式库适用性检查（BP-01~BP-15）**、**Oracle 反例检查**、覆盖自检、UI 入口、写操作恢复计划、**独立评审记录**、用户确认记录、未覆盖项）。
+- **改动分支×用例矩阵（强制）**：按 git diff（已提交 `<源分支>...HEAD` + 工作区未提交）提取本次改动的接口/分支条件（if/else/switch/三元/stream 过滤）/枚举值/字段/DTO/SQL 条件/公共逻辑调用方/配置缓存/前端条件渲染与事件，逐项写入「改动分支×用例矩阵」并映射 TC：条件两侧（true/false）、枚举各值、默认/空/旧数据分支、受影响调用方回归都要有 TC；改动接口清单中每个接口必须在矩阵出现；无法覆盖须写明原因并列入「未覆盖/待确认项」经用户确认。
+- **历史 bug 模式库（强制）**：读 `references/guide/bug-patterns.md`（内置种子 BP-01~BP-15）。**团队模式库路径解析**：团队仓库地址见 config `selftest.bugPatternsRepo`（`https://git-vz.flycat.tech/live-java/bug-records.git`）；`selftest.bugPatternsPath` 非空 → 相对 `docRepo.localPath`/绝对路径/`~/.reqsop/...`；为空 → `<docRepo.localPath>/qa/bug-patterns.md`。团队文件不存在时用 skill 种子初始化（复制到该路径后 `git add qa/bug-patterns.md && git commit -m "docs: 初始化 QA bug 模式库" && git push origin <baseBranch>`，失败先 pull --rebase 重试）；文档仓库不可用/无写权限时用内置种子并在 `test-report.md` 注明「使用内置种子，未同步团队模式库」。读取团队库全部 `BP-xx`（含 `BP-16+`），在「历史 bug 模式库适用性检查」表逐项判定是否适用：适用必须关联强断言 TC（含反例/边界），不适用写明原因；存在 `bug.md`/`review.md` 或 TAPD 历史 Bug 时优先纳入同类模式；新发现可复用模式追加到**团队库** `BP-16` 起（编号不重排、不改既有编号）。
+- **预期来源以 TAPD/原型为准（强制）**：AC 与预期结果优先逐条取自 TAPD 原文/子需求字段/原型截图（在「验收点矩阵→权威来源」标注 TAPD 字段/子需求/原型页面/截图路径）；设计文档（design/apidoc）只用于接口路径、字段名、环境与执行细节，**不得只凭 design/代码写预期**；在「预期来源核对」逐行记录 TAPD/原型预期、权威独立核对来源（权威枚举/真实数据/其他端/接口实测）、design 现状与核对结论；TAPD/原型与 design/实现冲突时按 TAPD/原型为准记录并 `AskUserQuestion` 确认、回写 design。
+- **Oracle 反例检查（强制）**：对每条 P0 用例在「Oracle 反例检查」表填写：独立判定依据（TAPD/原型/权威规则，禁止用被测实现计算预期）、可观察后置条件（业务状态/落库/副作用/导出内容/接口与页面一致性，不能只看 HTTP 200/toast）、**反例**（构造一种错误实现——错值/0/null/旧字段/错枚举/跳过校验/丢副作用/回调失败——该用例必须断言失败）、能区分错误实现（是/否）。出现「否」或反例写不出，不得执行该用例，须补强断言/用例。
+- **独立子 Agent 评审（强制，执行前）**：用例定稿后、执行前调用 `Agent` 启动**独立上下文**子 Agent，仅提供 TAPD/原型摘要与截图路径、git diff/改动接口清单、`test-cases.md`（不提供原 AI 的设计推理与结论），要求其按 `adversarial-review.md` 与 Oracle 规则输出：漏测场景、错误预期、弱断言/条件自证、Oracle 无法区分实现、反例不足、需求冲突清单；原 AI 逐条采纳补强，不采纳须写理由；结果写入 `test-cases.md`「独立评审记录」（评审阶段=用例评审、评审者=独立子 Agent、输入材料、发现与处理、结论=通过/已补强/不通过）。结论未通过不得进入执行；`Agent` 工具不可用时记录降级原因并经 `AskUserQuestion` 确认，显式标注「单 Agent 自检（非独立评审）」，不得伪造独立评审。
+- **负面与数据一致性用例（强制）**：每个 AC 至少 1 条负面/异常/边界用例（未登录/无权限/非法入参/越界/取消/未付款/已关闭/已删除/不存在/重复提交等，确不适用须在「未覆盖/待确认项」写明并经用户确认）；涉及列表/详情/统计/导出/落库/写操作时必须有用例断言跨端或落库一致性（列表=统计=导出=详情=DB/回读），写操作须有最终态与副作用断言；覆盖自检「数据一致性」不得随意 N/A。
 - **强断言门禁（强制）**：预期结果必须包含精确值、固定文案、明确数量关系或跨端一致性关系（如 `字段=值`、`>0` 且实际样本非零、列表合计=统计合计、导出文件行内容）；禁止仅 `code=0`/HTTP 200/字段存在/`type: number`/`minimum: 0`/`≥0` 的弱断言；禁止「若 `xxx>0` 则展示」等条件式自证；写操作必须断言最终业务状态与落库/回读；导出必须校验导出文件内容；UI 必须校验可交互控件状态/动作/样式类（必要时），不能只看 DOM 文本。
 - **数据状态矩阵（强制）**：在「数据状态矩阵」表逐行列出正例/反例/边界/口径场景、数据编号、预期、覆盖 TC、校验状态；存在资格/状态判定时必须包含正例与至少一个拒绝态反例；矩阵中校验状态为「阻塞/缺失/未验证/待补充」时不得执行/提交报告。
 - 回归复用既有用例资产：新增用例接续编号，不重复设计；历史报告缺 `test-cases.md` 时先补建并沿用原 TC 编号。
-- **互审（强制）**：生成/更新用例后，按 `references/guide/adversarial-review.md` 逐条审问「实现改成错误值/返回 0/旧数据/错误枚举/异步延迟时，这条断言能否发现？」；所有 P0 用例须通过该检查，不通过的补断言后再进入确认门禁。
-- **用户确认门禁（强制）**：生成/更新 `test-cases.md` 后必须用 `AskUserQuestion` 确认：① AC/TC 范围与优先级；② 关键预期与出处（文档不清/实现不一致/待确认项、独立预期核对结论）；③ 造数计划与数据状态矩阵（对象/接口/入参/可逆性/恢复/遗留）；④ 写操作授权范围（仅该范围/环境/会话有效）。用户说「直接跑」也不豁免，可一次多问。确认结果写入 `test-cases.md`「用户确认记录」与 `test-report.md`；执行中新增写操作/造数或需改预期须再次确认。
+- **用户确认门禁（强制）**：生成/更新 `test-cases.md` 后必须用 `AskUserQuestion` 确认：① AC/TC 范围与优先级；② 关键预期与出处（TAPD/原型 vs design/实现的冲突项、独立预期核对结论、待确认项）；③ 造数计划与数据状态矩阵（对象/接口/入参/可逆性/恢复/遗留）；④ 写操作授权范围（仅该范围/环境/会话有效）。用户说「直接跑」也不豁免，可一次多问。确认结果写入 `test-cases.md`「用户确认记录」与 `test-report.md`；执行中新增写操作/造数或需改预期须再次确认。
 - **完整性门禁**：执行前与提交前运行（旧版缺节自动 WARN 兼容，`--fix`/`--scaffold` 可补骨架，`--strict` 严格）：
   ```bash
-  node scripts/check-testcases.mjs --file <需求目录>/test-cases.md --mode ui|api
+  node scripts/check-testcases.mjs --file <需求目录>/test-cases.md --mode ui|api --bug-patterns <团队模式库路径>
   ```
-  有任何 ERROR 不得执行/提交。
+  有任何 ERROR 不得执行/提交（含 TAPD/原型采集记录、权威来源列、改动分支×用例矩阵、历史 bug 模式库全部 BP 行、Oracle 反例检查、独立评审记录、负面/数据一致性等新增强制项）。
 - **资格/状态前提类用例派生（强制，不限于退款/扣款）**：凡 AC/TC 涉及「可/不可操作、可勾选/可提交/可编辑/可删除/可审核/可流转、资格/权限/状态前提」（如勾选、提交、审核、撤回、核销、上架、导出、删除等），必须按 `design.md` 的《操作资格判定表》派生：① 每个状态维度至少 1 个允许态正例 + 每个拒绝类别至少 1 个拒绝态反例（取消/未付款/待支付/已关闭/过期/删除/冻结/撤销/无权限/关联对象不存在/查询失败/重复提交等）；② 正样本 `D-xxx` 必须注明满足判定表全部维度（不能只看某个字段返回 true）；③ 先核对 design.md 是否存在判定表与完整状态枚举，缺失/只抄 PRD 字段/未确认状态时**先用 AskUserQuestion 确认并回写 design**，禁止按实现现状或默认假设写预期；④ 不能只验证前端透传字段与后端一致，需对业务资格判定本身做正反断言。用例文件「覆盖自检」补齐「操作资格/状态前提」维度并写明正反例 TC。
 
 ## Step 4：执行测试
@@ -117,6 +130,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 - 每条用例记录 `通过` / `失败` / `阻塞（原因）` / `未执行`；**无证据不得标通过**；失败保留复现与证据并按级别登记缺陷 `T-001`…。
 - 环境/登录阻塞立即询问用户；中途中断先保存已执行结果与剩余阻塞原因，再汇报。
 - **阻塞/未执行处理（强制）**：P0 用例/数据状态矩阵条目标「阻塞/未执行」时不得继续宣称本轮通过或进入提交；须按 `AskUserQuestion` 申请授权造数/换账号/换直播间/请用户确认跳过；用户确认跳过的范围写入「未覆盖/待确认项」并在报告结论中明确列出。禁止把可准备的阻塞项留到下一轮。
+- **独立证据复核（强制，报告前）**：调用 `Agent` 启动第二个**独立上下文**子 Agent（不复用用例评审子 Agent），只提供 `test-cases.md`、`test-report.md`、TAPD/原型来源摘要与 `test/` 证据文件（不给原 AI 推理过程），逐条核对 P0 验收点：证据是否存在且匹配断言值、是否覆盖反例/边界/一致性、阻塞与未验证是否单列、结论与证据是否一致；输出逐项一致/不一致/证据不足及是否允许提交。结果写入 `test-cases.md`/`test-report.md`「独立评审记录（证据复核）」；不一致项须修复或降级为未通过；子 Agent 不可用时按降级规则记录原因并经用户确认，标注「单 Agent 自检（非独立评审）」。
 - 提交报告前按 `references/guide/evidence-review.md` 做证据核验，并运行：
   ```bash
   node scripts/check-evidence.mjs --report <需求目录>/test-report.md --expect-run-id <runId>[,<runId>...] --forbid-blocked
@@ -125,7 +139,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 
 ## Step 5：生成/更新 test-report.md 并推送
 
-- 按 `references/templates/test-report-template.md` 写 `<需求目录>/test-report.md`（测试概览/用例结果与验收点覆盖/缺陷清单/回归记录/测试数据与恢复/用户补充）；首次同时把 `test-cases.md`、`test-report.md` 加入 README 文档索引（保留用户已有内容）。
+- 按 `references/templates/test-report-template.md` 写 `<需求目录>/test-report.md`（测试概览/**TAPD 与原型来源采集摘要**/用例结果与验收点覆盖/缺陷清单/回归记录/**Oracle 反例与独立评审结论**/测试数据与恢复/用户补充）；首次同时把 `test-cases.md`、`test-report.md` 加入 README 文档索引（保留用户已有内容）。
 - **预期与数据缺口落报告**：测试概览需注明独立预期核对结论、数据状态矩阵覆盖情况、阻塞/未执行原因；未覆盖/阻塞项须在「未覆盖/待确认项」逐条列出，不能只在对话中说明。
 - 回归：用例证据列更新为最新 `test/<runId>/...`（历史证据保留）；本轮回归记录**倒序插入最前**；测试概览更新为最新轮次/日期/统计/结论；完整保留「用户补充」与既有排版。
 - **自动回填（减少手改 Edit）**：`node scripts/report-backfill.mjs --summary <test/<runId>/ui-summary.json 或 api-summary.json> --report <test-report.md> --test-cases <test-cases.md> [--state <state.md>] [--update-result] [--round <N>] [--evidence-prefix test/<runId>] [--dry-run]`：自动更新概览统计（按回填后的报告结果表统计）、结果表证据/结果列并追加缺失用例行、倒序插入/替换本轮回归记录（已有更详细同轮记录会保留，`--force-round-record` 强制覆盖）、更新 `state.md`（最后更新/阶段轮次/未关闭项测试结果；存在或 `--state` 指定）。批量写缺陷/任务同样用它：`--defects <defects.json>` 批量新增/更新缺陷块并按缺陷清单自动重算「缺陷级别」汇总表；`--task-spec <task.json> --tasks <tasks.md>` 幂等回写任务索引行与任务子文件 `- [ ] <id> 【测试修复|T-xxx】...`（保留已勾选状态）。JSON 结构见 `references/README.md` 脚本说明；只改缺陷/任务时用 `--skip-round-record` 避免动回归记录。先 `--dry-run` 预览再执行，提交前复跑 `check-testcases.mjs` 与 `check-evidence.mjs`；用户补充/排版保持完整。
@@ -145,6 +159,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 - 分级：🔴 阻断（功能错误/需求未实现/数据不一致/核心流程不可用）/ 🟡 严重（边界、权限、幂等、性能、异常提示）/ 🟢 建议（文案/交互/优化）/ ⚠️ 环境或预期待确认（非代码缺陷）。
 - 采纳后回写：设计级改动先按 reqsop-design 更新 design.md 对应小节（注明来源 T-xx）；其余在对应 tasks 组子文件插入修复任务（沿用点号扩展序号，格式 `- [ ] 2.1.1.1 【测试修复|T-001】<描述>`），可用 `report-backfill.mjs --task-spec <task.json> --tasks <tasks.md>` 一次回写；commit `docs: <需求名>-测试修复设计回写（T-001…）`。然后提示用 `rpx:apply` 执行修复。
 - 每个采纳缺陷关联/新增永久回归 `TC-xxx` 并保持红→绿证据：修复前至少有一次 FAIL 记录（断言/响应/截图），修复后 `--only <ids>` 回归 PASS；禁止放宽/删除断言或未复现就标已修复。修复尝试 >3 轮仍失败停止并交用户决策；flake 用例注明并按 `references/templates/flaky-ledger.template.json` 登记。
+- **bug 模式库沉淀**：新缺陷定案后，若属于可复用的通用模式（团队库现有 BP 未覆盖），追加到**团队模式库**（`<docRepo.localPath>/qa/bug-patterns.md` 或 config `selftest.bugPatternsPath`）的「历史缺陷模式补充」表：`BP-16` 起、编号不重排、不改既有编号，写清模式、典型症状/必查问题、最小断言要求与来源（需求名/D-xxx/日期）；单独 `git add qa/bug-patterns.md && git commit -m "docs: 更新 QA bug 模式库（BP-xx）" && git push origin <baseBranch>`（失败先 pull --rebase）。文档仓库不可用时先把待沉淀模式记到需求目录 `memory/` 并在报告注明待同步；不要只写入 skill 内置种子文件（更新 skill 会被覆盖）。
 
 ## Step 7：回归模式（续测）
 
@@ -171,6 +186,11 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 5. 数据不残留：测试结束清理/恢复并做清理后校验，不可恢复的列入报告遗留。
 6. 完整性门禁与用户确认门禁不可绕过；`check-testcases --mode api|ui` 与 `check-evidence --forbid-blocked` 有 ERROR 不提交；存在 `bug.md` 时 `check-bug-coverage` 有缺口不提交。
 7. 范围克制：🟢 建议只针对本次变更/需求范围；不借测试扩散重构。
+8. TAPD/原型优先：强制采集 TAPD（story/子需求/字段/附件/原型渲染截图）并入 `test-cases.md`「需求权威来源采集记录」；AC/预期以 TAPD/原型为第一来源，design 仅补执行细节，冲突/缺失须 `AskUserQuestion` 确认并回写。
+9. Oracle 反例与独立评审：每条 P0 用例必须有能判错误实现失败的反例；执行前独立子 Agent 评审用例、报告前独立子 Agent 复核证据，结果写入「独立评审记录」，缺失/未通过不得判通过。
+10. 负面与数据一致性：每个 AC 至少 1 条负面/异常/边界用例；涉及列表/详情/统计/导出/落库/写操作必须有一致性/最终态断言；`check-testcases.mjs` 新增强制字段/章节，ERROR 不得执行或提交。
+11. 改动分支×用例矩阵：每个改动接口/分支条件/枚举值/字段/SQL/公共逻辑调用方/前端交互都要在矩阵登记并映射 TC，条件两侧与受影响调用方必须覆盖；`check-testcases` 校验改动接口都在矩阵中。
+12. 历史 bug 模式库：运行时读团队库（默认 `<docRepo.localPath>/qa/bug-patterns.md` 或 config `selftest.bugPatternsPath`；缺失时用 skill 种子初始化），`bug-patterns.md` 种子仅含 BP-01~BP-15；团队库全部 BP 项须逐项填表（适用关联 TC、不适用写原因）；新确认的可复用缺陷模式追加到团队库 `BP-16` 起（编号不重排、不改既有编号）。
 
 ## `state.md` 交接卡（收尾必须覆盖更新，≤80 行）
 

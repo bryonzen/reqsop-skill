@@ -40,7 +40,7 @@ node scripts/preflight-dev.mjs --mode dev
 - 关键交互建议一次 `browser_evaluate` 批量读多个 DOM 值（文本/属性/按钮 disabled），减少逐项 snapshot/截图轮次；验证性 Toast 用 `.van-toast` DOM 文本断言并写入证据 JSON。
 - 关键状态截图保存到工作区 `.playwright-mcp/`，再统一复制到 `<需求目录>/test/<runId>/`；报告中用相对路径引用。
 - **强断言补充（强制）**：导出用例必须下载并解析导出文件校验内容（`ctx.downloadAndParse` / Playwright download），不能只断言「数据导出中」提示；分页用例必须翻页并核对前后数据变化（`ctx.nextPage` / 点击分页后断言行内容/总数变化），不能只断言分页器存在；标签/按钮/动作用例必须核对按钮/链接存在可点、disabled、弹窗关闭、标签颜色/类名（`ctx.verifyStyle` / computed style），不能只看 DOM 文本；异步/提交类写用例必须使用最终态轮询（`ctx.pollUntil` 或循环查询接口/DB）断言业务终态与落库，不只断言 toast。
-- **互审**：按 `references/guide/adversarial-review.md` 检查每条 P0 UI 用例：错误字段绑定、空/零值、错误枚举、弹窗/分页/样式/按钮动作/异步最终态是否会被漏掉；命中缺陷类型必须补充用例或断言。
+- **互审与输入来源**：UI 预期/页面字段/文案/交互必须来自 TAPD/原型（含原型渲染截图）并用真实页面抓包/权威规则交叉核对，design/apidoc 仅补执行细节；按 `references/guide/diff-branch-matrix.md` 登记前端条件渲染/事件/权限/路由/字段绑定/样式类改动并映射 TC，按 `references/guide/bug-patterns.md` 逐项完成 BP-01~BP-15 适用性检查；按 `references/guide/adversarial-review.md` 对每条 P0 UI 用例做 Oracle 反例检查、配合独立子 Agent 用例评审，检查错误字段绑定、空/零值、错误枚举、弹窗/分页/样式/按钮动作/异步最终态是否会被漏掉；命中缺陷类型必须补充用例或断言。
 
 ## 四、UI 证据规划与校验命令
 

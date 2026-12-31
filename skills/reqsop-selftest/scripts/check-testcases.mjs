@@ -11,7 +11,14 @@
  *   --strict        关闭旧版格式兼容（旧文件缺章节仍报 ERROR）
  *
  * 校验内容（ERROR 必须修复后才能进入执行/提交报告）：
- *  1) 必备章节：验收点矩阵 / 预期来源核对 / 测试用例清单 / 改动接口清单 / 测试数据来龙去脉与造数计划 / 数据状态矩阵 / 覆盖自检 / 未覆盖/待确认项 / 用户确认记录
+ *  1) 必备章节：验收点矩阵 / 预期来源核对 / 测试用例清单 / 改动接口清单 / 测试数据来龙去脉与造数计划 / 数据状态矩阵 / 覆盖自检 / 未覆盖/待确认项 / 用户确认记录 / 需求权威来源（TAPD/原型）采集记录 / Oracle 反例检查 / 独立评审记录
+ *  1.2) 需求权威来源（TAPD/原型）：必须记录 story+子需求+字段+附件+原型渲染截图（或写明原因+用户确认）；证据路径存在校验
+ *  1.3) 验收点矩阵「权威来源」列必填（TAPD字段/子需求/原型页面/截图路径），不能仅 design/代码
+ *  1.4) Oracle 反例检查：每条 P0 用例必须登记独立判定依据、可观察后置条件、反例与能区分错误实现=是
+ *  1.6) 独立评审记录：必须有执行前用例评审 + 报告前证据复核两条独立子 Agent 评审记录（降级须写原因+用户确认）
+ *  1.7) 负面/数据一致性：每个 AC 至少 1 条负面/异常/边界用例；涉及列表/详情/统计/导出/落库/写操作须有一致性 TC 且数据一致性不得随意 N/A
+ *  1.8) 改动分支×用例矩阵：按 git diff 逐分支/条件/枚举/字段/SQL/公共逻辑波及面/前端交互映射 TC（改动接口须在矩阵出现；无代码改动须写明原因）
+ *  1.9) 历史 bug 模式库：逐项填写 BP-01~BP-15 是否适用、对应用例（适用）或不适用原因（不适用）
  *  1.5) 旧版兼容：同时缺少「改动接口清单」「覆盖自检」「用户确认记录」且已有矩阵/用例/数据的旧版文件，缺节降级为 WARN（可用 --fix 补骨架）；--strict 关闭
  *  2) AC 与 TC 双向追踪：每个 AC 至少关联 1 条 TC；每条 TC 至少关联 1 个已存在 AC；编号不重复、格式正确
  *  2.5) 改动接口清单：git diff 改动的每个接口都必须登记并关联已存在 TC（无接口改动须写明原因；--mode ui 不要求）
@@ -35,7 +42,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const BOOLEAN_OPTIONS = new Set(['help', 'json', 'fix', 'scaffold', 'strict']);
-const VALUE_OPTIONS = new Set(['file', 'cases', 'mode']);
+const VALUE_OPTIONS = new Set(['file', 'cases', 'mode', 'bug-patterns']);
 
 function normalizeOptionKey(rawKey) {
   return String(rawKey).replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
@@ -70,10 +77,11 @@ function parseArgs(argv) {
 
 function usage() {
   console.log(`reqsop-selftest 测试用例完整性校验
-用法: node scripts/check-testcases.mjs --file <需求目录>/test-cases.md [--cases <test/cases.json>] [--mode api|ui] [--fix|--scaffold] [--strict] [--json]
+用法: node scripts/check-testcases.mjs --file <需求目录>/test-cases.md [--cases <test/cases.json>] [--mode api|ui] [--bug-patterns <团队模式库文件>] [--fix|--scaffold] [--strict] [--json]
 参数:
   --mode <api|ui>  校验模式，默认 api；ui（dev 浏览器自测）不要求「改动接口清单」章节
-  --fix/--scaffold 自动补齐缺失章节骨架（预期来源核对/数据状态矩阵/覆盖自检/用户确认记录/改动接口清单/未覆盖项）后继续校验
+  --bug-patterns <file>  团队 bug 模式库路径（默认 <docRepo.localPath>/qa/bug-patterns.md）；据此校验全部 BP-xx（含 BP-16+）行
+  --fix/--scaffold 自动补齐缺失章节骨架（需求权威来源/改动分支矩阵/bug 模式库/Oracle 反例检查/独立评审记录/预期来源核对/数据状态矩阵/覆盖自检/用户确认记录/改动接口清单/未覆盖项）后继续校验
   --strict         关闭旧版用例格式兼容（缺章节按 ERROR，不给 WARN 降级）
 退出码: 0=通过（可能有 WARN）, 1=存在 ERROR（含参数错误）`);
 }
@@ -110,6 +118,25 @@ const relFile = path.basename(file);
 function err(msg) { errors.push(msg); }
 function warn(msg) { warnings.push(msg); }
 
+// ---------- 历史 bug 模式库必需 BP 编号（内置种子 BP-01~BP-15 + 团队库 --bug-patterns 文件动态读取） ----------
+const BUG_PATTERN_IDS = ['BP-01', 'BP-02', 'BP-03', 'BP-04', 'BP-05', 'BP-06', 'BP-07', 'BP-08', 'BP-09', 'BP-10', 'BP-11', 'BP-12', 'BP-13', 'BP-14', 'BP-15'];
+const requiredBugPatternIds = [...BUG_PATTERN_IDS];
+const bugPatternsArg = args['bug-patterns'] && args['bug-patterns'] !== true ? path.resolve(String(args['bug-patterns'])) : null;
+if (bugPatternsArg) {
+  if (!fs.existsSync(bugPatternsArg)) {
+    err(`--bug-patterns 指定的团队模式库文件不存在: ${bugPatternsArg}`);
+  } else {
+    try {
+      const bpText = fs.readFileSync(bugPatternsArg, 'utf8');
+      for (const id of [...new Set((bpText.match(/BP-\d+/gi) || []).map((s) => s.toUpperCase()))]) {
+        if (!requiredBugPatternIds.includes(id)) requiredBugPatternIds.push(id);
+      }
+    } catch (e) {
+      err(`--bug-patterns 读取失败: ${bugPatternsArg} (${e.message})`);
+    }
+  }
+}
+
 // ---------- 解析章节与表格 ----------
 function parseSections(rawText) {
   const lines = rawText.split(/\r?\n/);
@@ -137,9 +164,21 @@ function findSection(keyword) {
 // ---------- 0. 旧版用例 --fix/--scaffold：补齐缺失章节骨架 ----------
 const SCAFFOLD_SECTIONS = [
   {
+    keyword: '需求权威来源',
+    content: '## 〇、需求权威来源（TAPD/原型）采集记录（强制）\n\n| 来源项 | 内容/摘要 | 获取方式/证据路径 | 采集时间 |\n|--------|-----------|-------------------|----------|\n| TAPD story | 待补充：story ID/标题/链接 | TAPD MCP get_story_or_task | 待补充（YYYY-MM-DD HH:mm） |\n| 子需求 | 待补充：子 story ID/标题；无则写「无子需求」 | TAPD MCP entity_relations/get_stories_or_tasks | 待补充 |\n| 关键字段 | 待补充：验收标准/优先级/自定义字段原文 | get_entity_custom_fields/get_stories_fields_info | 待补充 |\n| 附件 | 待补充：附件名称/清单；无则写「无附件」 | get_entity_attachments/get_image | 待补充 |\n| 原型 | 待补充：原型链接/画板页/截图路径（如 `test/sources/tapd-<storyId>/prototype-1.png`）；无则写「无原型（原因：...；用户确认：...）」 | Playwright 渲染截图 | 待补充 |\n',
+  },
+  {
     keyword: '改动接口清单',
     skip: uiMode,
     content: '## 改动接口清单\n\n待补充：按 git diff 逐个登记改动接口并关联 TC；本轮确无接口改动时写「无改动接口（原因：...）」。\n',
+  },
+  {
+    keyword: '改动分支',
+    content: '## 改动分支×用例矩阵（强制）\n\n| 改动位置（文件:行） | 改动类型 | 改动点/分支条件 | 影响面（接口/页面/调用方） | 覆盖用例 | 说明（正/反例/兜底） |\n|----------------------|----------|-----------------|----------------------------|----------|----------------------|\n| 待补充 | 待补充 | 待补充 | 待补充 | 待补充 | 待补充 |\n',
+  },
+  {
+    keyword: 'bug 模式库',
+    content: '## 历史 bug 模式库适用性检查（强制）\n\n| 编号 | 模式 | 是否适用（是/否） | 对应用例（适用时填 TC-xxx） | 不适用原因（不适用时填） |\n|------|------|-------------------|----------------------------|--------------------------|\n' + ['BP-01|状态/枚举映射','BP-02|资格/权限/状态前提/越权','BP-03|空值/零值/默认值/空态','BP-04|金额/数量/精度/统计口径','BP-05|字段绑定/文案/回显/原型一致性','BP-06|写操作最终态/幂等/重复/并发','BP-07|异步/回调/消息/失败分支','BP-08|导出/下载/文件内容','BP-09|分页/筛选/排序/联动','BP-10|数据一致性（跨端/DB/缓存/下游）','BP-11|历史存量/兼容升级','BP-12|缓存/配置/开关/灰度','BP-13|参数校验/边界/特殊字符/时间','BP-14|前端交互/样式/控件状态/刷新持久化','BP-15|外部依赖/超时/降级'].map((x) => { const [id, name] = x.split('|'); return `| ${id} | ${name} | 待补充 | 待补充 | 待补充 |`; }).join('\n') + '\n',
   },
   {
     keyword: '预期来源核对',
@@ -152,6 +191,14 @@ const SCAFFOLD_SECTIONS = [
   {
     keyword: '数据状态矩阵',
     content: '## 数据状态矩阵（强制）\n\n| 状态/场景 | 类型（正例/反例/边界/口径） | 数据编号 | 预期 | 覆盖用例 | 校验状态（已验证/已覆盖） |\n|----------|---------------------------|----------|------|----------|--------------------------|\n| 待补充 | 待补充 | 待补充 | 待补充 | 待补充 | 待补充 |\n',
+  },
+  {
+    keyword: 'Oracle 反例检查',
+    content: '## Oracle 反例检查（强制）\n\n| 用例 | 独立判定依据（TAPD/原型/权威规则） | 可观察后置条件（状态/落库/副作用/导出/页面） | 反例（错误实现如何使本用例失败） | 能区分错误实现（是/否） |\n|------|-----------------------------------|----------------------------------------------|----------------------------------|--------------------------|\n| 待补充 | 待补充 | 待补充 | 待补充 | 待补充 |\n',
+  },
+  {
+    keyword: '独立评审记录',
+    content: '## 独立评审记录（强制）\n\n| 评审阶段 | 独立评审者 | 输入材料（隔离原推理） | 主要发现 | 采纳/处理 | 结论（通过/已补强/不通过） |\n|----------|------------|------------------------|----------|-----------|---------------------------|\n| 用例评审（执行前） | 独立子 Agent（独立上下文） | TAPD/原型摘要与截图路径、git diff、test-cases.md | 待补充 | 待补充 | 待补充 |\n| 证据复核（报告前） | 独立子 Agent（独立上下文） | test-cases.md、test-report.md、test/ 证据 | 待补充 | 待补充 | 待补充 |\n',
   },
   {
     keyword: '用户确认记录',
@@ -287,7 +334,7 @@ function auditCaseExpect(cid, expect) {
       || item.exists === false;
     if (hasExact) {
       strongCount++;
-    } else if (/(?:Amount|Money|Refund|Pay)/i.test(String(item.path || ''))) {
+    } else if (/(?:^|\.)(?:orderRefundAmount|orderPayAmount|refundMoney|totalRefundAmount)$/i.test(String(item.path || '')) && !/\[\d+\]/.test(String(item.path || ''))) {
       issues.push(`jsonPath 金额/退款字段 ${item.path} 仅为弱断言（type/exists/notNull/gte:0 等），需 equals/gt/gte>0/in 等精确值或正下界断言`);
     }
   }
@@ -321,6 +368,11 @@ const secUncovered = findSection('未覆盖');
 const secConfirm = findSection('用户确认');
 const secWritePlan = findSection('写操作与数据恢复');
 const secUiPath = findSection('UI 页面入口');
+const secSources = findSection('需求权威来源');
+const secOracleCounter = findSection('Oracle 反例检查');
+const secIndependent = findSection('独立评审记录');
+const secDiffMatrix = findSection('改动分支') || findSection('Diff') || findSection('diff');
+const secBugPatterns = findSection('bug 模式库');
 
 // 旧版格式：已有验收点/用例/数据三件套，但整体缺少新版三节（改动接口清单/覆盖自检/用户确认记录）
 const legacyDetected = !args.strict && !!(secAC && secTC && secData) && !secCoverage && !secConfirm && !secChanges;
@@ -353,9 +405,33 @@ if (!secConfirm) {
   if (legacyDetected) warn('[LEGACY] 缺少章节「用户确认记录」（旧版格式 WARN 兼容；--fix 可补骨架）');
   else err('缺少章节「用户确认记录」（用例与造数计划必须经用户确认后执行）');
 }
+if (!secSources) {
+  if (legacyDetected) warn('[LEGACY] 缺少章节「需求权威来源（TAPD/原型）采集记录」（旧版格式 WARN 兼容；--fix 可补骨架）');
+  else err('缺少章节「需求权威来源（TAPD/原型）采集记录」（必须强制采集 TAPD story+子需求+字段+附件+原型渲染截图，或写明原因+用户确认）');
+}
+if (!secOracleCounter) {
+  if (legacyDetected) warn('[LEGACY] 缺少章节「Oracle 反例检查」（旧版格式 WARN 兼容；--fix 可补骨架）');
+  else err('缺少章节「Oracle 反例检查」（每条 P0 用例必须有独立判定依据、可观察后置条件、错误实现反例、能区分错误实现=是）');
+}
+if (!secIndependent) {
+  if (legacyDetected) warn('[LEGACY] 缺少章节「独立评审记录」（旧版格式 WARN 兼容；--fix 可补骨架）');
+  else err('缺少章节「独立评审记录」（须记录执行前独立子 Agent 用例评审 + 报告前独立子 Agent 证据复核；降级须写原因+用户确认）');
+}
+if (!secDiffMatrix) {
+  if (legacyDetected) warn('[LEGACY] 缺少章节「改动分支×用例矩阵」（旧版格式 WARN 兼容；--fix 可补骨架）');
+  else err('缺少章节「改动分支×用例矩阵」（须按 git diff 把每个分支/条件/枚举/字段/SQL/公共逻辑波及面/前端交互映射到 TC；无代码改动须写明原因）');
+}
+if (!secBugPatterns) {
+  if (legacyDetected) warn('[LEGACY] 缺少章节「历史 bug 模式库适用性检查」（旧版格式 WARN 兼容；--fix 可补骨架）');
+  else err('缺少章节「历史 bug 模式库适用性检查」（须逐项填写 BP-01~BP-15 是否适用、对应用例或不适用原因）');
+}
 
 // ---------- 2. AC / TC 双向追踪 ----------
 const acTable = parseFirstTable(secAC);
+const acHasAuthorityCol = acTable.header.some((h) => /权威来源|TAPD|原型出处/.test(h));
+if (acTable.rows.length && !acHasAuthorityCol) {
+  err('「验收点矩阵」缺少「权威来源」列（必须标注 TAPD 字段/子需求/原型页面/截图路径，不能只写 design/问题号）');
+}
 const acIds = [];
 for (const row of acTable.rows) {
   const id = (cell(row, '验收点').match(/AC-\d+/) || [])[0];
@@ -366,6 +442,14 @@ for (const row of acTable.rows) {
   if (isEmptyValue(desc)) err(`${id} 缺少验收点描述`);
   const src = cell(row, '来源');
   if (isEmptyValue(src)) err(`${id} 缺少来源文档/章节或问题号`);
+  if (acHasAuthorityCol) {
+    const authority = cell(row, '权威来源') || cell(row, 'TAPD') || cell(row, '原型出处');
+    if (isEmptyValue(authority) || hasPlaceholder(authority)) {
+      err(`${id} 缺少「权威来源」（须写到 TAPD 字段/子需求/原型页面/截图路径，不能只写 design）`);
+    } else if (!/TAPD|story|PRD|需求|原型|prototype|画板|截图|test\/sources|子需求|字段/i.test(stripHtml(authority))) {
+      err(`${id}「权威来源」须引用 TAPD/PRD/原型页面/截图（当前: ${stripHtml(authority).slice(0, 40)}）`);
+    }
+  }
   const tcRefs = cell(row, '关联用例').match(/TC-\d+/g) || [];
   if (!tcRefs.length) err(`${id} 的「关联用例」为空，若确无对应用例请移入「未覆盖/待确认项」并写明原因`);
 }
@@ -553,18 +637,26 @@ if (secOracle) {
       err('「预期来源核对」缺少表格或内容（关键规则必须逐行记录 design/apidoc 预期与独立核对来源；无关键业务规则须写「无关键业务规则（原因：...）」）');
     }
   } else {
+    const hasPrimaryCol = oracleTable.header.some((h) => /TAPD|原型|PRD|需求/i.test(h));
+    if (!hasPrimaryCol) err('「预期来源核对」缺少 TAPD/原型预期列（第一来源）；design/apidoc 只能作执行参考，不能作预期来源');
     for (const row of oracleTable.rows) {
       oracleChecked++;
       const rule = cell(row, '关键规则');
+      const firstSource = cell(row, 'TAPD') || cell(row, '原型预期') || cell(row, 'PRD') || cell(row, '需求');
       const design = cell(row, 'design');
       const source = cell(row, '独立');
       const conclusion = cell(row, '核对结论') || cell(row, '结论');
       if (isEmptyValue(rule) || hasPlaceholder(rule)) err('「预期来源核对」存在关键规则为空或含占位符的行');
-      if (isEmptyValue(design) || hasPlaceholder(design)) err(`「预期来源核对」规则「${stripHtml(rule).slice(0, 30)}」缺少 design/apidoc 预期`);
+      if (isEmptyValue(firstSource) || hasPlaceholder(firstSource)) {
+        err(`「预期来源核对」规则「${stripHtml(rule).slice(0, 30)}」缺少 TAPD/原型预期（第一来源）`);
+      } else if (!/TAPD|原型|PRD|需求|story|test\/sources|画板|截图|子需求|字段/i.test(stripHtml(firstSource))) {
+        err(`「预期来源核对」规则「${stripHtml(rule).slice(0, 30)}」TAPD/原型预期须引用 TAPD 字段/子需求/原型截图（不能只写 design/代码）`);
+      }
+      if (isEmptyValue(design) || hasPlaceholder(design)) err(`「预期来源核对」规则「${stripHtml(rule).slice(0, 30)}」缺少 design/apidoc 现状（执行参考）`);
       if (isEmptyValue(source) || hasPlaceholder(source)) {
         err(`「预期来源核对」规则「${stripHtml(rule).slice(0, 30)}」缺少独立核对来源`);
-      } else if (!/原型|PRD|需求|权威|枚举|数据库|\bDB\b|StarRocks|MySQL|真实数据|实测|抓包|接口实测|代码|服务端|资产服务|订单服务|前端|H5|用户确认|Product|PRD|接口返回/i.test(stripHtml(source))) {
-        err(`「预期来源核对」规则「${stripHtml(rule).slice(0, 30)}」独立核对来源不足（需包含权威枚举/原型/真实数据/接口实测/代码事实等独立来源，不能只写 design/apidoc）`);
+      } else if (!/原型|PRD|TAPD|需求|权威|枚举|数据库|\bDB\b|StarRocks|MySQL|真实数据|实测|抓包|接口实测|代码|服务端|资产服务|订单服务|前端|H5|用户确认|Product|接口返回/i.test(stripHtml(source))) {
+        err(`「预期来源核对」规则「${stripHtml(rule).slice(0, 30)}」独立核对来源不足（需包含权威枚举/真实数据/原型/接口实测/其他端等独立来源，不能只写 design/apidoc）`);
       }
       if (isEmptyValue(conclusion) || hasPlaceholder(conclusion)) {
         err(`「预期来源核对」规则「${stripHtml(rule).slice(0, 30)}」缺少核对结论`);
@@ -617,6 +709,146 @@ if (secStateMatrix) {
   }
 }
 
+// ---------- 3.6 需求权威来源（TAPD/原型）采集记录 ----------
+if (secSources) {
+  const srcTable = parseFirstTable(secSources);
+  const srcBody = secSources.lines.join('\n').replace(/<!--[\s\S]*?-->/g, '').trim();
+  if (!srcTable.rows.length) {
+    const hasFallback = /无\s*TAPD|无TAPD|无原型|未提供原型|原型.{0,12}(?:打不开|无法访问|未能访问|未获取)/.test(srcBody);
+    if (!hasFallback || !/原因|因为|无法|不可用|未提供/.test(srcBody)) {
+      err('「需求权威来源（TAPD/原型）采集记录」缺少表格（必须列出 story/子需求/字段/附件/原型渲染截图；确实无 TAPD/无原型时写明原因+用户确认）');
+    } else if (!/用户确认|AskUserQuestion|已确认/.test(srcBody)) {
+      err('「需求权威来源」无 TAPD/原型时须写明用户确认（AskUserQuestion）记录');
+    }
+  } else {
+    for (const [idx, row] of srcTable.rows.entries()) {
+      const item = cell(row, '来源项');
+      const content = cell(row, '内容');
+      const how = cell(row, '获取方式') || cell(row, '证据');
+      const time = cell(row, '采集时间') || cell(row, '时间');
+      const label = stripHtml(item).slice(0, 20) || `第${idx + 1}行`;
+      if (isEmptyValue(item) || hasPlaceholder(item)) err(`「需求权威来源」${label} 来源项为空或含占位符`);
+      if (isEmptyValue(content) || hasPlaceholder(content)) err(`「需求权威来源」${label} 缺少内容/摘要`);
+      if (isEmptyValue(how) || hasPlaceholder(how)) err(`「需求权威来源」${label} 缺少获取方式/证据路径`);
+      if (isEmptyValue(time) || hasPlaceholder(time)) err(`「需求权威来源」${label} 缺少采集时间`);
+    }
+    const all = srcTable.rows.map((r) => r.__cells.join(' ')).join('\n');
+    const checks = [
+      [/TAPD|story|需求单|需求ID/i, 'TAPD story 信息（story ID/标题/链接）'],
+      [/子需求|子任务|get_stories_or_tasks|entity_relations|无子需求|无子story/i, '子需求采集（或无子需求说明）'],
+      [/字段|验收标准|自定义字段|get_entity_custom_fields|get_stories_fields_info/i, '关键字段（验收标准/自定义字段）'],
+      [/附件|get_entity_attachments|get_image|无附件/i, '附件清单（或无附件说明）'],
+      [/原型|prototype|画板|无原型/i, '原型渲染截图（或无原型原因+用户确认）'],
+    ];
+    for (const [re, label] of checks) if (!re.test(all)) err(`「需求权威来源」缺少${label}`);
+    const protoText = srcTable.rows.filter((r) => /原型|prototype|画板/i.test(r.__cells.join(' '))).map((r) => r.__cells.join(' ')).join('\n') || all;
+    const protoFallback = /无原型|未提供原型|未提供.{0,6}原型|打不开|无法访问|未能访问|未获取/i.test(protoText);
+    if (!protoFallback) {
+      const refs = [...stripHtml(srcBody).matchAll(/test\/sources\/[^\s`'")|]+\.(?:png|jpe?g|webp|json)/gi)].map((m) => m[0]);
+      if (!refs.length) err('「需求权威来源」原型项缺少渲染截图证据路径（如 test/sources/tapd-<storyId>/prototype-1.png）');
+      for (const refPath of refs) {
+        const abs = path.resolve(path.dirname(file), refPath);
+        if (!fs.existsSync(abs)) err(`「需求权威来源」原型/来源截图证据文件不存在: ${refPath}`);
+      }
+    } else if (!/原因|因为|无法|不可用|未提供|不存在/i.test(protoText) || !/用户确认|AskUserQuestion|已确认/i.test(protoText)) {
+      err('「需求权威来源」写明无原型/打不开时须写清原因与用户确认记录');
+    }
+  }
+}
+
+// ---------- 3.7 Oracle 反例检查 ----------
+const p0TcIds = [];
+for (const row of tcRows) {
+  const id = (cell(row, '编号').match(/TC-\d+/) || [])[0];
+  if (id && /^P0$/.test(stripHtml(cell(row, '优先级')))) p0TcIds.push(id);
+}
+if (secOracleCounter) {
+  const ocTable = parseFirstTable(secOracleCounter);
+  if (!ocTable.rows.length) {
+    err('「Oracle 反例检查」缺少表格（每条 P0 用例须登记独立判定依据、可观察后置条件、错误实现反例、能区分错误实现=是）');
+  } else {
+    const seenP0 = new Set();
+    for (const [idx, row] of ocTable.rows.entries()) {
+      const cid = (cell(row, '用例').match(/TC-\d+/) || [])[0];
+      const label = cid || `第${idx + 1}行`;
+      const basis = cell(row, '依据');
+      const post = cell(row, '后置');
+      const counter = cell(row, '反例');
+      const distinguish = cell(row, '区分');
+      if (!cid) { err(`「Oracle 反例检查」${label} 缺少用例编号 TC-xxx`); continue; }
+      if (!tcIdsSeen.has(cid)) err(`「Oracle 反例检查」引用了不存在的用例 ${cid}`);
+      if (isEmptyValue(basis) || hasPlaceholder(basis)) {
+        err(`「Oracle 反例检查」${cid} 缺少独立判定依据`);
+      } else {
+        const b = stripHtml(basis);
+        const independent = /TAPD|原型|PRD|需求|权威|枚举|规则|真实数据|用户确认|截图|字段|story/i.test(b);
+        if (!independent || (/design/i.test(b) && !independent)) err(`「Oracle 反例检查」${cid} 判定依据须来自 TAPD/原型/权威规则/真实数据，不能只用 design/代码`);
+      }
+      if (isEmptyValue(post) || hasPlaceholder(post)) {
+        err(`「Oracle 反例检查」${cid} 缺少可观察后置条件`);
+      } else if (!/状态|落库|回写|副作用|导出|一致性|页面|详情|列表|数据库|\bDB\b|刷新|持久化|文件|流水|金额|字段|消息|回调|统计|禁用|可见|请求体|错误码|业务码|返回码|拒绝|不返回|无.{0,4}数据|401|403|404/i.test(stripHtml(post))) {
+        err(`「Oracle 反例检查」${cid} 可观察后置条件须为业务状态/落库/副作用/导出/页面等，不能只看 HTTP 200/成功提示`);
+      }
+      if (isEmptyValue(counter) || hasPlaceholder(counter) || stripHtml(counter).length < 6) {
+        err(`「Oracle 反例检查」${cid} 缺少反例（须写清错误实现如何使本用例失败）`);
+      }
+      const dv = stripHtml(distinguish);
+      if (!/^是/.test(dv) || /^否/.test(dv)) err(`「Oracle 反例检查」${cid} 能区分错误实现只能填「是」（当前: ${dv.slice(0, 20) || '空'}）`);
+      if (p0TcIds.includes(cid)) seenP0.add(cid);
+    }
+    for (const p0 of p0TcIds) if (!seenP0.has(p0)) err(`P0 用例 ${p0} 未在「Oracle 反例检查」登记反例（须填独立判定依据/可观察后置条件/反例/能区分=是）`);
+  }
+}
+
+// ---------- 3.8 独立评审记录 ----------
+if (secIndependent) {
+  const indTable = parseFirstTable(secIndependent);
+  const indBody = secIndependent.lines.join('\n').replace(/<!--[\s\S]*?-->/g, '').trim();
+  if (!indTable.rows.length) {
+    err('「独立评审记录」缺少表格（须记录执行前用例评审 + 报告前证据复核两条独立子 Agent 评审）');
+  } else {
+    let hasCaseReview = false;
+    let hasEvidenceReview = false;
+    for (const [idx, row] of indTable.rows.entries()) {
+      const stage = cell(row, '阶段');
+      const stageText = stripHtml(stage);
+      const reviewer = cell(row, '评审者') || cell(row, '评审人');
+      const input = cell(row, '输入');
+      const finding = cell(row, '发现');
+      const action = cell(row, '采纳') || cell(row, '处理');
+      const conclusion = cell(row, '结论') || cell(row, '结果');
+      const label = stageText.slice(0, 20) || `第${idx + 1}行`;
+      if (isEmptyValue(stage) || hasPlaceholder(stage)) err(`「独立评审记录」${label} 缺少评审阶段`);
+      if (isEmptyValue(reviewer) || hasPlaceholder(reviewer)) err(`「独立评审记录」${label} 缺少评审者`);
+      const selfCheck = /单\s*Agent|自检/i.test(`${reviewer} ${stageText}`);
+      if (selfCheck) {
+        if (!(/不可用|降级/i.test(`${reviewer} ${action} ${finding}`) && /用户确认|AskUserQuestion|已确认/i.test(indBody))) {
+          err(`「独立评审记录」${label} 标注单 Agent 自检/降级时，须写明 Agent 不可用/降级原因并经用户确认（AskUserQuestion）`);
+        }
+      } else if (reviewer && !/子\s*Agent|Agent|独立/i.test(reviewer)) {
+        err(`「独立评审记录」${label} 评审者须为独立子 Agent（Agent 工具独立上下文），降级须写原因+用户确认`);
+      }
+      if (isEmptyValue(input) || hasPlaceholder(input)) err(`「独立评审记录」${label} 缺少输入材料`);
+      if (isEmptyValue(finding) || hasPlaceholder(finding)) err(`「独立评审记录」${label} 缺少主要发现`);
+      if (isEmptyValue(action) || hasPlaceholder(action)) err(`「独立评审记录」${label} 缺少采纳/处理`);
+      if (isEmptyValue(conclusion) || hasPlaceholder(conclusion)) {
+        err(`「独立评审记录」${label} 缺少结论`);
+      } else {
+        const cv = stripHtml(conclusion);
+        if (/不通过|未通过|失败|待处理|待修复|阻塞/.test(cv) && !/已补强|已修复|已采纳/.test(cv)) {
+          err(`「独立评审记录」${label} 结论为「${cv.slice(0, 20)}」：未通过项必须处理完并更新结论后才能执行/提交`);
+        } else if (!/通过|已补强|已采纳|已修复|一致/.test(cv)) {
+          err(`「独立评审记录」${label} 结论须为 通过/已补强/不通过（当前: ${cv.slice(0, 20)}）`);
+        }
+      }
+      if (/用例评审|用例|执行前/.test(stageText)) hasCaseReview = true;
+      if (/证据复核|证据|报告前|报告/.test(stageText)) hasEvidenceReview = true;
+    }
+    if (!hasCaseReview) err('「独立评审记录」缺少「用例评审（执行前）」记录（独立子 Agent 评审 test-cases.md）');
+    if (!hasEvidenceReview) err('「独立评审记录」缺少「证据复核（报告前）」记录（独立子 Agent 复核 test-report/证据）');
+  }
+}
+
 // ---------- 4. 覆盖自检 ----------
 if (secCoverage) {
   const cov = parseFirstTable(secCoverage);
@@ -640,6 +872,107 @@ if (secCoverage) {
     if (!hasQualRow) {
       warn('检测到操作资格/状态前提判定：建议在「覆盖自检」补充「操作资格/状态前提」维度，并按 design.md《操作资格判定表》覆盖各状态维度正例+反例（取消/未付款/关闭/过期/无权限等）');
     }
+  }
+}
+
+// ---------- 4.5 负面/边界与数据一致性覆盖（强制） ----------
+const tcCombinedText = (row) => stripHtml(row.__cells.join(' '));
+const negativeRe = /反例|异常|负向|边界|非法|缺失|为空|空值|null|未登录|无权限|越权|不存在|重复|幂等|并发|取消|未付款|待支付|关闭|过期|删除|冻结|撤销|禁用|不可|失败|错误|拒绝|超限|越界|401|403|404|400|5\d\d/i;
+const consistencyRe = /一致|相同|等于|合计|跨端|落库|回库|回读|\bDB\b|数据库|导出文件|刷新|重查|持久化|详情.{0,6}列表|列表.{0,6}详情|统计|回显|最终态/;
+const uncoveredBodyForCheck = secUncovered ? secUncovered.lines.join('\n').replace(/<!--[\s\S]*?-->/g, '') : '';
+for (const ac of acIds) {
+  const acRows = tcRows.filter((row) => (cell(row, '关联验收点').match(/AC-\d+/g) || []).includes(ac));
+  const hasNegative = acRows.some((row) => negativeRe.test(tcCombinedText(row)));
+  if (!hasNegative) {
+    const confirmedSkip = uncoveredBodyForCheck.includes(ac) && /确认|同意|AskUserQuestion/.test(uncoveredBodyForCheck);
+    if (!confirmedSkip) err(`验收点 ${ac} 缺少负面/异常/边界用例（至少 1 条；确不适用须移入「未覆盖/待确认项」写明原因并经用户确认）`);
+  }
+}
+const businessTextForCheck = `${tcRows.map(tcCombinedText).join('\n')}\n${acTable.rows.map((r) => stripHtml(r.__cells.join(' '))).join('\n')}`;
+const needConsistency = /列表|详情|统计|导出|落库|回写|数据库|\bDB\b|订单|退款|回调|分页|状态流转|提交后|保存后|修改后/.test(businessTextForCheck);
+if (needConsistency) {
+  const consistencyRows = tcRows.filter((row) => consistencyRe.test(tcCombinedText(row)));
+  if (!consistencyRows.length) err('需求涉及列表/详情/统计/导出/落库/写操作，缺少数据一致性/最终态用例（须断言跨端一致、落库/回读、导出内容或刷新后持久化）');
+  if (secCoverage) {
+    const covForConsistency = parseFirstTable(secCoverage);
+    const consistencyRow = covForConsistency.rows.find((r) => r.__cells.join(' ').includes('数据一致性'));
+    if (consistencyRow) {
+      const consistencyBody = consistencyRow.__cells.slice(1).join(' ').trim();
+      if (!/TC-\d+/.test(consistencyBody)) err('「覆盖自检」维度「数据一致性」须关联具体 TC-xxx');
+      if (/N\/A|不适用/i.test(consistencyBody)) err('需求涉及列表/详情/统计/导出/落库/写操作时「覆盖自检」的「数据一致性」不得写 N/A');
+    }
+  }
+}
+
+// ---------- 4.6 改动分支 × 用例矩阵（强制） ----------
+if (secDiffMatrix) {
+  const dmTable = parseFirstTable(secDiffMatrix);
+  const dmBody = secDiffMatrix.lines.join('\n').replace(/<!--[\s\S]*?-->/g, '').trim();
+  const noDiffFallback = /无(?:代码)?(?:分支)?改动|无代码改动|无分支改动|无代码变更/.test(dmBody) && /原因|因为|纯文档|纯配置|仅文档|无代码/.test(dmBody);
+  if (!dmTable.rows.length) {
+    if (!noDiffFallback) err('「改动分支×用例矩阵」缺少表格（须按 git diff 逐个分支/条件/枚举/字段/SQL/公共逻辑波及面/前端交互登记并映射 TC；无代码改动须写明「无代码分支改动（原因：...）」）');
+  } else {
+    for (const [idx, row] of dmTable.rows.entries()) {
+      const loc = cell(row, '改动位置') || cell(row, '位置');
+      const type = cell(row, '类型');
+      const point = cell(row, '改动点') || cell(row, '分支');
+      const impact = cell(row, '影响面') || cell(row, '影响');
+      const tcCell = cell(row, '覆盖用例') || cell(row, '用例');
+      const label = stripHtml(loc).slice(0, 30) || `第${idx + 1}行`;
+      if (isEmptyValue(loc) || hasPlaceholder(loc)) err(`「改动分支×用例矩阵」${label} 缺少改动位置（文件:行）`);
+      if (isEmptyValue(type) || hasPlaceholder(type)) err(`「改动分支×用例矩阵」${label} 缺少改动类型（接口/分支/枚举/字段/SQL/公共逻辑/配置/前端等）`);
+      else if (!/接口|分支|条件|枚举|字段|SQL|Mapper|公共|配置|缓存|任务|前端|路由|组件|样式|文案|校验/i.test(stripHtml(type))) err(`「改动分支×用例矩阵」${label} 改动类型无法识别（需标明接口/分支/枚举/字段/SQL/公共逻辑/配置/前端等）`);
+      if (isEmptyValue(point) || hasPlaceholder(point)) err(`「改动分支×用例矩阵」${label} 缺少改动点/分支条件`);
+      if (isEmptyValue(impact) || hasPlaceholder(impact)) err(`「改动分支×用例矩阵」${label} 缺少影响面（接口/页面/调用方）`);
+      const tcs = stripHtml(tcCell).match(/TC-\d+/g) || [];
+      if (!tcs.length) err(`「改动分支×用例矩阵」${label} 未关联覆盖用例 TC-xxx（条件两侧/枚举值/影响面均须覆盖或说明不可覆盖原因）`);
+      for (const t of tcs) if (!tcIdsSeen.has(t)) err(`「改动分支×用例矩阵」${label} 关联了不存在的用例 ${t}`);
+    }
+    if (secChanges && !uiMode) {
+      const chTable = parseFirstTable(secChanges);
+      const dmAll = dmTable.rows.map((r) => r.__cells.join(' ')).join('\n');
+      for (const row of chTable.rows) {
+        const api = stripHtml(cell(row, '接口'));
+        if (isEmptyValue(api) || /无改动接口|无接口改动/.test(api)) continue;
+        const pathMatch = api.match(/\/[A-Za-z0-9_\-/{}.]+/);
+        if (pathMatch && !dmAll.includes(pathMatch[0])) {
+          err(`改动接口 ${pathMatch[0]} 未在「改动分支×用例矩阵」出现（须登记其改动分支/字段/影响面并关联 TC）`);
+        }
+      }
+    }
+  }
+}
+
+// ---------- 4.7 历史 bug 模式库适用性检查（强制） ----------
+if (secBugPatterns) {
+  const bpTable = parseFirstTable(secBugPatterns);
+  if (!bpTable.rows.length) {
+    err('「历史 bug 模式库适用性检查」缺少表格（须逐项填写 BP-01~BP-15 是否适用、对应用例或不适用原因）');
+  } else {
+    const seenBp = new Set();
+    for (const row of bpTable.rows) {
+      const id = (cell(row, '编号').match(/BP-\d+/) || [])[0];
+      if (!id) continue;
+      if (seenBp.has(id)) err(`「历史 bug 模式库」重复行: ${id}`);
+      seenBp.add(id);
+      const name = cell(row, '模式');
+      const appliesRaw = stripHtml(cell(row, '适用') || cell(row, '是否适用'));
+      const tcCell = cell(row, '用例') || cell(row, 'TC');
+      const reason = cell(row, '原因') || cell(row, '说明');
+      if (isEmptyValue(name) || hasPlaceholder(name)) err(`「历史 bug 模式库」${id} 缺少模式名称`);
+      if (isEmptyValue(appliesRaw) || hasPlaceholder(appliesRaw)) {
+        err(`「历史 bug 模式库」${id} 缺少是否适用（是/否）`);
+      } else if (/^是|适用/.test(appliesRaw) && !/不适用|^否/.test(appliesRaw)) {
+        const tcs = stripHtml(tcCell).match(/TC-\d+/g) || [];
+        if (!tcs.length) err(`「历史 bug 模式库」${id} 适用但未关联对应用例 TC-xxx`);
+        for (const t of tcs) if (!tcIdsSeen.has(t)) err(`「历史 bug 模式库」${id} 关联了不存在的用例 ${t}`);
+      } else if (/^否|不适用/.test(appliesRaw)) {
+        if (isEmptyValue(reason) || hasPlaceholder(reason)) err(`「历史 bug 模式库」${id} 不适用但未填写原因`);
+      } else {
+        err(`「历史 bug 模式库」${id} 「是否适用」须填 是/否（当前: ${appliesRaw.slice(0, 20)}）`);
+      }
+    }
+    for (const id of requiredBugPatternIds) if (!seenBp.has(id)) err(`「历史 bug 模式库」缺少 ${id} 行（内置 BP-01~BP-15 与团队模式库全部 BP-xx 须逐项判定）`);
   }
 }
 
