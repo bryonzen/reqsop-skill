@@ -19,7 +19,9 @@
  *           auth: { loginAdmin(opts), loginH5(account, opts), h5Accounts() },
  *           recordCase(entry), runCase(meta, fn), check(name, expected, actual, passed),
  *           screenshot(target, filename), getText(target, timeout), waitForText(target, expected, timeout),
- *           tableRows(target), waitForApi(matcher, action, opts), watchApi(matcher, opts), locator(target), log }
+ *           tableRows(target), waitForApi(matcher, action, opts), watchApi(matcher, opts), locator(target),
+ *           downloadAndParse(trigger, opts), nextPage(selector, opts), getComputedStyle(target, props),
+ *           verifyStyle(target, expected), pollUntil(fn, opts), log }
  *
  * 退出码：0=执行完成并写出 summary；1=参数/脚本执行错误；3=未找到 playwright-core/playwright 且自动安装失败（请降级 Playwright MCP）
  * 输出只包含状态，不打印 token/Cookie/accountId 明文。
@@ -27,9 +29,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { ensurePlaywright, findChromeExecutable } from './lib/playwright-detect.mjs';
 import { buildAdminTicket } from './lib/liveticket.mjs';
+import { parseXlsxBuffer, parseCsvText } from './lib/xlsx-lite.mjs';
 
 const BOOLEAN_OPTIONS = new Set(['help', 'json', 'headed', 'fail-on-fail', 'no-auto-install']);
 const VALUE_OPTIONS = new Set(['script', 'out', 'evidence-dir', 'evidence-prefix', 'run-id', 'config', 'zb-id', 'project', 'cdp', 'executable-path', 'timeout']);
@@ -269,7 +273,7 @@ try {
     browser = await chromium.launch({ headless: !args.headed, executablePath });
   }
   const existingContext = browser.contexts() && browser.contexts()[0];
-  const context = existingContext || await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const context = existingContext || await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await context.newPage();
   page.setDefaultTimeout(timeoutMs);
   page.setDefaultNavigationTimeout(timeoutMs);
@@ -407,13 +411,154 @@ try {
     page.on('response', handler);
     return { items, stop: () => page.off('response', handler) };
   }
+
+  // ---------- P1 新增：下载解析 / 分页翻页 / 样式检查 / 最终态轮询 ----------
+  function sanitizeFileName(name) {
+    return String(name || `download-${Date.now()}`).replace(/[\\/:*?"<>|]/g, '_').replace(/[^\w.\-\u4e00-\u9fa5]/g, '_');
+  }
+  async function downloadAndParse(trigger, opts = {}) {
+    const timeout = Number(opts.timeout) > 0 ? Number(opts.timeout) : timeoutMs;
+    const downloadPromise = page.waitForEvent('download', { timeout });
+    const actionPromise = typeof trigger === 'function' ? Promise.resolve(trigger()) : Promise.resolve(trigger);
+    const [download] = await Promise.all([downloadPromise, actionPromise]);
+    const suggested = download.suggestedFilename() || `download-${Date.now()}`;
+    const filename = sanitizeFileName(opts.filename || suggested);
+    const abs = path.join(evidenceDir, filename);
+    await download.saveAs(abs);
+    const buf = fs.readFileSync(abs);
+    const ext = path.extname(filename).toLowerCase();
+    const result = {
+      filename,
+      path: evidencePrefix ? `${evidencePrefix}/${path.basename(abs)}` : path.relative(process.cwd(), abs).replace(/\\/g, '/'),
+      size: buf.length,
+      sha256: crypto.createHash('sha256').update(buf).digest('hex'),
+      format: ext.replace('.', '') || 'bin',
+      rows: [],
+    };
+    try {
+      if (ext === '.xlsx') {
+        const parsed = parseXlsxBuffer(buf);
+        result.sheets = parsed.sheets;
+        result.rows = opts.sheetIndex !== undefined ? (parsed.sheets[opts.sheetIndex]?.rows || []) : parsed.rows;
+      } else if (ext === '.csv' || ext === '.tsv' || ext === '.txt') {
+        const text = buf.toString('utf8');
+        result.text = ext === '.txt' ? text : undefined;
+        result.rows = ext === '.txt'
+          ? text.split(/\r?\n/).filter((l) => l !== '').map((l) => l.split('\t'))
+          : parseCsvText(text, ext === '.tsv' ? '\t' : ',');
+      } else if (ext === '.json') {
+        result.json = JSON.parse(buf.toString('utf8').replace(/^\uFEFF/, ''));
+        result.rows = Array.isArray(result.json) ? result.json : (Array.isArray(result.json?.rows) ? result.json.rows : []);
+      } else if (ext === '.xls') {
+        result.warning = '旧版 .xls 未内置解析，请校验文件非空/大小或导出 xlsx 后校验内容';
+      } else {
+        result.text = buf.toString('utf8').slice(0, 4000);
+      }
+    } catch (e) {
+      result.parseError = String(e && e.message ? e.message : e);
+    }
+    return result;
+  }
+
+  async function nextPage(selector, opts = {}) {
+    const timeout = Number(opts.timeout) > 0 ? Number(opts.timeout) : 5000;
+    const target = loc(selector).first();
+    const read = async () => {
+      if (opts.rowsSelector) return await tableRows(opts.rowsSelector);
+      if (opts.contentSelector) return await getText(opts.contentSelector, 1000);
+      return await getText('body', 1000);
+    };
+    const before = await read();
+    let api = null;
+    if (opts.apiMatcher) {
+      api = await waitForApi(opts.apiMatcher, () => target.click({ timeout: timeoutMs }), { timeout });
+    } else {
+      await target.click({ timeout: timeoutMs });
+    }
+    const deadline = Date.now() + timeout;
+    let after = await read();
+    while (Date.now() < deadline) {
+      if (JSON.stringify(after) !== JSON.stringify(before)) break;
+      await page.waitForTimeout(Math.min(200, Number(opts.interval) > 0 ? Number(opts.interval) : 200));
+      after = await read();
+    }
+    return {
+      before,
+      after,
+      changed: JSON.stringify(before) !== JSON.stringify(after),
+      same: JSON.stringify(before) === JSON.stringify(after),
+      api: api ? { url: api.url, httpStatus: api.httpStatus, code: api.code, json: api.json } : null,
+    };
+  }
+
+  async function getComputedStyle(target, props) {
+    const wanted = Array.isArray(props) ? props : (props ? [props] : ['color', 'backgroundColor', 'fontSize', 'fontWeight', 'display', 'visibility']);
+    const l = loc(target).first();
+    return await l.evaluate((node, propsList) => {
+      const cs = window.getComputedStyle(node);
+      const style = {};
+      for (const p of propsList) style[p] = cs[p] || '';
+      const rect = node.getBoundingClientRect();
+      const visible = !!(rect.width > 0 && rect.height > 0) && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+      return {
+        tag: node.tagName ? node.tagName.toLowerCase() : '',
+        className: typeof node.className === 'string' ? node.className : (node.getAttribute('class') || ''),
+        text: (node.innerText || node.textContent || '').trim().slice(0, 200),
+        disabled: node.disabled === true || node.getAttribute('aria-disabled') === 'true',
+        visible,
+        style,
+      };
+    }, wanted);
+  }
+
+  async function verifyStyle(target, expected = {}) {
+    const actual = await getComputedStyle(target, Object.keys(expected).filter((k) => !['className', 'text', 'tag', 'disabled', 'visible'].includes(k)));
+    const checks = [];
+    for (const [key, expectedVal] of Object.entries(expected)) {
+      const actualVal = key === 'className' ? actual.className
+        : key === 'visible' ? actual.visible
+          : key === 'disabled' ? actual.disabled
+            : key === 'text' ? actual.text
+              : key === 'tag' ? actual.tag
+                : actual.style[key];
+      let ok;
+      if (expectedVal instanceof RegExp) ok = expectedVal.test(String(actualVal));
+      else if (typeof expectedVal === 'boolean') ok = actualVal === expectedVal;
+      else ok = String(actualVal) === String(expectedVal);
+      checks.push({ name: `样式/状态 ${key}`, expected: expectedVal instanceof RegExp ? expectedVal.toString() : expectedVal, actual: actualVal, passed: ok });
+    }
+    return { passed: checks.every((c) => c.passed), actual, checks };
+  }
+
+  async function pollUntil(fn, opts = {}) {
+    const timeout = Number(opts.timeout) > 0 ? Number(opts.timeout) : timeoutMs;
+    const interval = Number(opts.interval) > 0 ? Number(opts.interval) : 1000;
+    const start = Date.now();
+    let attempts = 0;
+    let lastValue;
+    let lastError = null;
+    while (Date.now() - start <= timeout) {
+      attempts++;
+      try {
+        const v = await fn({ attempt: attempts, elapsedMs: Date.now() - start });
+        lastValue = v;
+        const ok = (v && typeof v === 'object' && 'ok' in v) ? !!v.ok : !!v;
+        if (ok) return { ok: true, value: v, attempts, elapsedMs: Date.now() - start, lastError: null };
+      } catch (e) {
+        lastError = String(e && e.message ? e.message : e);
+      }
+      if (Date.now() - start + interval > timeout) break;
+      await page.waitForTimeout(interval);
+    }
+    return { ok: false, value: lastValue, attempts, elapsedMs: Date.now() - start, lastError };
+  }
   async function runCase(meta, fn) {
     const info = (meta && typeof meta === 'object') ? { ...meta } : { id: String(meta) };
     const { screenshotOnFail, ...metaRest } = info;
     const id = String(metaRest.id || metaRest.caseId || '');
     try {
       if (!id) throw new Error('runCase 缺少 id');
-      const data = (await fn({ page, context, check, screenshot, getText, waitForText, tableRows, waitForApi, watchApi })) || {};
+      const data = (await fn({ page, context, check, screenshot, getText, waitForText, tableRows, waitForApi, watchApi, downloadAndParse, nextPage, getComputedStyle, verifyStyle, pollUntil })) || {};
       const entry = { type: 'UI', ...metaRest, ...data };
       if (!entry.pageUrl) entry.pageUrl = page.url();
       if (!Array.isArray(entry.checks)) entry.checks = [];
@@ -447,6 +592,7 @@ try {
     page, context, browser, config, runId, date: dateStr, zbId, baseUrls, evidenceDir,
     auth: { loginAdmin, loginH5, h5Accounts },
     recordCase, runCase, check, screenshot, getText, waitForText, tableRows, waitForApi, watchApi, locator: loc,
+    downloadAndParse, nextPage, getComputedStyle, verifyStyle, pollUntil,
     log: (...a) => console.log('[script]', ...a),
   };
   const returned = await runFn(ctx);

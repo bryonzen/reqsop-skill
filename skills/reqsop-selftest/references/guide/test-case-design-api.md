@@ -45,7 +45,7 @@ node scripts/preflight-dev.mjs --mode api
 - **变量依赖裁剪**：使用 `--only`/`--priority`/`--tag`/`--rerun-failed` 过滤主用例时，runner 会扫描被选中用例引用的 `{{var}}`，自动加入提供该 extract 变量的前序用例（输出 `[DEP] ...`），避免变量未定义；找不到提供者时给出 WARN。
 - **账号轮换**：H5 用例 `account` 可写 `"$auto"`（按 config `selftest.auth.h5.accounts` 顺序轮换）或 `["账号1","账号2"]`（按数组轮换），逐用例轮换账号（适用于查重/单账号频控场景），证据记录实际 `account` 名称。
 - **造数（setup）与清理（cleanup）**：需要造数/写配置的用例，在 cases JSON 顶层添加 `"setup": [...]`（前置造数用例，id 建议 `S-001`，`write:true`）与 `"cleanup": [...]`（恢复用例，token 可复用、可用 setup/主用例 extract 变量）。执行顺序固定为 setup → 主用例 → cleanup；setup 任一失败时主用例全部标「阻塞」不执行（summary 记 `blocked`、退出码 1），cleanup 仍会执行以清理部分已造数据；cleanup 无论主用例成败都会执行，清理失败同样使退出码为 1 并写入 summary；setup/cleanup 结果记入 summary 的 `setupResults`/`cleanupResults` 与 JUnit；`--only/--priority/--tag` 只过滤主用例，不跳过 setup 与 cleanup。清理结果记入报告「测试数据与恢复」。
-- **断言（`expect`）**：`httpStatus`、`jsonPath`、`schema`（JSON Schema 子集：`type`/`required`/`properties`/`items`/`enum`/`minimum`/`maximum`/`additionalProperties:false`）、`bodyContains`、`bodyNotContains`。
+- **断言（`expect`）**：`httpStatus`、`jsonPath`、`schema`（JSON Schema 子集：`type`/`required`/`properties`/`items`/`enum`/`minimum`/`maximum`/`additionalProperties:false`）、`bodyContains`、`bodyNotContains`。**强断言门禁**：禁止仅用 `type`/`exists`/`notNull`/`gte: 0`/`minimum: 0` 或仅 `schema` 结构校验作为断言；`jsonPath` 必须包含 `equals`/`notEquals`/`gt`/`gte>0`/`in` 等精确值或明确正下界断言，金额/退款类字段（路径含 `Amount|Money|Refund|Pay`）禁止只做类型断言；弱断言由 `check-testcases.mjs` 联动 `cases.json` 报 ERROR。写操作用例必须断言最终态字段/落库（如 `status=4`、`refundStatus=2`、`orderRefundAmount=1`），不能只断言 `code=0` 或 `dataObj=true`；涉及列表/统计/详情/导出数据一致性时至少一条用例断言两端/多端一致。
 - **安全护栏**：默认仅允许 `localhost/127.0.0.1` 及含 `dev/test/pre/uat/sit/staging/sandbox/qa/gray` 的主机，其它 host 拒绝执行；如为其它测试域名需显式 `--allow-host <host>`（额外允许）或 `--allow-non-test-host`（明确非生产），生产环境必须拒绝。
 - **缺陷回归用例红→绿**：采纳缺陷对应的回归用例需在修复前实际执行并记录 FAIL（红）证据（断言/响应/截图），修复后记录 PASS（绿）；禁止在未验证失败前直接标通过或放宽断言。
 - runner 自动读取 config（`--config`、`REQSOP_CONFIG`、向上 `.reqsop/reqsop-config.yaml`、`~/.reqsop/reqsop-config.yaml`），按需获取并复用 token、处理 `Authorization: Bearer` 与 `nbf` 延迟、脱敏证据后写入 `<证据目录>/<id>-response.json`；JUnit XML 供 CI 展示；分层/CI/UI Playwright 接入见 `references/env/ci-integration.md`；证据核验与独立复核见 `references/guide/evidence-review.md`；flaky 台账见 `references/templates/flaky-ledger.template.json`。
@@ -55,8 +55,9 @@ node scripts/preflight-dev.mjs --mode api
 - 执行前与提交报告前运行：
   ```bash
   node scripts/check-testcases.mjs --file <需求目录>/test-cases.md --mode api
-  node scripts/check-evidence.mjs --report <需求目录>/test-report.md --expect-run-id <runId>[,<runId>...]
+  node scripts/check-evidence.mjs --report <需求目录>/test-report.md --expect-run-id <runId>[,<runId>...] --forbid-blocked
+  node scripts/check-bug-coverage.mjs --bug <需求目录>/bug.md --test-cases <需求目录>/test-cases.md --report <需求目录>/test-report.md  # 存在 bug.md 时强制
   ```
-  第一个校验完整性、AC↔TC 追踪、改动接口清单全覆盖、造数与恢复计划、覆盖自检、用户确认记录，并自动联动校验同目录 `test/cases.json`（用例编号存在、写用例 `write:true`、模板变量可由内置/setup/前序 extract 提供、method/path 必填）；第二个校验报告引用证据存在/非空/格式/重复哈希/`runId`/`caseId` 与结论一致。
+  第一个校验完整性、AC↔TC 追踪、改动接口清单全覆盖、**预期来源核对、强断言、数据状态矩阵（阻塞/缺失项 ERROR）**、造数与恢复计划、覆盖自检、用户确认记录，并自动联动校验同目录 `test/cases.json`（用例编号存在、写用例 `write:true`、模板变量、method/path、弱断言）；第二个校验报告引用证据存在/非空/格式/重复哈希/`runId`/`caseId` 与结论一致，`--forbid-blocked` 要求阻塞/未执行清零；第三个校验 bug.md 的 D-xxx 是否都有回归 TC 与红绿证据。
 - 可用 `node scripts/report-backfill.mjs --summary <api-summary.json> --report <test-report.md> --test-cases <test-cases.md> [--update-result] [--snippet]` 按 summary 自动回填概览统计与证据列（不覆盖历史轮记录与「用户补充」）。
 - 证据放 `test/<runId>/`；报告/证据/日志中 token/账号/手机号等敏感信息脱敏（如 `Bearer eyJ***`、`138****5678`）。

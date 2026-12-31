@@ -12,9 +12,9 @@
 - **测试日期**：<YYYY-MM-DD>
 - **测试范围**：<接口 + Web UI / 仅接口 / 仅 UI；涉及项目与页面/接口清单>
 - **测试环境**：<环境名称与地址；账号脱敏说明，禁止写明文凭证>
-- **用例来源**：<design.md / apidoc-frontend.md / apidoc-backend.md / tasks.md 提取的验收点 + git diff 改动接口清单覆盖情况；test-cases.md 覆盖自检与 check-testcases 结果>
+- **用例来源**：<design.md / apidoc-frontend.md / apidoc-backend.md / tasks.md 提取的验收点 + git diff 改动接口清单覆盖情况；test-cases.md 覆盖自检与 check-testcases 结果；**独立预期核对结论/数据状态矩阵覆盖情况**>
 - **用例与造数确认**：<确认时间/方式（AskUserQuestion）；确认的用例范围与优先级；造数计划与写操作授权范围；用户调整项；未确认不得执行>
-- **证据核验**：<runId=...；已核对 P0 证据/截图/正反向断言；check-testcases/check-evidence 结果；独立复核结论；无法独立审阅时注明「单 Agent 自检」>
+- **证据核验**：<runId=...；已核对 P0 证据/截图/正反向断言；check-testcases/check-evidence（含 `--forbid-blocked`）/check-bug-coverage 结果；独立复核结论；无法独立审阅时注明「单 Agent 自检」>
 - **UI 脚本状态**：<已固化 Playwright spec 并执行 / 未固化，仅 MCP 执行（待 Playwright 环境接入）>
 
 | 统计项 | 数量 |
@@ -32,7 +32,7 @@
 | 🟢 建议 | 0 | 0 | 0 | 0 | 0 |
 | ⚠️ 环境/待确认 | 0 | 0 | 0 | 0 | 0 |
 
-**测试结论**：<🔴 阻断清零、无阻塞遗漏 → 测试通过，可以提交 / 存在阻断缺陷或未执行关键用例，暂缓提交，剩余：T-xxx>
+**测试结论**：<🔴 阻断清零、阻塞/未执行清零、无未覆盖 P0 → 测试通过，可以提交 / 存在阻断缺陷或阻塞/未执行/未覆盖项，暂缓提交，剩余：T-xxx / TC-xxx（阻塞原因）>
 
 ## 二、测试用例与执行结果
 

@@ -20,6 +20,38 @@
 | `ctx.tableRows(target)` | 读取表格每行单元格文本二维数组（用于列头/行断言） |
 | `ctx.check(name, expected, actual, passed)` | 断言对象；`recordCase` 未传 `passed` 时按 checks 自动判定 |
 | `ctx.screenshot(page, filename)` | 关键稳定态截图，返回相对证据路径；不要让截图与关弹窗/切页并行 |
+| `ctx.downloadAndParse(trigger, opts)` | 等待下载、保存到证据目录并解析内容：`xlsx` 返回 `rows/sheets`、`csv/tsv/txt` 返回 `rows/text`、`json` 返回 `json/rows`，另含 `filename/path/size/sha256`；适合导出用例校验文件行内容 |
+| `ctx.nextPage(selector, opts)` | 点击分页/下一页并读取前后数据：`{ before, after, changed, api }`；`opts.rowsSelector` 指定行容器，`opts.apiMatcher` 等待分页接口，`opts.timeout` 控制轮询等待变化 |
+| `ctx.getComputedStyle(target, props)` / `ctx.verifyStyle(target, expected)` | 读取/断言元素样式与状态：返回 `className/text/disabled/visible` 与 `style`（color/backgroundColor/fontSize 等）；`verifyStyle` 支持字符串/正则/布尔断言 |
+| `ctx.pollUntil(fn, { timeout, interval })` | 轮询异步最终态（退款/回调/落库）：`fn` 返回 truthy 或 `{ ok, value }`，返回 `{ ok, value, attempts, elapsedMs }` |
+
+### 下载/分页/样式/最终态示例片段
+
+```js
+// 导出文件内容校验（不能只断言「导出中」）
+const download = await downloadAndParse(() => page.locator('button:has-text("导出")').click(), { filename: 'complaint-export.xlsx' });
+const rows = download.rows; // 二维数组，首行表头
+checks.push(check('导出文件可解析', true, !download.parseError));
+checks.push(check('导出含撤销投诉行', true, rows.some((r) => r.join('|').includes('撤销投诉'))));
+
+// 分页翻页校验（前后数据必须变化，而不是只看分页器存在）
+const page2 = await nextPage('.el-pagination .btn-next', { rowsSelector: '[data-testid="complaint-table"] tbody', apiMatcher: '/complaintRecord/page' });
+checks.push(check('翻页后数据变化', true, page2.changed));
+
+// 标签颜色/按钮动作/disabled 校验（不能只读文案）
+const style = await verifyStyle('[data-testid="row-refund-tag"]', { className: /warning|danger/, visible: true });
+checks.push(...style.checks);
+const link = await verifyStyle('a:has-text("前往")', { visible: true, disabled: false });
+checks.push(...link.checks);
+
+// 异步最终态轮询（如退款回调后 status=4/refundStatus=2/orderRefundAmount=1）
+const finalState = await pollUntil(async () => {
+  const resp = await waitForApi('/complaintRecord/detail', () => page.reload({ waitUntil: 'domcontentloaded' }), { timeout: 10000 });
+  const d = resp.json?.dataObj || {};
+  return { ok: d.status === 4 && d.refundStatus === 2 && d.orderRefundAmount === 1, value: d };
+}, { timeout: 60000, interval: 1000 });
+checks.push(check('退款最终态', true, finalState.ok, finalState.ok));
+```
 
 ## 模板
 

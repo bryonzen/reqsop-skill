@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * reqsop-selftest 证据完整性校验（零依赖）
- * 用法：node scripts/check-evidence.mjs --report <test-report.md> [--expect-run-id <runId>[,<runId>...]] [--json]
+ * 用法：node scripts/check-evidence.mjs --report <test-report.md> [--expect-run-id <runId>[,<runId>...]] [--forbid-blocked] [--json]
  *
  * 检查：
  *  1) 报告中反引号引用的 test/... 证据文件存在、非空；
@@ -10,14 +10,15 @@
  *  4) --expect-run-id 指定时（支持逗号分隔多个），报告必须包含每个期望的 runId；
  *  5) 证据 JSON 深度校验：证据内 runId 必须属于 --expect-run-id 集合，或该 runId 已在报告正文中注明（历史轮证据）；
  *     caseId 与文件名一致、证据 passed 与报告用例结果表的「通过/失败/阻塞」结论一致（防止旧证据/失败证据被写成通过）；
- *  6) 报告不含「证据核验」时给出 warning。
+ *  6) 报告不含「证据核验」时给出 warning；
+ *  7) --forbid-blocked：报告中存在「阻塞/未执行」用例（或当前轮 summary 的 blocked/notExecuted > 0）直接 ERROR。
  * 参数名支持 kebab-case 与 camelCase（如 --expect-run-id / --expectRunId）；未知参数或缺少取值直接报错退出（退出码 1）。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-const BOOLEAN_OPTIONS = new Set(['help', 'json']);
+const BOOLEAN_OPTIONS = new Set(['help', 'json', 'forbid-blocked']);
 const VALUE_OPTIONS = new Set(['report', 'expect-run-id']);
 
 function normalizeOptionKey(rawKey) {
@@ -60,7 +61,7 @@ function usage() {
   console.log(`reqsop-selftest 证据完整性校验
 
 用法:
-  node scripts/check-evidence.mjs --report <需求目录>/test-report.md [--expect-run-id <runId>[,<runId>...]] [--json]
+  node scripts/check-evidence.mjs --report <需求目录>/test-report.md [--expect-run-id <runId>[,<runId>...]] [--forbid-blocked] [--json]
 
 检查内容:
   - 报告引用的 test/... 文件存在且非空
@@ -68,6 +69,7 @@ function usage() {
   - 不同证据文件不得同哈希（防止截图状态不对/重复复制）
   - 指定 --expect-run-id 时报告必须包含每个 runId，且证据 JSON 的 runId 必须属于期望集合或在报告正文中注明（历史轮）
   - 证据 JSON 的 caseId 与文件名一致，passed 与报告用例结果表的通过/失败/阻塞结论一致
+  - --forbid-blocked：报告用例结果表存在阻塞/未执行，或当前轮 summary blocked/notExecuted>0 时报 ERROR（阻塞项必须清零）
   - 未知参数/缺少取值报错退出；参数名支持 kebab-case 与 camelCase`);
 }
 
@@ -136,6 +138,7 @@ for (const line of markdown.split(/\r?\n/)) {
 }
 
 const hashMap = new Map();
+const parsedSummaryDocs = [];
 let checked = 0;
 for (const ref of refs) {
   const abs = path.resolve(reportDir, ref);
@@ -154,6 +157,7 @@ for (const ref of refs) {
   } else if (ext === '.json') {
     let json;
     try { json = JSON.parse(buf.toString('utf8').replace(/^\uFEFF/, '')); } catch (e) { errors.push(`JSON 解析失败: ${ref} (${e.message})`); json = null; }
+    if (json && typeof json === 'object' && !Array.isArray(json)) parsedSummaryDocs.push({ ref, json });
     if (json && typeof json === 'object' && !Array.isArray(json) && ('results' in json || 'cases' in json || 'caseId' in json || 'runId' in json || 'passed' in json)) {
       const isUiEvidenceName = /ui-(?:evidence|summary)/i.test(path.basename(ref));
       const isUiSummaryKind = String(json.kind || '').toLowerCase().includes('ui');
@@ -190,6 +194,8 @@ for (const ref of refs) {
           errors.push(`${where} 用例 ${cid} 缺少 passed 布尔值 (${ref})`);
         }
       };
+      const currentRunId = expectRunIds.length ? expectRunIds[0] : '';
+      const isHistoricalEvidence = !!currentRunId && !!evRunId && evRunId !== currentRunId;
       // A) 汇总格式：ui-summary.json（results[]）或旧模板 ui-evidence.json（cases[]）
       if (looksLikeUiSummary) {
         const list = Array.isArray(json.results) ? json.results : json.cases;
@@ -201,7 +207,7 @@ for (const ref of refs) {
           if (!cid) { errors.push(`汇总证据 ${ref} 存在缺少 id/caseId 的条目`); continue; }
           if (seenIds.has(cid)) errors.push(`汇总证据 ${ref} 用例编号重复: ${cid}`);
           seenIds.add(cid);
-          checkEntryAgainstRow(cid, item, '汇总证据');
+          if (!isHistoricalEvidence) checkEntryAgainstRow(cid, item, '汇总证据');
         }
       } else {
         // B) 单用例证据 JSON：caseId + passed
@@ -209,7 +215,7 @@ for (const ref of refs) {
         if (json.caseId !== undefined && json.caseId !== null) {
           const cid = String(json.caseId);
           if (!baseName.startsWith(cid)) errors.push(`证据文件名与 caseId 不一致: ${ref} (caseId=${cid})`);
-          if (tableRowMap.has(cid)) checkEntryAgainstRow(cid, json, '单用例证据');
+          if (!isHistoricalEvidence && tableRowMap.has(cid)) checkEntryAgainstRow(cid, json, '单用例证据');
         }
       }
       }
@@ -220,9 +226,35 @@ for (const ref of refs) {
   hashMap.get(hash).push(ref);
 }
 
+// 收集 summary 证据用于 --forbid-blocked（上面循环中解析的 json 保存在 parsedSummaryDocs）
 for (const [, files] of hashMap.entries()) {
   if (files.length > 1) {
     errors.push(`不同证据文件内容完全相同（疑似误截/复制错图）: ${files.join(' , ')}`);
+  }
+}
+
+if (args['forbid-blocked']) {
+  const blockedRows = [];
+  for (const [cid, row] of tableRowMap.entries()) {
+    if (/^(阻塞|未执行|未验证)/.test(String(row.resultText || ''))) blockedRows.push(`${cid}(${row.resultText})`);
+  }
+  if (blockedRows.length) {
+    errors.push(`--forbid-blocked：报告用例结果表仍有 ${blockedRows.length} 条阻塞/未执行/未验证用例：${blockedRows.slice(0, 12).join('、')}${blockedRows.length > 12 ? ' 等' : ''}；请先造数/授权/换环境清零后再提交`);
+  }
+  const currentRunId = expectRunIds.length ? expectRunIds[0] : '';
+  for (const doc of (parsedSummaryDocs || [])) {
+    const j = doc.json || {};
+    if (currentRunId && String(j.runId || '') !== currentRunId) continue;
+    const b = Number(j.blocked || 0);
+    const n = Number(j.notExecuted || 0);
+    if (b > 0 || n > 0) {
+      errors.push(`--forbid-blocked：当前轮 ${doc.ref} 存在阻塞=${b}、未执行=${n}（必须清零）`);
+      continue;
+    }
+    if (Array.isArray(j.results)) {
+      const bad = j.results.filter((x) => x && (x.blocked || /阻塞|未执行|未验证/.test(String(x.status || ''))));
+      if (bad.length) errors.push(`--forbid-blocked：当前轮 ${doc.ref} 有 ${bad.length} 条阻塞/未执行结果（${bad.slice(0, 8).map((x) => x.id || x.caseId || '?').join('、')}）`);
+    }
   }
 }
 

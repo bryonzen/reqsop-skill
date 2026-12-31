@@ -11,6 +11,9 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 **边界与红线**
 - **不改业务代码**：只生成用例、执行测试、产出 `test-report.md` 与证据；修复走「定案回写 → reqsop-apply」。
 - **test-report.md 是唯一事实**：用例结果、缺陷状态、回归轮次以文件为准；文档预期来自 design/apidoc/tasks/review，未写清先问用户，不编造。
+- **预期来源独立化（强制）**：禁止把 `design.md`/`apidoc`/实现代码当唯一预期（文档本身可能写错）；关键枚举、资格/状态规则、金额口径必须对照**权威枚举/服务端实现、真实数据（只读 DB/SR/接口实测）、原型/PRD/真实 UI 抓包**交叉核对；不一致时先 `AskUserQuestion` 确认并回写 design，禁止照抄错误设计或用实现现状反推预期。
+- **强断言与数据状态矩阵（强制）**：禁止只断言 `code=0`/HTTP 200/字段存在/类型为 number/`>=0`，禁止条件式自证（「若 xxx>0 则显示」「若存在则展示」）；写操作必须断言最终业务状态与落库；关键状态/资格场景必须在「数据状态矩阵」逐项列出正例+反例+边界并真实覆盖，**缺失/阻塞的数据视为未验证，不得算通过**。
+- **阻塞项清零**：存在 P0 阻塞/未执行用例时不得宣称自测通过，也不得进入提交；必须换数据/申请授权造数/请用户确认跳过范围，并把缺口写入「未覆盖/待确认项」；`check-evidence.mjs --forbid-blocked` 有阻塞即失败。
 - **安全**：只测 dev/test 等非生产环境；DB 只允许只读（SELECT/SHOW/DESCRIBE/EXPLAIN）；报告/证据/日志不落明文密码/token/手机号/Cookie；写操作前确认。
 - 本 skill 负责生成/执行用例与报告；**修复后回归**由重新调用本 skill 完成。
 
@@ -21,11 +24,11 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 | 用途 | 读取时机 | 文件 |
 |------|----------|------|
 | 环境/登录/预检 | Step 0/2 按需 | `references/env/test-env.md`、`references/env/auth-and-token.md` |
-| 通用用例设计 | Step 3 首测/回归新增 | `references/guide/test-case-design.md` |
+| 通用用例设计 | Step 3 首测/回归新增 | `references/guide/test-case-design.md`、`references/guide/adversarial-review.md` |
 | dev UI 形态补充 | 仅 `/rpx:selftest:dev` | `references/guide/test-case-design-ui.md`、`references/guide/ui-test-checklist.md` |
 | 接口形态补充 | 仅 `/rpx:selftest` 接口形态 | `references/guide/test-case-design-api.md` |
 | 报告/证据核验 | Step 4/5 | `references/templates/test-report-template.md`、`references/guide/evidence-review.md`、`references/templates/ui-summary.template.json` |
-| 脚本 | 按需 | `scripts/preflight-dev.mjs`、`scripts/check-testcases.mjs`、`scripts/check-evidence.mjs`、`scripts/api-test-runner.mjs`、`scripts/ui-playwright-runner.mjs`、`scripts/report-backfill.mjs`（详见 `references/README.md`） |
+| 脚本 | 按需 | `scripts/preflight-dev.mjs`、`scripts/check-testcases.mjs`、`scripts/check-evidence.mjs`、`scripts/check-bug-coverage.mjs`、`scripts/api-test-runner.mjs`、`scripts/ui-playwright-runner.mjs`、`scripts/report-backfill.mjs`（详见 `references/README.md`） |
 
 - **UI 形态不要读接口 JSON runner 段**（在 `test-case-design-api.md`）；**接口形态不用读 UI checklist**。
 - 禁止无 `offset/limit` 整文件 Read 大文档（design.md、test-report.md、test-cases.md 等）：先 `reqsop digest <需求目录>`（未全局安装用公共目录副本：Windows PowerShell `node "$env:USERPROFILE\.reqsop\bin\reqsop.js" digest <需求目录>`，Git Bash/macOS `node "$HOME/.reqsop/bin/reqsop.js" digest <需求目录>`）看摘要/目录，再用 `section` 或 Grep 定位 + 切片读取。
@@ -65,15 +68,21 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 
 ## Step 2：收集上下文与数据前置
 
-按需读取（不要全量）：1) `design.md`「用户补充」（最高优先级）→ 2) 目标接口/页面的 design 小节、`apidoc-frontend.md`/`apidoc-backend.md` 对应接口小节、`tasks.md` 与范围内子文件 → 3) README 上线清单与文档索引 → 4) `review.md` 概览/问题状态/用户补充（不读明细全文）→ 5) `memory/` 最近 2 个记忆文件（`docRepo.autoMemory=false` 时跳过）→ 6) 形态专属代码/入口（UI：页面 URL/路由、前端 dev 是否部署；接口：`git diff --name-only <源分支>...HEAD` 及 `git diff --name-only` 列改动文件/改动接口）。
+按需读取（不要全量）：1) `design.md`「用户补充」（最高优先级）→ 2) 目标接口/页面的 design 小节、`apidoc-frontend.md`/`apidoc-backend.md` 对应接口小节、`tasks.md` 与范围内子文件 → 3) README 上线清单与文档索引 → 4) `review.md` 概览/问题状态/用户补充（不读明细全文）→ 5) 若存在 `bug.md` 必须读取其 D-xxx 清单/状态（其他团队发现的缺陷须回流，见 Step 6/7）→ 6) `memory/` 最近 2 个记忆文件（`docRepo.autoMemory=false` 时跳过）→ 7) 形态专属代码/入口（UI：页面 URL/路由、前端 dev 是否部署；接口：`git diff --name-only <源分支>...HEAD` 及 `git diff --name-only` 列改动文件/改动接口）。
+- **独立预期核对（强制）**：对每个关键规则（枚举映射、状态/资格判定、金额/统计口径、导出列、异步最终态）至少从 `references/guide/test-case-design.md` §零 的独立来源交叉验证；不得仅引用 `design.md`/`apidoc` 或代码现状作为预期。无法独立确认的项写成待确认项并用 `AskUserQuestion` 请用户裁决，裁决结果写入 `test-cases.md`「用户确认记录」。
+- **数据状态矩阵（强制）**：按需求列出必须真实存在的业务状态/边界（正例、反例、边界、口径），优先复用已有数据；缺失的 P0 状态必须经确认后造数或换账号/直播间，禁止直接记为阻塞后继续收尾。
 - UI 形态页面入口优先由用户给出的 `zbid`、config `selftest.webBaseUrl`/`h5BaseUrl` 与前端路由拼接；前端由独立子需求负责且未上线时，缺口标「阻塞/待前端上线」并注明子需求 ID，不判后端缺陷。
 - 测试账号/登录态缺失或环境不确定时，集中用 `AskUserQuestion` 确认（一次多问），不得猜测或使用生产账号。登录/Token 获取、H5 自动登录、易坑见 `references/env/auth-and-token.md`。
 
 ## Step 3：生成/更新用例与确认门禁
 
-- 首测/回归新增用例前先读 `references/guide/test-case-design.md`（通用），再**只读对应形态**：dev UI → `references/guide/test-case-design-ui.md`；接口 → `references/guide/test-case-design-api.md`。按模板产出/更新 `<需求目录>/test-cases.md`（AC 矩阵、TC 清单、改动接口清单[接口必填/UI 可省]、数据来龙去脉、覆盖自检、UI 入口、写操作恢复计划、用户确认记录、未覆盖项）。
+- 首测/回归新增用例前先读 `references/guide/test-case-design.md`（通用）与 `references/guide/adversarial-review.md`（互审清单），再**只读对应形态**：dev UI → `references/guide/test-case-design-ui.md`；接口 → `references/guide/test-case-design-api.md`。按模板产出/更新 `<需求目录>/test-cases.md`（AC 矩阵、**预期来源核对**、测试用例清单、改动接口清单[接口必填/UI 可省]、测试数据来龙去脉、**数据状态矩阵**、覆盖自检、UI 入口、写操作恢复计划、用户确认记录、未覆盖项）。
+- **预期来源核对表（强制）**：每个 AC 对应的关键规则在「预期来源核对」逐行列出 design/apidoc 预期、独立核对来源（权威枚举/原型/真实数据/接口实测/代码事实）与结论；仅写 design/apidoc 或不一致未确认的不得执行。
+- **强断言门禁（强制）**：预期结果必须包含精确值、固定文案、明确数量关系或跨端一致性关系（如 `字段=值`、`>0` 且实际样本非零、列表合计=统计合计、导出文件行内容）；禁止仅 `code=0`/HTTP 200/字段存在/`type: number`/`minimum: 0`/`≥0` 的弱断言；禁止「若 `xxx>0` 则展示」等条件式自证；写操作必须断言最终业务状态与落库/回读；导出必须校验导出文件内容；UI 必须校验可交互控件状态/动作/样式类（必要时），不能只看 DOM 文本。
+- **数据状态矩阵（强制）**：在「数据状态矩阵」表逐行列出正例/反例/边界/口径场景、数据编号、预期、覆盖 TC、校验状态；存在资格/状态判定时必须包含正例与至少一个拒绝态反例；矩阵中校验状态为「阻塞/缺失/未验证/待补充」时不得执行/提交报告。
 - 回归复用既有用例资产：新增用例接续编号，不重复设计；历史报告缺 `test-cases.md` 时先补建并沿用原 TC 编号。
-- **用户确认门禁（强制）**：生成/更新 `test-cases.md` 后必须用 `AskUserQuestion` 确认：① AC/TC 范围与优先级；② 关键预期与出处（文档不清/实现不一致/待确认项）；③ 造数计划（对象/接口/入参/可逆性/恢复/遗留）；④ 写操作授权范围（仅该范围/环境/会话有效）。用户说「直接跑」也不豁免，可一次多问。确认结果写入 `test-cases.md`「用户确认记录」与 `test-report.md`；执行中新增写操作/造数或需改预期须再次确认。
+- **互审（强制）**：生成/更新用例后，按 `references/guide/adversarial-review.md` 逐条审问「实现改成错误值/返回 0/旧数据/错误枚举/异步延迟时，这条断言能否发现？」；所有 P0 用例须通过该检查，不通过的补断言后再进入确认门禁。
+- **用户确认门禁（强制）**：生成/更新 `test-cases.md` 后必须用 `AskUserQuestion` 确认：① AC/TC 范围与优先级；② 关键预期与出处（文档不清/实现不一致/待确认项、独立预期核对结论）；③ 造数计划与数据状态矩阵（对象/接口/入参/可逆性/恢复/遗留）；④ 写操作授权范围（仅该范围/环境/会话有效）。用户说「直接跑」也不豁免，可一次多问。确认结果写入 `test-cases.md`「用户确认记录」与 `test-report.md`；执行中新增写操作/造数或需改预期须再次确认。
 - **完整性门禁**：执行前与提交前运行（旧版缺节自动 WARN 兼容，`--fix`/`--scaffold` 可补骨架，`--strict` 严格）：
   ```bash
   node scripts/check-testcases.mjs --file <需求目录>/test-cases.md --mode ui|api
@@ -95,7 +104,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 - 按 `references/guide/ui-test-checklist.md` 逐项检查；先看预检结果，再打开目标页面核对登录态（管理台：配置 `securityLiveTicket` 时先用 `node scripts/liveticket.mjs --json` 取当前 `liveticket`，再注入 `liveticket`+`UserCookieNew`；旧配置直接 `liveticket=accountId`；H5 用 `zbvz_userid` Cookie+localStorage，详见 `references/env/auth-and-token.md` §五、§八）。
 - 路径：打开 URL → 确认路由/标题 → 读取首屏/关键元素（可一次 `browser_evaluate` 批量取 testid/文本/disabled）→ 按用例点击/输入/切页 → 抓包核对关键接口业务 `code`/`dataObj`（`browser_network_request`，不只看 HTTP 200/文案）→ 关键稳定态截图存 `.playwright-mcp/` 后复制到 `test/<runId>/`。
 - 提速与易坑：
-  - **优先单脚本执行**：先跑 `preflight-dev.mjs --mode dev` 看 `playwrightRunner` 是否为 `[OK]`（runner 会自动探测项目本地/全局/NODE_PATH/@playwright/cli 等位置；**完全找不到时会自动 `npm install playwright-core` 到 `~/.reqsop/playwright`**，仅装 npm 包不下载浏览器，使用本机 Chrome；可用 `--no-auto-install` 或 `REQSOP_PLAYWRIGHT_AUTO_INSTALL=0` 禁用）；可用时按 `references/templates/ui-script-runner.template.md` 写一个脚本一次跑完多条用例/断言，运行 `node scripts/ui-playwright-runner.mjs --script <spec> --out <需求目录>/test/<runId>/ui-summary.json --evidence-dir <需求目录>/test/<runId> --evidence-prefix test/<runId> --run-id <runId>`（退出码 3 = 依赖不可用且自动安装失败，降级 MCP）。一次脚本执行替代数十次 MCP 往返。脚本可直接用 `ctx.auth.loginAdmin()/loginH5()`、`ctx.runCase()`（失败隔离+异常自动截图）、`ctx.waitForApi()/watchApi()`、`ctx.tableRows()/getText()/waitForText()`。
+  - **优先单脚本执行**：先跑 `preflight-dev.mjs --mode dev` 看 `playwrightRunner` 是否为 `[OK]`（runner 会自动探测项目本地/全局/NODE_PATH/@playwright/cli 等位置；**完全找不到时会自动 `npm install playwright-core` 到 `~/.reqsop/playwright`**，仅装 npm 包不下载浏览器，使用本机 Chrome；可用 `--no-auto-install` 或 `REQSOP_PLAYWRIGHT_AUTO_INSTALL=0` 禁用）；可用时按 `references/templates/ui-script-runner.template.md` 写一个脚本一次跑完多条用例/断言，运行 `node scripts/ui-playwright-runner.mjs --script <spec> --out <需求目录>/test/<runId>/ui-summary.json --evidence-dir <需求目录>/test/<runId> --evidence-prefix test/<runId> --run-id <runId>`（退出码 3 = 依赖不可用且自动安装失败，降级 MCP）。一次脚本执行替代数十次 MCP 往返。脚本可直接用 `ctx.auth.loginAdmin()/loginH5()`、`ctx.runCase()`（失败隔离+异常自动截图）、`ctx.waitForApi()/watchApi()`、`ctx.tableRows()/getText()/waitForText()`、**`ctx.downloadAndParse()`（导出下载并解析 xlsx/csv/json 内容）、`ctx.nextPage()`（分页翻页并返回前后数据）、`ctx.verifyStyle()`（computed style/class/颜色/可见性）、`ctx.pollUntil()`（异步退款/回调/最终态轮询）**。导出用例必须调用 `downloadAndParse` 校验文件内容，不能只断言「导出中」提示；分页用例必须翻页核对数据变化；UI 状态/标签用例必须核对按钮/动作/样式类，不仅读文本。
   - 无依赖时用 Playwright MCP：交互优先正常点击/输入（`browser_click`/`browser_type`/`browser_fill_form`，明确 ref/稳定 selector）；大 snapshot 用 `browser_evaluate` 提取文本/数组做断言，不逐断言反复 snapshot。
   - **Toast 一律读 `.van-toast` DOM 文本**（`browser_evaluate`）写入证据，不逐 Toast 截图（停留短常截不到）；只截关键稳定态。
   - Vant 表单的 `data-testid` 常在外层 `div`，输入定位其后代 `textarea`/`input`；H5 表单可能被 `getLastRecord` 预填姓名/电话；重复投诉可能在前端订单弹窗确认时前置拦弹（`topicHasCompaint`），按实际行为记录。
@@ -107,15 +116,17 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 
 - 每条用例记录 `通过` / `失败` / `阻塞（原因）` / `未执行`；**无证据不得标通过**；失败保留复现与证据并按级别登记缺陷 `T-001`…。
 - 环境/登录阻塞立即询问用户；中途中断先保存已执行结果与剩余阻塞原因，再汇报。
+- **阻塞/未执行处理（强制）**：P0 用例/数据状态矩阵条目标「阻塞/未执行」时不得继续宣称本轮通过或进入提交；须按 `AskUserQuestion` 申请授权造数/换账号/换直播间/请用户确认跳过；用户确认跳过的范围写入「未覆盖/待确认项」并在报告结论中明确列出。禁止把可准备的阻塞项留到下一轮。
 - 提交报告前按 `references/guide/evidence-review.md` 做证据核验，并运行：
   ```bash
-  node scripts/check-evidence.mjs --report <需求目录>/test-report.md --expect-run-id <runId>[,<runId>...]
+  node scripts/check-evidence.mjs --report <需求目录>/test-report.md --expect-run-id <runId>[,<runId>...] --forbid-blocked
   ```
-  核对证据引用存在/非空/格式/不同哈希/`runId`/`caseId` 与报告结论一致（含 `ui-summary.json` 的 `results[]` 逐条校验）；测试概览记录 runId、证据核验结论（独立复核或「单 Agent 自检」）与 runner JUnit/JSON 路径。
+  核对证据引用存在/非空/格式/不同哈希/`runId`/`caseId` 与报告结论一致（含 `ui-summary.json` 的 `results[]` 逐条校验）；`--forbid-blocked` 要求当前轮 `blocked=0、notExecuted=0`（有阻塞即失败）。测试概览记录 runId、证据核验结论（独立复核或「单 Agent 自检」）与 runner JUnit/JSON 路径。
 
 ## Step 5：生成/更新 test-report.md 并推送
 
 - 按 `references/templates/test-report-template.md` 写 `<需求目录>/test-report.md`（测试概览/用例结果与验收点覆盖/缺陷清单/回归记录/测试数据与恢复/用户补充）；首次同时把 `test-cases.md`、`test-report.md` 加入 README 文档索引（保留用户已有内容）。
+- **预期与数据缺口落报告**：测试概览需注明独立预期核对结论、数据状态矩阵覆盖情况、阻塞/未执行原因；未覆盖/阻塞项须在「未覆盖/待确认项」逐条列出，不能只在对话中说明。
 - 回归：用例证据列更新为最新 `test/<runId>/...`（历史证据保留）；本轮回归记录**倒序插入最前**；测试概览更新为最新轮次/日期/统计/结论；完整保留「用户补充」与既有排版。
 - **自动回填（减少手改 Edit）**：`node scripts/report-backfill.mjs --summary <test/<runId>/ui-summary.json 或 api-summary.json> --report <test-report.md> --test-cases <test-cases.md> [--state <state.md>] [--update-result] [--round <N>] [--evidence-prefix test/<runId>] [--dry-run]`：自动更新概览统计（按回填后的报告结果表统计）、结果表证据/结果列并追加缺失用例行、倒序插入/替换本轮回归记录（已有更详细同轮记录会保留，`--force-round-record` 强制覆盖）、更新 `state.md`（最后更新/阶段轮次/未关闭项测试结果；存在或 `--state` 指定）。批量写缺陷/任务同样用它：`--defects <defects.json>` 批量新增/更新缺陷块并按缺陷清单自动重算「缺陷级别」汇总表；`--task-spec <task.json> --tasks <tasks.md>` 幂等回写任务索引行与任务子文件 `- [ ] <id> 【测试修复|T-xxx】...`（保留已勾选状态）。JSON 结构见 `references/README.md` 脚本说明；只改缺陷/任务时用 `--skip-round-record` 避免动回归记录。先 `--dry-run` 预览再执行，提交前复跑 `check-testcases.mjs` 与 `check-evidence.mjs`；用户补充/排版保持完整。
 - 需求自测新增/更新当天记忆 `memory/YYYY-MM-DD-<branch.author>.md`（只写可复用环境/定位/踩坑/约定，不写用例流水；敏感凭证只写获取方式）。
@@ -138,8 +149,9 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 ## Step 7：回归模式（续测）
 
 - 只做三件事：① 重跑已修复缺陷关联用例；② 执行受影响范围 + 增量变更用例；③ 记录新缺陷（编号接续）。用户要求「复测/重跑」时即使缺陷待确认/未修复也按 `test-cases.md` 全量或指定范围复测并新增轮次记录，不强制只跑已修复项。
+- **缺陷回流强制**：若需求目录存在 `bug.md`（诊断/其他团队发现的 Bug），必须运行 `references/README.md` 中的 `scripts/check-bug-coverage.mjs --bug <需求目录>/bug.md --test-cases <需求目录>/test-cases.md --report <需求目录>/test-report.md [--fix]`；每个 D-xxx 必须在 `test-cases.md`「缺陷回归映射」登记回归 TC 与修复前红/修复后绿证据（不适用项需写明原因）；缺失项先用 `--fix` 生成骨架并补全回归用例（包括精确数据/断言），未覆盖不得提交报告或宣称本轮通过。
 - 轮次：首测第 1 轮，之后第 2、3… 轮；`test-report.md` 回归记录倒序插入、概览更新最新轮次。修复后仍失败 → 缺陷状态改回「采纳（待修复）」并继续支线。
-- **出口判定**：🔴 阻断缺陷清零且无阻塞遗漏 → 明确告知「测试通过，可以提交（rpx:commit）」；否则列出剩余阻断缺陷与阻塞/未执行用例。
+- **出口判定**：🔴 阻断缺陷清零、无阻塞/未执行遗漏且 `check-evidence --forbid-blocked` 通过 → 明确告知「测试通过，可以提交（rpx:commit）」；否则列出剩余阻断缺陷、阻塞/未执行与未覆盖项，**不得判定通过或提交**。
 
 ## 冒烟巡检流程（无需求模式）
 
@@ -157,7 +169,7 @@ allowed-tools: Read,Write,Edit,Bash,Glob,Grep,Agent,AskUserQuestion,ToolSearch,D
 3. `test-report.md` 唯一事实；更新时保留既有排版与「用户补充」（表格长单元格用 `<br>`，回归倒序，分点引导语加粗）。
 4. 证据先行：无证据不标通过；关键接口用 `browser_network_request`/响应 JSON 核对业务码与字段，不只 HTTP 200。
 5. 数据不残留：测试结束清理/恢复并做清理后校验，不可恢复的列入报告遗留。
-6. 完整性门禁与用户确认门禁不可绕过；`check-testcases --mode api|ui` 与 `check-evidence` 有 ERROR 不提交。
+6. 完整性门禁与用户确认门禁不可绕过；`check-testcases --mode api|ui` 与 `check-evidence --forbid-blocked` 有 ERROR 不提交；存在 `bug.md` 时 `check-bug-coverage` 有缺口不提交。
 7. 范围克制：🟢 建议只针对本次变更/需求范围；不借测试扩散重构。
 
 ## `state.md` 交接卡（收尾必须覆盖更新，≤80 行）
