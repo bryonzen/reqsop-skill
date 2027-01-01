@@ -128,7 +128,12 @@ if (bugPatternsArg) {
   } else {
     try {
       const bpText = fs.readFileSync(bugPatternsArg, 'utf8');
-      for (const id of [...new Set((bpText.match(/BP-\d+/gi) || []).map((s) => s.toUpperCase()))]) {
+      const bpIds = new Set();
+      for (const line of bpText.split(/\r?\n/)) {
+        const m = line.match(/^\s*(?:\|\s*)?(?:#{1,4}\s*)?(?:[-*]\s*)?(?:\*{0,2})(BP-\d+)\b/);
+        if (m) bpIds.add(m[1].toUpperCase());
+      }
+      for (const id of bpIds) {
         if (!requiredBugPatternIds.includes(id)) requiredBugPatternIds.push(id);
       }
     } catch (e) {
